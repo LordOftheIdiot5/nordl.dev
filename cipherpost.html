@@ -3,86 +3,124 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CipherPost — nordl.dev</title>
-  <meta name="description" content="Try CipherPost for Android and Windows. Test encrypted messaging, calls, and offline Nearby sharing on Android.">
-  <meta property="og:title" content="CipherPost — encrypted messaging beta">
-  <meta property="og:description" content="Try encrypted messaging and calls, plus direct offline sharing between nearby Android phones.">
-  <meta property="og:type" content="article">
+  <title>CipherPost beta — private messaging for Android and Windows</title>
+  <meta name="description" content="Help test CipherPost: private messages, calls and file sharing on Android and Windows, plus Nearby on Android. Download the beta and try your first conversation.">
+  <link rel="canonical" href="https://nordl.dev/cipherpost.html">
+  <meta property="og:title" content="Help test CipherPost">
+  <meta property="og:description" content="Private messages, calls and file sharing. Can you add someone and exchange your first message without help? Android and Windows early beta.">
+  <meta property="og:type" content="website">
   <meta property="og:url" content="https://nordl.dev/cipherpost.html">
-  <meta property="og:image" content="https://nordl.dev/img/cipherpost-nearby-file.png">
+  <meta property="og:image" content="https://nordl.dev/img/cipherpost-share.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="CipherPost early beta for Android and Windows, with an illustrative chat using sample messages">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://nordl.dev/img/cipherpost-nearby-file.png">
+  <meta name="twitter:title" content="Help test CipherPost">
+  <meta name="twitter:description" content="Try your first private conversation. Android and Windows early beta.">
+  <meta name="twitter:image" content="https://nordl.dev/img/cipherpost-share.png">
+  <meta name="twitter:image:alt" content="CipherPost early beta and an illustrative sample conversation">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%233ee0c5' stroke-width='3'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="cipherpost-page.css">
   <meta name="google-adsense-account" content="ca-pub-8277014667878301">
 </head>
 <body>
   <div class="aurora" aria-hidden="true"></div>
-
   <main class="page">
     <header class="masthead">
       <a class="wordmark" href="/">nordl<span>.dev</span></a>
-      <nav class="links">
-        <a href="/">← All projects</a>
-      </nav>
+      <nav class="links" aria-label="Site navigation"><a href="/">All projects</a></nav>
     </header>
 
-    <article class="case">
-      <p class="case-kicker">Android and Windows · Early beta</p>
-      <h1>CipherPost</h1>
-      <p class="case-line">Private messaging, even when you’re offline nearby.</p>
-      <p class="case-body">Send encrypted messages, make one-to-one calls, and share files. Android’s Nearby mode also lets two verified contacts chat, call and send files over Wi-Fi Direct or Bluetooth when there’s no internet connection.</p>
-
-      <section class="beta-panel" aria-labelledby="downloads">
-        <h2 id="downloads">Try the beta</h2>
-        <p>Current Android and Windows beta: <strong>build 46</strong>.</p>
-        <div class="beta-downloads">
-          <a class="contact-button" href="https://relay1.cipherpost.nordl.dev/updates/CipherPost-build46.apk">Download Android APK</a>
-          <a class="contact-button" href="https://relay1.cipherpost.nordl.dev/updates/CipherPost-Windows-build46.zip">Download Windows ZIP</a>
+    <article class="case cipherpost-case">
+      <div class="tester-hero">
+        <div>
+          <p class="case-kicker">Android &amp; Windows · Early beta</p>
+          <h1>CipherPost</h1>
+          <p class="case-line">Private messages. Calls. Nearby sharing.</p>
+          <p class="case-body">Help us make the first conversation easier. Can you add someone and exchange a message without help?</p>
+          <p class="case-body">Try encrypted messaging, one-to-one calls and file sharing on Android and Windows. Nearby on Android also connects two phones directly when there’s no internet.</p>
+          <div class="beta-downloads" aria-label="Download build 46">
+            <a class="contact-button" href="https://relay1.cipherpost.nordl.dev/updates/CipherPost-build46.apk">Download Android APK</a>
+            <a class="contact-button" href="https://relay1.cipherpost.nordl.dev/updates/CipherPost-Windows-build46.zip">Download Windows ZIP</a>
+          </div>
+          <p class="download-note">Current beta: <strong>build 46</strong>. Android and Windows only; Nearby is Android-only.</p>
+          <a class="guide-link" href="#first-message">How to send your first message</a>
         </div>
-        <p>On Android, open the APK and follow the system’s installation prompt. On Windows, extract the ZIP and open <code>cipherpost.exe</code> from the extracted folder. After installing, get newer builds through <strong>Settings → Check for updates</strong>.</p>
+
+        <figure class="chat-example">
+          <div class="chat-preview" role="img" aria-label="Illustrative CipherPost chat with Alex: Ready to test a message? Yes, this one reached me. Great, send one back. Sample data.">
+            <div class="chat-brand">CipherPost <span>Chat preview</span></div>
+            <div class="chat-person"><span class="chat-avatar" aria-hidden="true">A</span><div><strong>Alex</strong><span>Sample conversation</span></div></div>
+            <div class="chat-messages">
+              <div class="chat-bubble">Ready to test a message?<span>Received</span></div>
+              <div class="chat-bubble outgoing">Yes, this one reached me.<span>Delivered</span></div>
+              <div class="chat-bubble">Great — send one back.<span>Received</span></div>
+            </div>
+            <div class="chat-compose" aria-hidden="true">Message Alex…<span>+</span></div>
+          </div>
+          <figcaption>Illustrative chat preview · Sample data</figcaption>
+        </figure>
+      </div>
+
+      <section class="beta-panel install-guide" aria-labelledby="install">
+        <h2 id="install">Install, then try one conversation</h2>
+        <p><strong>Android:</strong> download the APK and follow the system’s installation prompt. <strong>Windows:</strong> extract the complete ZIP, then open <code>cipherpost.exe</code> inside it.</p>
+        <p>After installing, use <strong>Settings → Check for updates</strong> for newer builds. Use sample messages and files while testing.</p>
+      </section>
+
+      <section aria-labelledby="first-message">
+        <h2 id="first-message">Your first message, step by step</h2>
+        <ol class="first-message-steps">
+          <li><h3>Create your account</h3><p>Choose a name and a PIN or passphrase. Keep your recovery phrase private.</p></li>
+          <li><h3>Exchange contact details</h3><p>Open your profile in Settings to find your QR code and public contact ID. In <strong>Contacts → Add contact</strong>, enter a name and the other person’s ID. Android can also scan their contact QR.</p></li>
+          <li><h3>Send a message and a reply</h3><p>Send a sample message each way. Check <strong>Requests</strong> if a new conversation has not appeared, and accept the request before replying.</p></li>
+        </ol>
+        <p class="guide-note">Saving someone does not automatically add you to their contacts. A contact QR shares an address; identity verification is a separate step.</p>
+      </section>
+
+      <section class="tester-help" aria-labelledby="testers">
+        <div>
+          <p class="case-kicker">A few minutes of honest feedback</p>
+          <h2 id="testers">Where did you get stuck?</h2>
+          <p>Tell us what you tried, your device and build number, and the last message you saw. Confusing steps are just as useful to report as errors.</p>
+          <p>Testing on your own? Ask about finding a test partner. You do not need two devices to volunteer.</p>
+        </div>
+        <div class="help-actions">
+          <a class="contact-button" href="https://t.me/NordlOfficial" target="_blank" rel="noopener noreferrer">Ask on Telegram</a>
+          <a class="feedback-link" href="mailto:vidar@nordl.dev?subject=CipherPost%20beta%20feedback">Email vidar@nordl.dev</a>
+        </div>
+        <p class="help-privacy">Please keep private keys, recovery words, contact details and private conversations out of screenshots and reports.</p>
       </section>
 
       <section aria-labelledby="nearby-preview">
-        <h2 id="nearby-preview">See Nearby on Android</h2>
-        <p class="case-body">Open a verified contact, tap Nearby, and connect on both phones. The app shows which local link is in use. File offers show the name and size before you accept.</p>
+        <h2 id="nearby-preview">An extra on Android: connect nearby</h2>
+        <p class="case-body">Two verified contacts can chat, call and share files over Wi-Fi Direct or Bluetooth without an internet connection. Open the contact, tap Nearby, and connect on both phones. Review a file’s name and size before accepting.</p>
         <div class="beta-screens">
           <figure>
             <img src="img/cipherpost-nearby-connect.png" alt="CipherPost Nearby setup with Wi-Fi Direct, Bluetooth Classic, and a Connect nearby button" width="780" height="1240" loading="lazy">
-            <figcaption>Choose how to connect</figcaption>
+            <figcaption>Choose how to connect · Demo data</figcaption>
           </figure>
           <figure>
-            <img src="img/cipherpost-nearby-file.png" alt="A connected CipherPost Nearby chat with a photo offer, Accept and Decline controls, and a message composer" width="780" height="1240" loading="lazy">
+            <img src="img/cipherpost-nearby-file.png" alt="A connected CipherPost Nearby chat showing a photo offer and Accept and Decline controls" width="780" height="1240" loading="lazy">
             <figcaption>Review a file before receiving it · Demo data</figcaption>
           </figure>
         </div>
       </section>
 
-      <section aria-labelledby="testers">
-        <h2 id="testers">Help us test CipherPost</h2>
-        <p class="case-body">We’re looking for testers with two Android phones or an Android phone and a Windows PC. Try a message in both directions, a call, or a Nearby file transfer with mobile data off. If something goes wrong, tell us the build number, device models, and the last message you saw on screen.</p>
-        <p class="case-body">Use sample messages and files during testing. Keep contact details, private keys, and recovery words out of screenshots and reports.</p>
-        <p class="case-actions"><a class="contact-button" href="mailto:Loticoins@proton.me?subject=CipherPost%20beta%20testing">Email the beta team</a></p>
-      </section>
-
-      <section aria-labelledby="privacy">
+      <section class="beta-boundaries" aria-labelledby="privacy">
         <h2 id="privacy">Privacy and beta scope</h2>
-        <p class="case-body">One-to-one messaging uses libsignal. For regular delivery, relays can temporarily hold encrypted messages and see connection metadata. Nearby traffic goes directly between the phones. The app stores completed Nearby files in encrypted local chat history until you choose to export or delete them.</p>
-        <p class="case-body">Android and Windows are available as early builds. Nearby is currently Android-only. An independent security audit and wider device testing are still pending.</p>
+        <p class="case-body">One-to-one messaging uses libsignal. Relays can temporarily hold encrypted messages and observe connection metadata. Nearby traffic goes directly between the phones; completed Nearby files stay in encrypted local chat history until you export or delete them.</p>
+        <p class="case-body">A recovery phrase can reset the unlock secret on a device that still holds the account; it does not restore lost chats from our servers. Keep an encrypted chat backup separately.</p>
+        <p class="case-body">Independent security review and wider device and reliability testing are still pending. This is an early beta: test with sample data.</p>
       </section>
     </article>
 
-    <footer class="foot">
-      <p>
-        Built in the open.
-        <a href="https://github.com/LordOftheIdiot5" target="_blank" rel="noopener noreferrer">github.com/LordOftheIdiot5</a>
-        · <a href="mailto:vidar@nordl.dev">vidar@nordl.dev</a>
-         · <a href="/privacy.html">Privacy</a>
-      </p>
-    </footer>
+    <footer class="foot"><p>Built by Nordl. <a href="https://github.com/LordOftheIdiot5" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="mailto:vidar@nordl.dev">vidar@nordl.dev</a> · <a href="/privacy.html">Privacy</a></p></footer>
   </main>
 </body>
 </html>

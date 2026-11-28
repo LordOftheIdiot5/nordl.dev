@@ -34,3 +34,24 @@ being made deliberately.
 ## Google AdSense site ownership (nordl.dev)
 
 The public site includes the ownership verification meta tag and a root-level ads.txt file for ca-pub-8277014667878301. This does not load the Google ad-serving script, create an active ad slot, or mean that Google has approved the site. In the AdSense verification screen, choose Meta tag (or ads.txt snippet), not AdSense code snippet. Confirm the deployed homepage source and /ads.txt before requesting review. Ad serving requires site approval, updated privacy information and the required consent management setup.
+
+## CipherPost tester page
+
+The tester page is cipherpost.html, with scoped styles in cipherpost-page.css. Feedback uses
+vidar@nordl.dev and the official Nordl Telegram channel. The ordinary chat preview is an illustration
+with sample data, not a live conversation or a testimonial.
+
+On each beta release, update both download URLs and the displayed build together. Check the release
+feeds and file availability before publishing; the browser audit checks that the page's build labels
+and links agree.
+
+Responsive QA and the 1200 × 630 social image can be regenerated with Playwright installed:
+
+    node scripts/cipherpost-page-audit.cjs http://127.0.0.1:8774/cipherpost.html <absolute-output-directory> --render-share
+
+Serve this checkout on loopback port 8774 first. Optional CIPHERPOST_PLAYWRIGHT and CIPHERPOST_CHROMIUM
+environment variables select an existing QA package/browser. Screenshots and reports belong outside
+the published checkout. The generated public image is img/cipherpost-share.png.
+
+Existing social posts may retain their cached preview; the new image metadata applies when the platform
+fetches the page again.

@@ -1,0 +1,57 @@
+/* CipherPost tester landing page; scoped to preserve the other project pages. */
+.cipherpost-case { max-width: 940px; padding-top: 48px; }
+.cipherpost-case .case-kicker { font-size: .8rem; letter-spacing: .12em; line-height: 1.5; }
+.tester-hero { display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, .9fr); align-items: center; gap: 42px; }
+.tester-hero .case-line { margin-bottom: 20px; font-size: 1.25rem; line-height: 1.5; }
+.tester-hero .case-body { max-width: 38rem; }
+.cipherpost-case .contact-button { font-size: .9rem; text-align: center; }
+.download-note { color: var(--muted); font-size: .9rem; line-height: 1.65; margin: 16px 0 10px; }
+.download-note strong { color: var(--ink); }
+.guide-link, .feedback-link { color: var(--accent); text-underline-offset: 4px; line-height: 1.6; }
+.guide-link { display: inline-block; }
+.chat-example { margin: 0; min-width: 0; }
+.chat-preview { border: 1px solid #29524e; border-radius: 22px; overflow: hidden; background: #0b1719; color: #e6efee; box-shadow: 0 22px 70px #0005; font-family: "Segoe UI", sans-serif; }
+.chat-brand { background: #122123; padding: 18px 20px; font-size: 20px; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.chat-brand > span { font-size: 13px; font-weight: 400; color: #a2c8c0; }
+.chat-person { display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-bottom: 1px solid #24403e; }
+.chat-avatar { border-radius: 50%; background: #194b43; display: grid; place-items: center; width: 40px; height: 40px; }
+.chat-person strong { display: block; font-size: 17px; font-weight: 600; }
+.chat-person div > span { font-size: 14px; color: #abc1bc; display: block; margin-top: 3px; }
+.chat-messages { display: flex; flex-direction: column; padding: 28px 16px; gap: 16px; min-height: 240px; }
+.chat-bubble { max-width: 86%; border-radius: 14px 14px 14px 4px; padding: 13px 15px 10px; background: #243032; font-size: 16px; line-height: 1.4; align-self: flex-start; }
+.chat-bubble > span { display: block; text-align: right; font-size: 12px; color: #bccdc8; margin-top: 5px; }
+.chat-bubble.outgoing { align-self: flex-end; background: #174b42; border-radius: 14px 14px 4px 14px; }
+.chat-compose { padding: 16px 20px; color: #a5bcb6; border-top: 1px solid #24403e; display: flex; justify-content: space-between; font-size: 16px; }
+.chat-compose > span { color: #8ce2c9; }
+.chat-example figcaption { color: var(--muted); font-size: .875rem; line-height: 1.5; text-align: center; margin-top: 12px; }
+.cipherpost-case .install-guide { margin-top: 44px; }
+.install-guide p { line-height: 1.75; color: var(--muted); margin-top: 12px; }
+.install-guide strong { color: var(--ink); }
+.first-message-steps { list-style: none; padding: 0; margin: 22px 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px; }
+.first-message-steps li { border-top: 2px solid #3ee0c55c; padding-top: 10px; }
+.first-message-steps h3 { font-size: 1rem; line-height: 1.5; margin: 8px 0; }
+.first-message-steps p { margin: 0; color: var(--muted); line-height: 1.75; font-size: 1rem; }
+.guide-note { color: var(--muted); font-size: .95rem; line-height: 1.75; }
+.tester-help { border: 1px solid var(--edge); background: var(--shell); padding: clamp(20px,4vw,30px); border-radius: 16px; margin: 36px 0; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 18px 30px; align-items: center; }
+.tester-help h2 { margin-top: 8px; }
+.tester-help p { color: var(--muted); line-height: 1.7; margin: 8px 0 0; }
+.tester-help .case-kicker { margin-top: 0; color: var(--accent); }
+.help-actions { display: flex; flex-direction: column; align-items: center; gap: 15px; }
+.feedback-link { font-size: .95rem; overflow-wrap: anywhere; }
+.help-privacy { grid-column: 1 / -1; font-size: .9rem; border-top: 1px solid var(--edge); padding-top: 16px; }
+.beta-screens figcaption { color: var(--muted); font-size: .9rem; line-height: 1.6; }
+.beta-boundaries { border-top: 1px solid var(--edge); }
+.cipherpost-case a:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
+@media (max-width: 760px) {
+  .cipherpost-case { padding-top: 30px; }
+  .tester-hero { grid-template-columns: minmax(0,1fr); gap: 28px; }
+  .chat-example { width: min(100%,390px); margin-inline: auto; }
+  .first-message-steps { grid-template-columns: 1fr; gap: 20px; }
+  .tester-help { grid-template-columns: minmax(0,1fr); }
+  .help-actions { align-items: flex-start; }
+}
+@media (max-width: 380px) {
+  .cipherpost-case .contact-button { width: 100%; }
+  .chat-brand { padding-inline: 14px; }
+  .chat-brand > span { font-size: 12px; }
+}
