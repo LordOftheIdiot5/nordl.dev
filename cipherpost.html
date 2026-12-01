@@ -50,6 +50,7 @@
           </div>
           <p class="download-note">Current beta: <strong>build 46</strong>. Android and Windows only; Nearby is Android-only.</p>
           <a class="guide-link" href="#first-message">How to send your first message</a>
+          <p class="download-note"><a class="guide-link" href="#remote-host-preview">Testing phone-to-PC pairing?</a></p>
         </div>
 
         <figure class="chat-example">
@@ -71,6 +72,18 @@
         <h2 id="install">Install, then try one conversation</h2>
         <p><strong>Android:</strong> download the APK and follow the system’s installation prompt. <strong>Windows:</strong> extract the complete ZIP, then open <code>cipherpost.exe</code> inside it.</p>
         <p>After installing, use <strong>Settings → Check for updates</strong> for newer builds. Use sample messages and files while testing.</p>
+      </section>
+
+      <section class="beta-panel install-guide" aria-labelledby="remote-host-preview">
+        <h2 id="remote-host-preview">Remote Host pairing preview</h2>
+        <p>Use both packages to test pairing your Android phone with a Windows PC. This preview covers pairing. Remote screen viewing and control are still in development.</p>
+        <div class="beta-downloads" aria-label="Remote Host preview downloads">
+          <a class="contact-button" href="https://github.com/LordOftheIdiot5/nordl.dev/releases/download/cipherpost-remote-host-pairing-qa-20261201/CipherPost-Android-RemoteHost-Pairing-QA.apk">Download Android QA APK</a>
+          <a class="contact-button" href="https://github.com/LordOftheIdiot5/nordl.dev/releases/download/cipherpost-remote-host-pairing-qa-20261201/CipherPost-Windows-RemoteHost-Pairing-QA.zip">Download Windows host QA ZIP</a>
+        </div>
+        <p><strong>Android</strong> installs alongside the regular app. Use Android 11 or later with a supported fingerprint or face unlock. Open <strong>Settings → My devices → Pair a Windows host</strong> in the QA app.</p>
+        <p><strong>Windows</strong> includes an unsigned host installer for a fresh test VM. Start with the instructions in the ZIP.</p>
+        <p><a class="guide-link" href="https://github.com/LordOftheIdiot5/nordl.dev/releases/tag/cipherpost-remote-host-pairing-qa-20261201">Release notes and SHA-256 checksums</a></p>
       </section>
 
       <section aria-labelledby="first-message">
