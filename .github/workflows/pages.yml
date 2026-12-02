@@ -1,30 +1,105 @@
 name: Deploy homepage
-
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'intelligence/**'
+      - 'scripts/build_intelligence_report.py'
+      - 'index.html'
+      - '.github/workflows/pages.yml'
+  schedule:
+    - cron: '45 6 * * *'
   workflow_dispatch:
-
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
 concurrency:
-  group: pages
+  group: pages-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'production' }}
   cancel-in-progress: false
-
 jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Stage tracked site files only
+        run: |
+          mkdir -p "$RUNNER_TEMP/nordl-public"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/nordl-public"
+      - name: Generate latest source-linked briefing
+        env:
+          BRIEFING_REF: ${{ github.event_name == 'pull_request' && 'dd84425d7b8a4c6ec3a1b4a921cd4e1e4b04e833' || 'main' }}
+        run: |
+          src="$RUNNER_TEMP/briefing-stockwatch"
+          mkdir "$src"
+          git -C "$src" init -q
+          git -C "$src" remote add origin https://github.com/LordOftheIdiot5/stockwatch.git
+          git -C "$src" sparse-checkout init --no-cone
+          git -C "$src" sparse-checkout set 'scripts/' 'data/listing-coverage-v1.json' 'data/shipping-open.json'
+          if git -C "$src" fetch --depth=1 --filter=blob:none origin "$BRIEFING_REF" && git -C "$src" checkout --detach FETCH_HEAD && python scripts/build_intelligence_report.py --stockwatch "$src" --site "$RUNNER_TEMP/nordl-public"; then
+            echo "Aggregate briefing generated."
+          elif [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            exit 1
+          else
+            echo "::warning::Briefing unavailable; preserve homepage deployment with explicit unavailable state."
+          fi
+      - name: Validate staged responsive report
+        if: github.event_name == 'pull_request'
+        run: |
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install chromium
+          python -m http.server 8766 --bind 127.0.0.1 --directory "$RUNNER_TEMP/nordl-public" >/tmp/nordl-briefing.log 2>&1 &
+          node - <<'JS'
+          const {chromium}=require("playwright"),assert=require("node:assert/strict");
+          (async()=>{const browser=await chromium.launch();
+            try{for(const width of [1440,390]){
+              const page=await browser.newPage({viewport:{width,height:900}}),errors=[];
+              page.on("pageerror",e=>errors.push(String(e)));
+              await page.goto("http://127.0.0.1:8766/");
+              const link=page.getByRole("link",{name:"Daily intelligence",exact:true});
+              assert.equal(await link.count(),1);
+              await link.click();
+              assert.match(await page.locator("h1").textContent(),/What the data tells us/);
+              for(const id of ["daily","weekly","us-grid","grid","gaps"])assert.equal(await page.locator("#"+id).count(),1);
+              assert.equal(await page.locator('meta[name=robots]').getAttribute("content"),"noindex");
+              assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+              assert.deepEqual(errors,[]);
+              console.log("NORDL_BRIEFING_BROWSER "+JSON.stringify({width,sections:5,errors}));
+              await page.screenshot({path:process.env.RUNNER_TEMP+"/briefing-"+width+".png",fullPage:true});
+              await page.close();
+            }}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
+          JS
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: intelligence-preview
+          path: |
+            ${{ runner.temp }}/nordl-public/intelligence/
+            ${{ runner.temp }}/briefing-*.png
+          retention-days: 7
+      - uses: actions/configure-pages@v5
+        if: github.event_name != 'pull_request'
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: ${{ runner.temp }}/nordl-public
   deploy:
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: .
       - id: deployment
         uses: actions/deploy-pages@v4
