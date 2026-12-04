@@ -28,12 +28,25 @@ def build(stock,site):
         d=json.loads((out/"briefing.json").read_text());page=(out/"briefing.html").read_text()
         if d["publication"]!="public_aggregate_noindex" or not d["daily"]["stockwatch"] or "noindex" not in page or "SOURCE-LINKED PUBLIC AGGREGATES" not in page or "REVIEW CANDIDATE" in page:raise ValueError("public aggregate contract")
         if not d["weekly"]["start"]<=d["weekly"]["end"]<d["asOf"]:raise ValueError("completed week")
+        original=json.loads((stock/"data/listing-coverage-v1.json").read_text())
+        extra=json.loads((stock/"data/grid-listing-expansion-v1.json").read_text())
+        n=len(original["records"])+len(extra["records"])
+        inventory=d["daily"]["stockwatch"]
+        if inventory["listings"]!=n or inventory["expandedReferenceListings"]!=len(extra["records"]) or inventory["originalInventory"]["listings"]!=len(original["records"]):raise ValueError("expanded inventory mismatch")
+        if inventory["datedPrices"]+inventory["missingPrices"]!=n:raise ValueError("inventory arithmetic")
+        live=d["daily"].get("currentPriceCoverage")
+        if live and (live["universe"]!=n or live["combined"]!=live["baseline"]+live["additional"] or not 0<=live["combined"]<=n):raise ValueError("live coverage mismatch")
+        if live is None:
+            marker='<div class="grid">'
+            if page.count(marker)!=1:raise ValueError("report layout contract")
+            warning='<article role="status"><small>Combined current-only price coverage</small><strong>Unavailable</strong><p>Live coverage could not be validated. No count inferred.</p><a href="https://stockwatch-nasdaq-display.gauchovidar.workers.dev/coverage-expanded">Check live coverage</a></article>'
+            page=page.replace(marker,marker+warning,1)
         # Only the rendered aggregate edition is published. No source clones,
         # quote files, raw data, private records, or intermediate JSON are copied.
         target=site/"intelligence/index.html";target.parent.mkdir(parents=True,exist_ok=True)
         target.write_text(page,encoding="utf-8")
         live=d["daily"].get("currentPriceCoverage")
-        print("NORDL_PUBLIC_INTELLIGENCE "+json.dumps({"date":d["asOf"],"inventory":d["daily"]["stockwatch"]["datedPrices"],"combinedObserved":live["combined"] if live else None,
+        print("NORDL_PUBLIC_INTELLIGENCE "+json.dumps({"date":d["asOf"],"inventory":d["daily"]["stockwatch"]["datedPrices"],"universe":n,"combinedObserved":live["combined"] if live else None,
             "completedWeek":d["weekly"]["start"],"freightRows":len(d["weekly"]["freight"]),"reservoirRows":len(d["weekly"]["reservoirs"]),"usGridDate":(d["daily"].get("usGrid") or {}).get("date"),"unavailable":d["unavailable"]}))
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--stockwatch",required=True,type=Path);p.add_argument("--site",required=True,type=Path);a=p.parse_args()
