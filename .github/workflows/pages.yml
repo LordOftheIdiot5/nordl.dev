@@ -35,14 +35,14 @@ jobs:
           git archive HEAD | tar -x -C "$RUNNER_TEMP/nordl-public"
       - name: Generate latest source-linked briefing
         env:
-          BRIEFING_REF: ${{ github.event_name == 'pull_request' && 'dd84425d7b8a4c6ec3a1b4a921cd4e1e4b04e833' || 'main' }}
+          BRIEFING_REF: ${{ github.event_name == 'pull_request' && 'c2ff1f46f76ec65fb01b573d3028ef851633c1a2' || 'main' }}
         run: |
           src="$RUNNER_TEMP/briefing-stockwatch"
           mkdir "$src"
           git -C "$src" init -q
           git -C "$src" remote add origin https://github.com/LordOftheIdiot5/stockwatch.git
           git -C "$src" sparse-checkout init --no-cone
-          git -C "$src" sparse-checkout set 'scripts/' 'data/listing-coverage-v1.json' 'data/shipping-open.json'
+          git -C "$src" sparse-checkout set 'scripts/' 'data/listing-coverage-v1.json' 'data/grid-listing-expansion-v1.json' 'data/shipping-open.json'
           if git -C "$src" fetch --depth=1 --filter=blob:none origin "$BRIEFING_REF" && git -C "$src" checkout --detach FETCH_HEAD && python scripts/build_intelligence_report.py --stockwatch "$src" --site "$RUNNER_TEMP/nordl-public"; then
             echo "Aggregate briefing generated."
           elif [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
@@ -69,9 +69,13 @@ jobs:
               assert.match(await page.locator("h1").textContent(),/What the data tells us/);
               for(const id of ["daily","weekly","us-grid","grid","gaps"])assert.equal(await page.locator("#"+id).count(),1);
               assert.equal(await page.locator('meta[name=robots]').getAttribute("content"),"noindex");
+              assert.match(await page.locator("#daily").innerText(),/Combined current-only price coverage/);
+              const counts=await page.locator("#daily article").allTextContents();
+              assert.ok(counts.some(t=>/Combined current-only price coverage\s*\d+\s*\/\s*521/.test(t)),"Full 521-listing live coverage missing");
+              assert.ok(counts.some(t=>/Stockwatch inventory dated prices\s*\d+\s*\/\s*521/.test(t)),"Expanded local inventory missing");
               assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
               assert.deepEqual(errors,[]);
-              console.log("NORDL_BRIEFING_BROWSER "+JSON.stringify({width,sections:5,errors}));
+              console.log("NORDL_BRIEFING_BROWSER "+JSON.stringify({width,sections:5,expandedCoverage:true,errors}));
               await page.screenshot({path:process.env.RUNNER_TEMP+"/briefing-"+width+".png",fullPage:true});
               await page.close();
             }}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
