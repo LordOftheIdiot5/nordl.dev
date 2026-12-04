@@ -35,7 +35,7 @@ jobs:
           git archive HEAD | tar -x -C "$RUNNER_TEMP/nordl-public"
       - name: Generate latest source-linked briefing
         env:
-          BRIEFING_REF: ${{ github.event_name == 'pull_request' && 'c2ff1f46f76ec65fb01b573d3028ef851633c1a2' || 'main' }}
+          BRIEFING_REF: ${{ github.event_name == 'pull_request' && '8c6084b47f6d834ac42b755c4abce02fe7ff9294' || 'main' }}
         run: |
           src="$RUNNER_TEMP/briefing-stockwatch"
           mkdir "$src"
@@ -73,6 +73,15 @@ jobs:
               const counts=await page.locator("#daily article").allTextContents();
               assert.ok(counts.some(t=>/Combined current-only price coverage\s*\d+\s*\/\s*521/.test(t)),"Full 521-listing live coverage missing");
               assert.ok(counts.some(t=>/Stockwatch inventory dated prices\s*\d+\s*\/\s*521/.test(t)),"Expanded local inventory missing");
+              const primary=page.locator("#daily .coverage-primary");
+              assert.equal(await primary.count(),1,"Missing primary coverage card");
+              const total=(await primary.locator("strong").innerText()).match(/^(\d+)\/(\d+)$/);
+              const split=(await primary.innerText()).match(/(\d+) local dated listings \+ (\d+) unique additional source observations · (\d+) still missing/);
+              assert.ok(total&&split,"Coverage reconciliation not rendered");
+              assert.equal(+total[1],+split[1]+ +split[2]);
+              assert.equal(+total[2],+total[1]+ +split[3]);
+              assert.match(await page.locator("#daily article").nth(1).innerText(),/Local inventory subset, not combined coverage/);
+              assert.equal(await page.locator("#evidence-graph,.graph-story").count(),0,"Review-only graph leaked into public edition");
               assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
               assert.deepEqual(errors,[]);
               console.log("NORDL_BRIEFING_BROWSER "+JSON.stringify({width,sections:5,expandedCoverage:true,errors}));
