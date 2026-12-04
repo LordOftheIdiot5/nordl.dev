@@ -24,9 +24,11 @@ def build(stock,site):
         out=tmp/"result"
         subprocess.run([sys.executable,str(stock/"scripts/nordl_briefing_n48.py"),
             "--as-of",str(datetime.now(timezone.utc).date()),"--energy-file",str(energy),
-            "--leivro-file",str(leivro),"--out",str(out),"--public-aggregate","--fetch-public-context"],check=True)
+            "--leivro-file",str(leivro),"--out",str(out),"--public-aggregate","--public-evidence-paths","--fetch-public-context"],check=True)
         d=json.loads((out/"briefing.json").read_text());page=(out/"briefing.html").read_text()
         if d["publication"]!="public_aggregate_noindex" or not d["daily"]["stockwatch"] or "noindex" not in page or "SOURCE-LINKED PUBLIC AGGREGATES" not in page or "REVIEW CANDIDATE" in page:raise ValueError("public aggregate contract")
+        if 'id="evidence-graph"' in page or 'class="graph-story"' in page or "data-link-status=" in page:raise ValueError("review graph leakage")
+        if page.count('class="public-path"')!=3 or page.count('id="public-evidence-paths"')!=1:raise ValueError("public evidence projection unavailable or unexpected")
         if not d["weekly"]["start"]<=d["weekly"]["end"]<d["asOf"]:raise ValueError("completed week")
         original=json.loads((stock/"data/listing-coverage-v1.json").read_text())
         extra=json.loads((stock/"data/grid-listing-expansion-v1.json").read_text())
