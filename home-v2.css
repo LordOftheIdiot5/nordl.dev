@@ -123,3 +123,20 @@
 
 /* Q12 desktop acceptance: keep complete platform row within the 900px viewport. */
 @media(min-width:1200px){.nordl-home .hub-hero{padding-block:22px 18px}.nordl-home .hub-start{padding:16px}.nordl-home .hub-start .nd-job-links .nd-action,.hub-brief{min-height:56px;padding-block:8px}.nordl-home #platforms{padding-top:10px}.nordl-home .platform-body{padding-block:15px}.nordl-home .platform-body p{margin-bottom:10px}}
+
+/* Q13 — five destinations, with independent specialist research access. */
+.hub-research-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px}
+.hub-research-shortcuts a{display:grid;grid-template-columns:20px minmax(0,1fr) 12px;gap:0 6px;align-items:center;min-height:44px;padding:7px 9px;border:1px solid #304457;border-radius:9px;background:#142332;color:var(--ink);text-decoration:none}
+.hub-research-shortcuts a>span:first-child{grid-row:span 2;color:var(--accent);font-size:17px}
+.hub-research-shortcuts a>strong{font-size:.77rem;line-height:1.35}
+.hub-research-shortcuts a>small{grid-column:2;grid-row:2;font-size:.64rem;line-height:1.35;color:var(--muted)}
+.hub-research-shortcuts a>span:last-child{grid-column:3;grid-row:1/span 2;color:var(--accent)}
+.hub-research-shortcuts a:hover{border-color:var(--accent);background:#203545}
+.hub-specialist-grid,.hub-directory-specialists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+.platform.sentinel{--tone:#e6bd8b}.platform.crypto{--tone:#a9b5fa}
+.platform.sentinel .platform-art{background:linear-gradient(100deg,#262a36,#35313b);color:#e6bd8b}
+.platform.crypto .platform-art{background:linear-gradient(100deg,#1d2940,#303653);color:#a9b5fa}
+.hub-access-note{display:block;color:var(--muted);font-size:.73rem;line-height:1.4;margin-top:8px}
+.hub-directory-specialists .hub-directory-group{background:#121f30}
+@media(min-width:1200px){.nordl-home .hub-hero{padding-block:14px 12px}.nordl-home .hub-start{padding:14px}.nordl-home .hub-start .nd-job-links .nd-action,.nordl-home .hub-start .hub-brief{min-height:48px;padding-block:5px}.hub-start h2{margin-bottom:10px}.hub-brief{margin-top:7px}.nordl-home .platform-art{height:66px}.nordl-home .platform-body{padding-block:12px}.nordl-home .section-heading{margin-bottom:12px}}
+@media(max-width:740px){.hub-specialist-grid,.hub-directory-specialists{grid-template-columns:minmax(0,1fr)}.hub-research-shortcuts a{padding:7px 6px;grid-template-columns:16px minmax(0,1fr) 10px;gap:0 4px}.hub-research-shortcuts a>small{font-size:.61rem}}
