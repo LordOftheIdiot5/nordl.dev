@@ -1,0 +1,30 @@
+name: Q01 Nordl foundation browser acceptance
+on:
+  pull_request:
+    paths:
+      - 'index.html'
+      - 'home-v2.css'
+      - 'brand/nordl-foundation-v1.css'
+      - 'robots.txt'
+      - 'sitemap.xml'
+      - 'scripts/q01-home-browser.cjs'
+      - '.github/workflows/q01-foundation.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --no-package-lock playwright@1.56.1
+      - run: npx playwright install chromium
+      - run: |
+          python -m http.server 8767 --bind 127.0.0.1 >/tmp/q01-http.log 2>&1 &
+          node scripts/q01-home-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: q01-home-evidence
+          path: q01-evidence/
+          retention-days: 30
