@@ -1,0 +1,48 @@
+/* Nordl intelligence command center — layout overrides for generated public edition. */
+:root{color-scheme:dark;--ic-bg:#090f19;--ic-surface:#111e2c;--ic-edge:#304457;--ic-ink:#eef5fc;--ic-muted:#adbed0;--ic-accent:#59e5bd}
+body{background:radial-gradient(ellipse at 86% 0%,#152b38 0,transparent 36%),var(--ic-bg);color:var(--ic-ink)}
+main.ic-shell{width:min(1440px,100%);max-width:1440px;padding:24px 32px 48px}
+.ic-header{padding-bottom:18px;border-color:var(--ic-edge)}
+.ic-header>small{font-size:.72rem;letter-spacing:.11em;color:var(--ic-accent);font-weight:650}
+.ic-header h1{font-size:clamp(2rem,4vw,3.2rem);line-height:1.13;letter-spacing:-.05em}
+.ic-header>p{margin:8px 0 16px}
+.ic-header nav{gap:7px;display:flex;flex-wrap:wrap}
+.ic-header nav a{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;border:1px solid var(--ic-edge);border-radius:8px;text-decoration:none;color:var(--ic-ink);font-size:.85rem;background:#111e2c}
+.ic-header nav a[href="#research-leads"]{color:#05281f;background:var(--ic-accent);border-color:var(--ic-accent);font-weight:650}
+.ic-shell section{scroll-margin-top:16px}
+.ic-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:28px 0 14px}
+.ic-heading h2{margin:0;font-size:clamp(1.45rem,2.4vw,2rem);line-height:1.2;letter-spacing:-.035em}
+.ic-heading>p{margin:0;max-width:50ch;font-size:.88rem;color:var(--ic-muted)}
+.ic-kicker{font-size:.7rem;letter-spacing:.12em;font-weight:650;color:var(--ic-accent);margin:0 0 6px}
+.ic-leads{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ic-shell article{min-width:0;background:var(--ic-surface);border-color:var(--ic-edge);overflow-wrap:anywhere}
+.ic-lead{display:flex;flex-direction:column;padding:17px}
+.ic-tag{font-size:.71rem;font-weight:650;line-height:1.45;letter-spacing:.045em;color:#9fd7d0}
+.ic-lead h3,.ic-status h3{margin:9px 0 10px;font-size:1.08rem;line-height:1.35}
+.ic-fact{padding:10px 12px;background:#1a2b3a;border-left:3px solid #65b5ac;border-radius:4px;font-size:.91rem;line-height:1.55;font-weight:550}
+.ic-lead p{font-size:.85rem;line-height:1.6;margin:11px 0 0}
+.ic-lead p b{display:block;color:var(--ic-ink);font-size:.76rem;margin-bottom:3px}
+.ic-links{margin-top:auto;padding-top:12px;display:flex;flex-wrap:wrap;gap:5px 13px}
+.ic-links a,.ic-status a{font-size:.77rem;line-height:1.5;color:var(--ic-accent);min-height:32px;display:inline-flex;align-items:center}
+.ic-platforms{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.ic-status{display:flex;flex-direction:column;padding:14px}
+.ic-status p{font-size:.82rem;line-height:1.6;margin:0 0 8px}
+.ic-status a{margin-top:auto}
+.ic-gaps{margin-top:12px;border:1px solid #4b4842;border-radius:10px;background:#1a202a;padding:14px 18px}
+.ic-gaps h3{font-size:.95rem;margin:0 0 8px;color:#edcc9b}
+.ic-gaps ul{margin:0;padding-left:18px;color:var(--ic-muted);font-size:.83rem;columns:2;column-gap:28px}
+.ic-gaps li{break-inside:avoid;margin-bottom:6px}
+.ic-shell #daily .grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+.ic-shell #daily .coverage-primary{grid-column:span 1}
+.ic-shell #daily article{padding:14px}
+.ic-shell #daily article strong{font-size:clamp(1.35rem,2.4vw,2.1rem);letter-spacing:-.035em}
+.ic-shell #daily article small,.ic-shell #daily article p{font-size:.78rem}
+.ic-shell #daily article p{margin:6px 0}
+.ic-shell #weekly .scroll,.ic-shell #us-grid .scroll{border:1px solid var(--ic-edge);border-radius:10px;background:#111d2a}
+.ic-shell table{font-size:.88rem}
+.ic-shell #grid .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ic-shell #grid article{font-size:.88rem}
+.ic-shell #grid article h3{line-height:1.35}
+.ic-shell a:focus-visible{outline:2px solid var(--ic-accent);outline-offset:3px}
+@media(max-width:1100px){.ic-leads,.ic-shell #grid .grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ic-platforms,.ic-shell #daily .grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){main.ic-shell{padding:16px 14px 32px}.ic-header nav{gap:5px}.ic-header nav a{font-size:.76rem;padding:6px 9px}.ic-heading{flex-direction:column;align-items:flex-start;gap:6px;margin-top:22px}.ic-leads,.ic-platforms,.ic-shell #daily .grid,.ic-shell #grid .grid,.ic-shell .graph-grid{grid-template-columns:minmax(0,1fr)}.ic-gaps ul{columns:1}.ic-lead,.ic-status{padding:14px}.ic-shell .scroll{max-width:100%;overflow:auto}.ic-shell table{font-size:.8rem}.ic-shell td,.ic-shell th{padding:8px}.ic-shell footer{font-size:.82rem}}
