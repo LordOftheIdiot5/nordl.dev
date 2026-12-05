@@ -3,6 +3,7 @@ import argparse,json,os,subprocess,sys,tempfile
 from datetime import datetime,timezone
 from pathlib import Path
 from urllib.request import Request,urlopen
+from intelligence_command_center import COVERAGE_URL, COVERAGE_PAGE, validate_live, enhance
 ENERGY="https://energy.nordl.dev/data/energy.json"
 LEIVRO="https://leivro.com/data-products/coverage.json"
 def fetch(url,limit):
@@ -36,13 +37,32 @@ def build(stock,site):
         inventory=d["daily"]["stockwatch"]
         if inventory["listings"]!=n or inventory["expandedReferenceListings"]!=len(extra["records"]) or inventory["originalInventory"]["listings"]!=len(original["records"]):raise ValueError("expanded inventory mismatch")
         if inventory["datedPrices"]+inventory["missingPrices"]!=n:raise ValueError("inventory arithmetic")
-        live=d["daily"].get("currentPriceCoverage")
-        if live and (live["universe"]!=n or live["combined"]!=live["baseline"]+live["additional"] or not 0<=live["combined"]<=n):raise ValueError("live coverage mismatch")
-        if live is None:
-            marker='<section id="daily"><h2>Daily overview</h2><div class="grid">'
-            if page.count(marker)!=1:raise ValueError("report layout contract")
-            warning='<article class="coverage-primary" data-coverage-state="unavailable" role="status"><small>Combined current-only price coverage</small><strong>Unavailable</strong><p>Live coverage could not be validated. No count inferred.</p><a href="https://stockwatch-nasdaq-display.gauchovidar.workers.dev/coverage-expanded">Check live coverage</a></article>'
-            page=page.replace(marker,marker+warning,1)
+        # Prefer the stable first-party expanded JSON contract, not brittle HTML source-name matching.
+        live=None
+        live_reason=None
+        try:
+            live=validate_live(fetch(COVERAGE_URL,16384),inventory,datetime.now(timezone.utc))
+        except (ValueError,OSError,TypeError,KeyError,AttributeError,OverflowError) as exc:
+            live_reason=type(exc).__name__+": "+str(exc)[:120]
+        # Replace exactly one existing combined card if the old parser succeeded.
+        import re
+        page,count=re.subn(r'<article class="coverage-primary">.*?</article>',"",page,count=1,flags=re.S)
+        marker='<section id="daily"><h2>Daily overview</h2><div class="grid">'
+        if page.count(marker)!=1:raise ValueError("report layout contract")
+        from html import escape
+        if live:
+            remaining=live["universe"]-live["combined"]
+            warning=f'<article class="coverage-primary" data-coverage-state="observed"><small>Combined current-only price coverage</small><strong>{live["combined"]}/{live["universe"]}</strong><p>{live["baseline"]} local dated listings + {live["additional"]} unique additional source observations · {remaining} still missing</p><p>Observed {escape(live["observedAt"])} · current-only coverage, not completed-session freshness. Source snapshots may expire.</p><a href="{COVERAGE_PAGE}">Check live coverage</a></article>'
+            d["unavailable"].pop("currentPriceCoverage",None)
+        else:
+            warning=f'<article class="coverage-primary" data-coverage-state="unavailable" role="status"><small>Combined current-only price coverage</small><strong>Unavailable</strong><p>Live coverage could not be validated. No count inferred.</p><a href="{COVERAGE_PAGE}">Check live coverage</a></article>'
+            d["unavailable"]["currentPriceCoverage"]="Expanded summary unavailable or inconsistent"
+        d["daily"]["currentPriceCoverage"]=live
+        page=page.replace(marker,marker+warning,1)
+        # Rebuild the old parser's generic error line; no stale warning on verified recovery.
+        if live:page=page.replace("<li>currentPriceCoverage: unavailable or invalid</li>","")
+        print("Q14_COVERAGE "+json.dumps({"state":"observed" if live else "unavailable","reason":live_reason,"combined":live["combined"] if live else None,"universe":n}))
+        page=enhance(page,d,stock,live)
         # Only the rendered aggregate edition is published. No source clones,
         # quote files, raw data, private records, or intermediate JSON are copied.
         target=site/"intelligence/index.html";target.parent.mkdir(parents=True,exist_ok=True)

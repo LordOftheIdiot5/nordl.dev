@@ -7,6 +7,8 @@ on:
     paths:
       - 'intelligence/**'
       - 'scripts/build_intelligence_report.py'
+      - 'scripts/intelligence_command_center.py'
+      - 'scripts/test_intelligence_command_center.py'
       - 'index.html'
       - '.github/workflows/pages.yml'
   schedule:
@@ -35,14 +37,14 @@ jobs:
           git archive HEAD | tar -x -C "$RUNNER_TEMP/nordl-public"
       - name: Generate latest source-linked briefing
         env:
-          BRIEFING_REF: ${{ github.event_name == 'pull_request' && '8c272a3a35dd3d7cb74ce567bf134d82c8009b43' || 'main' }}
+          BRIEFING_REF: ${{ github.event_name == 'pull_request' && '07f1db3a54a8b745c363dbb9042f0fcdd25ca535' || 'main' }}
         run: |
           src="$RUNNER_TEMP/briefing-stockwatch"
           mkdir "$src"
           git -C "$src" init -q
           git -C "$src" remote add origin https://github.com/LordOftheIdiot5/stockwatch.git
           git -C "$src" sparse-checkout init --no-cone
-          git -C "$src" sparse-checkout set 'scripts/' 'data/listing-coverage-v1.json' 'data/grid-listing-expansion-v1.json' 'data/grid-evidence-registry-v1.json' 'data/shipping-open.json'
+          git -C "$src" sparse-checkout set 'scripts/' 'data/listing-coverage-v1.json' 'data/grid-listing-expansion-v1.json' 'data/grid-evidence-registry-v1.json' 'data/shipping-open.json' 'data/housing-rents-h119.json' 'data/housing-permits-h119.json' 'data/housing-income-h122.json' 'data/housing-overburden-h122.json' 'data/materials-n77.json'
           if git -C "$src" fetch --depth=1 --filter=blob:none origin "$BRIEFING_REF" && git -C "$src" checkout --detach FETCH_HEAD && python scripts/build_intelligence_report.py --stockwatch "$src" --site "$RUNNER_TEMP/nordl-public"; then
             echo "Aggregate briefing generated."
           elif [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
@@ -50,6 +52,8 @@ jobs:
           else
             echo "::warning::Briefing unavailable; preserve homepage deployment with explicit unavailable state."
           fi
+      - name: Validate structured coverage and research data contracts
+        run: python -m unittest discover -s scripts -p 'test_intelligence_command_center.py' -v
       - name: Validate staged responsive report
         if: github.event_name == 'pull_request'
         run: |
@@ -59,7 +63,7 @@ jobs:
           node - <<'JS'
           const {chromium}=require("playwright"),assert=require("node:assert/strict");
           (async()=>{const browser=await chromium.launch();
-            try{for(const width of [1440,390]){
+            try{for(const width of [1920,1440,768,390,320]){
               const page=await browser.newPage({viewport:{width,height:900}}),errors=[];
               page.on("pageerror",e=>errors.push(String(e)));
               await page.goto("http://127.0.0.1:8766/");
@@ -67,7 +71,7 @@ jobs:
               assert.equal(await link.count(),1);
               await link.click();
               assert.match(await page.locator("h1").textContent(),/What the data tells us/);
-              for(const id of ["daily","weekly","us-grid","grid","gaps"])assert.equal(await page.locator("#"+id).count(),1);
+              for(const id of ["research-leads","platform-status","daily","weekly","us-grid","grid","gaps"])assert.equal(await page.locator("#"+id).count(),1);
               assert.equal(await page.locator('meta[name=robots]').getAttribute("content"),"noindex");
               assert.match(await page.locator("#daily").innerText(),/Combined current-only price coverage/);
               const counts=await page.locator("#daily article").allTextContents();
@@ -99,7 +103,17 @@ jobs:
               assert.match(pathText,/Hitachi Ltd\./);
               assert.doesNotMatch(pathText,/NKT|Infineon/);
               assert.equal(await paths.locator('a[href^="https://"]').count(),9);
+              const leads=page.locator("#research-leads .ic-lead");
+              assert.ok(await leads.count()>=3,"Housing, minerals and documented grid lead required");
+              assert.match(await leads.allTextContents().then(x=>x.join(" ")),/Housing supply and affordability/);
+              assert.match(await leads.allTextContents().then(x=>x.join(" ")),/Minerals and industrial inputs/);
+              assert.match(await leads.allTextContents().then(x=>x.join(" ")),/Grid equipment and industrial capacity/);
+              assert.equal(await page.locator("#platform-status .ic-status").count(),5);
+              assert.deepEqual(await page.locator("#platform-status .ic-status a").evaluateAll(xs=>xs.map(a=>a.href)),["https://stocks.nordl.dev/","https://energy.nordl.dev/","https://leivro.com/","https://sentinel.nordl.dev/","https://crypto.nordl.dev/"]);
+              assert.equal(await page.locator("#sentinel-crypto-coverage").count(),0);
               assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+              assert.ok(await page.evaluate(()=>[...document.styleSheets].some(s=>s.href?.includes("command-center.css"))));
+              assert.ok(await page.evaluate(()=>document.querySelector("#research-leads").getBoundingClientRect().top<document.querySelector("#daily").getBoundingClientRect().top));
               assert.deepEqual(errors,[]);
               console.log("NORDL_BRIEFING_BROWSER "+JSON.stringify({width,sections:6,expandedCoverage:true,publicEvidenceStories:3,errors}));
               await page.screenshot({path:process.env.RUNNER_TEMP+"/briefing-"+width+".png",fullPage:true});
