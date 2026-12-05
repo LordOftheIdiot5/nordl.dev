@@ -10,6 +10,11 @@ try{for(const width of [320,390,768,1440,1920]){
  const links=page.locator(".nd-job-links a");assert.equal(await links.count(),3);
  assert.deepEqual(await links.evaluateAll(xs=>xs.map(x=>x.getAttribute("href"))),["https://leivro.com/","https://stocks.nordl.dev/","https://energy.nordl.dev/"]);
  assert.equal(await page.locator(".nd-work-action a").count(),1);
+ assert.equal(await page.locator('.hero-actions a[href="#projects"]').count(),1);
+ assert.deepEqual(await page.locator(".projects > a").evaluateAll(xs=>xs.map(x=>x.getAttribute("href"))),["worldpulse.html","navprofit.html","aether-codex.html","cipherpost.html"]);
+ assert.equal(await page.locator(".nd-more-work a").count(),2);
+ assert.equal(await page.locator("#concepts a").count(),2);
+ assert.equal(await page.locator(".project .nd-status").count(),4);
  await page.locator(".nd-job-links").waitFor({state:"visible"});
  const layout=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth+1,visible:[...document.querySelectorAll(".nd-job-links a")].every(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>=44&&r.right<=innerWidth+1&&r.left>=0}),firstActionBottom:document.querySelector(".nd-job-links a").getBoundingClientRect().bottom,stylesheet:[...document.styleSheets].some(s=>s.href?.includes("nordl-foundation-v1.css")),gridColumns:getComputedStyle(document.querySelector(".platform-grid")).gridTemplateColumns.split(" ").length}));
  assert.ok(!layout.overflow&&layout.visible&&layout.stylesheet,JSON.stringify(layout));assert.ok(layout.firstActionBottom<=900,"first task beyond initial viewport");assert.equal(layout.gridColumns,width>740?3:1);
