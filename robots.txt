@@ -1,0 +1,3 @@
+User-agent: *
+Disallow:
+Sitemap: https://nordl.dev/sitemap.xml

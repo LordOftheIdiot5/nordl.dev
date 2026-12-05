@@ -39,9 +39,9 @@ def build(stock,site):
         live=d["daily"].get("currentPriceCoverage")
         if live and (live["universe"]!=n or live["combined"]!=live["baseline"]+live["additional"] or not 0<=live["combined"]<=n):raise ValueError("live coverage mismatch")
         if live is None:
-            marker='<div class="grid">'
+            marker='<section id="daily"><h2>Daily overview</h2><div class="grid">'
             if page.count(marker)!=1:raise ValueError("report layout contract")
-            warning='<article role="status"><small>Combined current-only price coverage</small><strong>Unavailable</strong><p>Live coverage could not be validated. No count inferred.</p><a href="https://stockwatch-nasdaq-display.gauchovidar.workers.dev/coverage-expanded">Check live coverage</a></article>'
+            warning='<article class="coverage-primary" data-coverage-state="unavailable" role="status"><small>Combined current-only price coverage</small><strong>Unavailable</strong><p>Live coverage could not be validated. No count inferred.</p><a href="https://stockwatch-nasdaq-display.gauchovidar.workers.dev/coverage-expanded">Check live coverage</a></article>'
             page=page.replace(marker,marker+warning,1)
         # Only the rendered aggregate edition is published. No source clones,
         # quote files, raw data, private records, or intermediate JSON are copied.

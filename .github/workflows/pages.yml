@@ -71,15 +71,22 @@ jobs:
               assert.equal(await page.locator('meta[name=robots]').getAttribute("content"),"noindex");
               assert.match(await page.locator("#daily").innerText(),/Combined current-only price coverage/);
               const counts=await page.locator("#daily article").allTextContents();
-              assert.ok(counts.some(t=>/Combined current-only price coverage\s*\d+\s*\/\s*521/.test(t)),"Full 521-listing live coverage missing");
+              assert.ok(counts.some(t=>/Combined current-only price coverage\s*(?:\d+\s*\/\s*521|Unavailable)/.test(t)),"Full 521-listing coverage or explicit unavailable state missing");
               assert.ok(counts.some(t=>/Stockwatch inventory dated prices\s*\d+\s*\/\s*521/.test(t)),"Expanded local inventory missing");
               const primary=page.locator("#daily .coverage-primary");
               assert.equal(await primary.count(),1,"Missing primary coverage card");
               const total=(await primary.locator("strong").innerText()).match(/^(\d+)\/(\d+)$/);
               const split=(await primary.innerText()).match(/(\d+) local dated listings \+ (\d+) unique additional source observations · (\d+) still missing/);
-              assert.ok(total&&split,"Coverage reconciliation not rendered");
-              assert.equal(+total[1],+split[1]+ +split[2]);
-              assert.equal(+total[2],+total[1]+ +split[3]);
+              if(await primary.getAttribute("data-coverage-state")==="unavailable"){
+                assert.equal(await primary.locator("strong").innerText(),"Unavailable");
+                assert.match(await primary.innerText(),/No count inferred/);
+                assert.equal(await primary.locator('a[href^="https://"]').count(),1);
+                assert.ok(!total&&!split,"Fabricated live coverage in fallback");
+              }else{
+                assert.ok(total&&split,"Coverage reconciliation not rendered");
+                assert.equal(+total[1],+split[1]+ +split[2]);
+                assert.equal(+total[2],+total[1]+ +split[3]);
+              }
               assert.match(await page.locator("#daily article").nth(1).innerText(),/Local inventory subset, not combined coverage/);
               assert.equal(await page.locator("#evidence-graph,.graph-story").count(),0,"Review-only graph leaked into public edition");
               const paths=page.locator("#public-evidence-paths");
