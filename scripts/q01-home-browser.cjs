@@ -21,8 +21,8 @@ try{for(const width of [320,390,768,1440,1920]){
  assert.equal(await page.locator(".hub-start .hub-brief").getAttribute("href"),"/intelligence/");
  assert.equal(await page.locator(".hub-directory-group").count(),4);
  const routes=await page.locator(".hub-directory-group>a").evaluateAll(xs=>xs.map(x=>x.getAttribute("href")));
- assert.equal(routes.length,14);assert.equal(new Set(routes).size,14);
- assert.ok(routes.includes("https://stocks.nordl.dev/real-estate.html")&&routes.includes("https://stocks.nordl.dev/materials.html")&&routes.includes("https://stocks.nordl.dev/shipping.html")&&routes.includes("https://energy.nordl.dev/solar-wind.html"));
+ assert.equal(routes.length,16);assert.equal(new Set(routes).size,16);
+ assert.ok(routes.includes("https://leivro.com/hardware/pc-builder/")&&routes.includes("https://leivro.com/smart-home/system-builder/")&&routes.includes("https://stocks.nordl.dev/real-estate.html")&&routes.includes("https://stocks.nordl.dev/materials.html")&&routes.includes("https://stocks.nordl.dev/shipping.html")&&routes.includes("https://energy.nordl.dev/solar-wind.html"));
  assert.ok(routes.every(u=>["leivro.com","stocks.nordl.dev","energy.nordl.dev"].includes(new URL(u).hostname)));
  assert.equal(await page.locator(".hub-project-image img").count(),2);
  const order=await page.evaluate(()=>[...document.querySelectorAll("main>section[id]")].map(e=>e.id));assert.ok(order.indexOf("platforms")<order.indexOf("research")&&order.indexOf("research")<order.indexOf("projects")&&order.indexOf("projects")<order.indexOf("partnerships"));
