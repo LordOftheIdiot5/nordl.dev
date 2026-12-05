@@ -18,9 +18,21 @@ try{for(const width of [320,390,768,1440,1920]){
  await page.locator(".nd-job-links").waitFor({state:"visible"});
  const layout=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth+1,visible:[...document.querySelectorAll(".nd-job-links a")].every(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>=44&&r.right<=innerWidth+1&&r.left>=0}),firstActionBottom:document.querySelector(".nd-job-links a").getBoundingClientRect().bottom,stylesheet:[...document.styleSheets].some(s=>s.href?.includes("nordl-foundation-v1.css")),gridColumns:getComputedStyle(document.querySelector(".platform-grid")).gridTemplateColumns.split(" ").length}));
  assert.ok(!layout.overflow&&layout.visible&&layout.stylesheet,JSON.stringify(layout));assert.ok(layout.firstActionBottom<=900,"first task beyond initial viewport");assert.equal(layout.gridColumns,width>740?3:1);
+ assert.equal(await page.locator(".hub-start .hub-brief").getAttribute("href"),"/intelligence/");
+ assert.equal(await page.locator(".hub-directory-group").count(),4);
+ const routes=await page.locator(".hub-directory-group>a").evaluateAll(xs=>xs.map(x=>x.getAttribute("href")));
+ assert.equal(routes.length,14);assert.equal(new Set(routes).size,14);
+ assert.ok(routes.includes("https://stocks.nordl.dev/real-estate.html")&&routes.includes("https://stocks.nordl.dev/materials.html")&&routes.includes("https://stocks.nordl.dev/shipping.html")&&routes.includes("https://energy.nordl.dev/solar-wind.html"));
+ assert.ok(routes.every(u=>["leivro.com","stocks.nordl.dev","energy.nordl.dev"].includes(new URL(u).hostname)));
+ assert.equal(await page.locator(".hub-project-image img").count(),2);
+ const order=await page.evaluate(()=>[...document.querySelectorAll("main>section[id]")].map(e=>e.id));assert.ok(order.indexOf("platforms")<order.indexOf("research")&&order.indexOf("research")<order.indexOf("projects")&&order.indexOf("projects")<order.indexOf("partnerships"));
+ const local=await page.locator('a[href^="#"]').evaluateAll(xs=>xs.map(x=>x.getAttribute("href")));for(const href of local)assert.equal(await page.locator(href).count(),1,"Missing anchor "+href);
+ const sizing=await page.evaluate(()=>({heroBottom:Math.round(document.querySelector(".hub-hero").getBoundingClientRect().bottom),platformTop:Math.round(document.querySelector("#platforms").getBoundingClientRect().top),firstPlatformBottom:Math.round(document.querySelector(".platform-grid .platform").getBoundingClientRect().bottom),directoryColumns:getComputedStyle(document.querySelector(".hub-directory-grid")).gridTemplateColumns.split(" ").length,taskButtons:[...document.querySelectorAll(".hub-start a")].every(e=>e.getBoundingClientRect().height>=44)}));
+ assert.equal(sizing.directoryColumns,width>1050?4:width>740?2:1);assert.ok(sizing.taskButtons);if(width>=1440)assert.ok(sizing.firstPlatformBottom<=900,"Platform cards below desktop first screen: "+JSON.stringify(sizing));
+ await page.screenshot({path:"q01-evidence/first-fold-"+width+".png",fullPage:false});
  assert.equal(await page.locator(".platform-grid a").count(),3);assert.deepEqual(errors,[]);
  await page.screenshot({path:"q01-evidence/home-"+width+".png",fullPage:true});
- results.push({width,...layout,jsDisabled:true});await page.close();
+ results.push({width,...layout,...sizing,directoryRoutes:routes.length,jsDisabled:true});await page.close();
  }
  const page=await browser.newPage();const robots=await page.request.get("http://127.0.0.1:8767/robots.txt");const map=await page.request.get("http://127.0.0.1:8767/sitemap.xml");
  assert.ok(robots.ok()&&map.ok());assert.match(await robots.text(),/Sitemap: https:\/\/nordl.dev\/sitemap.xml/);const xml=await map.text();assert.equal((xml.match(/<loc>/g)||[]).length,6);assert.doesNotMatch(xml,/intelligence\/|sentinel|crypto|prototype/);await page.close();
