@@ -62,3 +62,6 @@
 
 /* Q01: useful first screen, static task links and compact existing hero. */
 .nordl-home .nd-job-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.nordl-home .nd-job-links a{flex:1 1 155px;font-size:.8rem;justify-content:flex-start}.nordl-home .nordl-hero{padding-block:48px 36px}.nordl-home .hero-description{margin-bottom:20px}.nordl-home .hero-principles{margin-top:16px}.nordl-home .nd-work-action{margin:0 0 24px}.nordl-home .aurora{animation:none}@media(max-width:740px){.nordl-home .nordl-hero{padding-block:30px 18px}.nordl-home .nd-job-links{display:grid;grid-template-columns:minmax(0,1fr)}.nordl-home .nd-job-links a{min-width:0}.nordl-home .network-panel{display:none}}
+
+/* Q02a portfolio retains original case-study pages and separates concepts. */
+.nordl-home .nd-more-work h2{margin:0 0 8px;font-size:clamp(1.35rem,2.4vw,1.9rem)}.nordl-home .nd-more-work>p{margin:0 0 16px;color:var(--muted);font-size:.9rem}.nordl-home .nd-more-work .nd-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nordl-home .nd-more-work .nd-action{margin-top:14px}.nordl-home .project-head .nd-status{white-space:normal}.nordl-home .hero-actions a{min-width:0}@media(max-width:740px){.nordl-home .nd-more-work .nd-grid{grid-template-columns:minmax(0,1fr)}}
