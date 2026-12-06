@@ -4,6 +4,8 @@ import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from html.parser import HTMLParser
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 SITES = {
@@ -42,6 +44,41 @@ def fetch(url):
             raise ValueError("response exceeds bound")
         return raw
 
+class HtmlDiagnostics(HTMLParser):
+    """Report only public document structure, not HTML or arbitrary attribute contents."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.meta_names = set()
+        self.scripts = set()
+        self.styles = set()
+        self.inline_script_count = 0
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "meta":
+            name = values.get("name") or values.get("property")
+            if name and len(name) <= 100:
+                self.meta_names.add(name)
+        if tag == "script":
+            src = values.get("src")
+            if not src:
+                self.inline_script_count += 1
+            else:
+                u = urlsplit(src)
+                if u.scheme in ("", "http", "https"):
+                    self.scripts.add((u.hostname or "") + u.path)
+        if tag == "link" and "stylesheet" in (values.get("rel") or "").lower().split():
+            u = urlsplit(values.get("href") or "")
+            if u.scheme in ("", "http", "https"):
+                self.styles.add((u.hostname or "") + u.path)
+
+def html_diagnostics(raw):
+    parser = HtmlDiagnostics()
+    parser.feed(raw.decode("utf-8", errors="replace"))
+    return {"bytes": len(raw), "metaNames": sorted(parser.meta_names),
+            "scriptPaths": sorted(parser.scripts), "stylesheetPaths": sorted(parser.styles),
+            "inlineScriptCount": parser.inline_script_count}
+
 def verify(site, public_dir=None, get=fetch, fingerprints=None):
     base, assets = SITES[site]
     if fingerprints is None:
@@ -56,8 +93,13 @@ def verify(site, public_dir=None, get=fetch, fingerprints=None):
               "checkedAt": datetime.now(timezone.utc).isoformat(), "assets": {}}
     for name, sha in expected.items():
         try:
-            actual = hash_fn(get(base + public_route(name) + "?release-check=" + sha))
+            raw = get(base + public_route(name) + "?release-check=" + sha)
+            actual = hash_fn(raw)
             result["assets"][name] = {"match": actual == sha, "expected": sha, "observed": actual}
+            if name.endswith(".html") and actual != sha:
+                result["assets"][name]["observedHtmlStructure"] = html_diagnostics(raw)
+                if public_dir is not None:
+                    result["assets"][name]["expectedHtmlStructure"] = html_diagnostics((public_dir / name).read_bytes())
         except Exception as exc:
             result["assets"][name] = {"match": False, "errorType": type(exc).__name__}
     try:

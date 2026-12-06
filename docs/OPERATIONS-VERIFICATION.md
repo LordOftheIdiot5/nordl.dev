@@ -15,3 +15,5 @@ Check out the intended release first. Save operational output privately if neede
 The candidate CI uses `--fingerprints scripts/design-release-fingerprints.json`: Git blob object IDs from the exact release trees, for already-public design assets only. This avoids checkout permissions or cross-repository credentials. Local checkout mode uses SHA-256; pinned mode verifies Git's blob hash format. Update the fingerprints from the intended release trees before accepting a new release.
 
 Cloudflare serves HTML at canonical extensionless routes (`/`, `/world-atlas`, `/gpu-atlas`). Fetch those exact routes rather than following HTML redirects; hash the returned bytes against the original HTML blobs.
+
+When HTML bytes differ, the verifier now reports structural diagnostics: metadata names, script and stylesheet paths without query strings, inline script count and response byte length. It never writes raw page HTML to the report. Cloudflare response transformations are a hypothesis, not a confirmed cause. Exact hash failures still fail acceptance; do not silently normalize unknown changes.

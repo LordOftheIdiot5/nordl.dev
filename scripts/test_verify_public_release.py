@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from urllib.parse import urlparse
-from verify_public_release import SITES, verify, git_blob_digest, public_route
+from verify_public_release import SITES, verify, git_blob_digest, public_route, html_diagnostics
 
 class ReleaseVerificationTests(unittest.TestCase):
     def run_fixture(self, site, mismatch=False, healthy=True):
@@ -41,6 +41,18 @@ class ReleaseVerificationTests(unittest.TestCase):
         self.assertEqual(public_route("world-atlas.html"), "/world-atlas")
         self.assertEqual(public_route("gpu-atlas.html"), "/gpu-atlas")
         self.assertEqual(public_route("app.js"), "/app.js")
+
+    def test_html_diagnostics_without_hash_waiver(self):
+        raw = b'<meta name="agent:endpoint" content="private-value"><script src="https://example.com/script.js?token=private-value"></script><script>hidden</script><link rel="stylesheet" href="/style.css?v=1">'
+        result = html_diagnostics(raw)
+        self.assertIn("agent:endpoint", result["metaNames"])
+        self.assertEqual(result["scriptPaths"], ["example.com/script.js"])
+        self.assertEqual(result["stylesheetPaths"], ["/style.css"])
+        self.assertEqual(result["inlineScriptCount"], 1)
+        self.assertNotIn("private-value", json.dumps(result))
+        mismatch = self.run_fixture("crypto", mismatch=True)
+        self.assertFalse(mismatch["passed"])
+        self.assertIn("observedHtmlStructure", mismatch["assets"]["index.html"])
 
     def test_exact_release(self):
         for site in SITES:
