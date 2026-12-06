@@ -5,6 +5,7 @@ on:
     paths:
       - 'scripts/verify_public_release.py'
       - 'scripts/test_verify_public_release.py'
+      - 'scripts/design-release-fingerprints.json'
       - '.github/workflows/operations-release-verification.yml'
 permissions:
   contents: read
@@ -15,19 +16,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python -m unittest discover -s scripts -p test_verify_public_release.py
-      - name: Fetch exact already-merged public release checkouts
-        run: |
-          git clone --no-checkout https://github.com/LordOfTheIdiot5/nordl-crypto.git /tmp/crypto
-          git -C /tmp/crypto checkout 707b806e8bbe163f9af262a78f88fac75625e78b
-          git clone --no-checkout https://github.com/LordOfTheIdiot5/nordl-sentinel.git /tmp/sentinel
-          git -C /tmp/sentinel checkout e5774c81d4583aec89500059d011ad03de515f5d
       - name: Exact production asset checks (no archive requests)
         run: |
           mkdir -p release-evidence
           set +e
-          python scripts/verify_public_release.py crypto --public-dir /tmp/crypto/public | tee release-evidence/crypto.json
+          python scripts/verify_public_release.py crypto --fingerprints scripts/design-release-fingerprints.json | tee release-evidence/crypto.json
           crypto_status=${PIPESTATUS[0]}
-          python scripts/verify_public_release.py sentinel --public-dir /tmp/sentinel/public | tee release-evidence/sentinel.json
+          python scripts/verify_public_release.py sentinel --fingerprints scripts/design-release-fingerprints.json | tee release-evidence/sentinel.json
           sentinel_status=${PIPESTATUS[0]}
           test "$crypto_status" -eq 0 && test "$sentinel_status" -eq 0
       - uses: actions/upload-artifact@v4

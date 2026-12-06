@@ -11,3 +11,5 @@ python -m unittest discover -s scripts -p test_verify_public_release.py
 ```
 
 Check out the intended release first. Save operational output privately if needed; do not commit traffic, quota or account analytics. No automatic schedule, additional paid service or public analytics publishing is introduced.
+
+The candidate CI uses `--fingerprints scripts/design-release-fingerprints.json`: Git blob object IDs from the exact release trees, for already-public design assets only. This avoids checkout permissions or cross-repository credentials. Local checkout mode uses SHA-256; pinned mode verifies Git's blob hash format. Update the fingerprints from the intended release trees before accepting a new release.

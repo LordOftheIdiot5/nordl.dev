@@ -1,0 +1,28 @@
+{
+  "crypto": {
+    "commit": "707b806e8bbe163f9af262a78f88fac75625e78b",
+    "assets": {
+      "index.html": "7b61a68e5fc192172c978cdf687a9a5c1b10a408",
+      "app.js": "202b69c91741d0be1f76a722def8346f53491c62",
+      "style.css": "f1e29cc639a30a582e3aca4625649f9bffc66e96",
+      "research-chart.js": "a8fcb1552cd9548dfadb2b0b75c6935242a97632",
+      "research-comparison.js": "6c02b9807d427e4c05b809ec48e78abd2b042f43",
+      "world-atlas.html": "3c2698285b39db1a35bf05928488e56e8cfff737",
+      "world-atlas.css": "c72839a2ddc78372fff82e3b5dbfde47efe7c1a3",
+      "world-atlas.mjs": "fc6b26397e8c3e9a29e26bbc9b7c5d5b37313e33"
+    }
+  },
+  "sentinel": {
+    "commit": "e5774c81d4583aec89500059d011ad03de515f5d",
+    "assets": {
+      "index.html": "45e19ff6acfb01659552b0d71304b991242c42da",
+      "app.js": "9e9d119f327230919b9368298c6c244260212073",
+      "style.css": "09ca065992f88c4892b0847f0a85d9671e273bcf",
+      "research-chart.js": "a8fcb1552cd9548dfadb2b0b75c6935242a97632",
+      "research-comparison.js": "6c02b9807d427e4c05b809ec48e78abd2b042f43",
+      "gpu-atlas.html": "1e5fefdfedb293d23fa02f9514bdfa44a4101e79",
+      "gpu-atlas.css": "6b8f52e59ef26e01a7d2e61ce5ac509b14860521",
+      "gpu-atlas.mjs": "9acb528677ca5820859063fedd51b847daf3cf38"
+    }
+  }
+}

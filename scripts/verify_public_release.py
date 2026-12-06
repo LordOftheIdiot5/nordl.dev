@@ -21,6 +21,9 @@ MAX_BYTES = 2 * 1024 * 1024
 def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
+def git_blob_digest(raw):
+    return hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\x00' + raw).hexdigest()
+
 def fetch(url):
     request = Request(url, headers={"Accept-Encoding": "identity", "Cache-Control": "no-cache",
                                      "User-Agent": "Nordl-bounded-release-check/1"})
@@ -32,14 +35,21 @@ def fetch(url):
             raise ValueError("response exceeds bound")
         return raw
 
-def verify(site, public_dir, get=fetch):
+def verify(site, public_dir=None, get=fetch, fingerprints=None):
     base, assets = SITES[site]
-    expected = {name: digest((public_dir / name).read_bytes()) for name in assets}
+    if fingerprints is None:
+        expected = {name: digest((public_dir / name).read_bytes()) for name in assets}
+        hash_fn = digest
+    else:
+        expected = fingerprints
+        if set(expected) != set(assets) or any(len(v) != 40 for v in expected.values()):
+            raise ValueError('Invalid pinned Git blob fingerprints')
+        hash_fn = git_blob_digest
     result = {"site": site, "scope": "exact public design assets and one read-only D1 probe",
               "checkedAt": datetime.now(timezone.utc).isoformat(), "assets": {}}
     for name, sha in expected.items():
         try:
-            actual = digest(get(base + "/" + name + "?release-check=" + sha))
+            actual = hash_fn(get(base + "/" + name + "?release-check=" + sha))
             result["assets"][name] = {"match": actual == sha, "expected": sha, "observed": actual}
         except Exception as exc:
             result["assets"][name] = {"match": False, "errorType": type(exc).__name__}
@@ -55,9 +65,12 @@ def verify(site, public_dir, get=fetch):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("site", choices=SITES)
-    parser.add_argument("--public-dir", type=Path, required=True, help="Local exact release checkout public directory")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--public-dir", type=Path, help="Local exact release checkout public directory")
+    source.add_argument("--fingerprints", type=Path, help="Pinned Git blob fingerprints from the release tree")
     args = parser.parse_args()
-    result = verify(args.site, args.public_dir)
+    fingerprints = json.loads(args.fingerprints.read_text())[args.site]['assets'] if args.fingerprints else None
+    result = verify(args.site, args.public_dir, fingerprints=fingerprints)
     print(json.dumps(result, indent=2))
     return 0 if result["passed"] else 1
 
