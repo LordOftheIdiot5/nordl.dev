@@ -1,0 +1,29 @@
+name: AI Search public scope acceptance
+on:
+  pull_request:
+    paths:
+      - '**.html'
+      - 'robots.txt'
+      - 'sitemap.xml'
+      - 'scripts/audit_ai_search_scope.py'
+      - 'scripts/test_audit_ai_search_scope.py'
+      - '.github/workflows/ai-search-scope.yml'
+  push:
+    branches: [main]
+    paths:
+      - '**.html'
+      - 'robots.txt'
+      - 'sitemap.xml'
+      - 'scripts/audit_ai_search_scope.py'
+      - 'scripts/test_audit_ai_search_scope.py'
+      - '.github/workflows/ai-search-scope.yml'
+permissions:
+  contents: read
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest discover -s scripts -p test_audit_ai_search_scope.py
+      - run: python scripts/audit_ai_search_scope.py
