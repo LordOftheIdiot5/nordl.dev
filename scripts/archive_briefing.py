@@ -48,7 +48,13 @@ def edition(page, label):
     banner = ('<p style="margin:0;padding:10px 16px;background:#132a2d;color:#eef3fa;font:14px system-ui">'
               f'Archived edition · {html.escape(label)} · <a style="color:#3ee0c5" href="/intelligence/archive/">All editions</a>'
               ' · <a style="color:#3ee0c5" href="/intelligence/">Today\'s briefing</a></p>')
-    return re.sub(r"(<body[^>]*>)", lambda m: m.group(1) + banner, page, count=1)
+    if re.search(r"<body[^>]*>", page):
+        return re.sub(r"(<body[^>]*>)", lambda m: m.group(1) + banner, page, count=1)
+    # The published briefing has no <body> tag: put the banner before its first <main>.
+    out, n = re.subn(r"(<main[\s>])", lambda m: banner + m.group(1), page, count=1)
+    if not n:
+        raise ValueError("no place for the archive banner")
+    return out
 
 
 def write_once(path, text):

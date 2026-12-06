@@ -45,6 +45,8 @@ class ArchiveTests(unittest.TestCase):
     def test_banner_inserted_after_body(self):
         out = ab.edition(page(), "daily · 2026-12-06")
         self.assertRegex(out, r"<body><p [^>]*>Archived edition")
+        bodyless = page().replace("<body>", "").replace("</body>", "")
+        self.assertRegex(ab.edition(bodyless, "x"), r"Archived edition · x.*</p><main>")
 
 
 if __name__ == "__main__":
