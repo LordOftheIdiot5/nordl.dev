@@ -165,16 +165,32 @@ def spark_svg(values, label):
 
 
 def kpi(label, value, meaning, source, extra=""):
-    return (f'<article class="hp-kpi"><p class="hp-label">{e(label)}</p><p class="hp-value">{value}</p>'
-            f'{extra}<p class="hp-meaning">{e(meaning)}</p><p class="hp-source">{e(source)}</p></article>')
+    return (f'<article class="nk-card"><p class="nk-label">{e(label)}</p><p class="nk-value">{value}</p>'
+            f'{extra}<p class="nk-meaning">{e(meaning)}</p><p class="nk-source">{e(source)}</p></article>')
+
+
+def metric(big, small):
+    return f'<span class="nk-big">{e(big)}</span><span class="nk-source">{e(small)}</span>'
+
+
+def freshness(iso, today, archive=False):
+    """Menu dot: fresh = newest data within 3 days, old = older (still dated), archive = not a live feed."""
+    if archive:
+        return '<span class="nk-fresh" data-fresh="archive"><span class="nk-dot"></span>archive</span>'
+    d = dt.date.fromisoformat(str(iso)[:10])
+    age = (today - d).days
+    state = "fresh" if age <= 3 else "old"
+    label = "today" if age <= 0 else f"{d.day} {d.strftime('%b')}"
+    return f'<span class="nk-fresh" data-fresh="{state}"><span class="nk-dot"></span>{e(label)}</span>'
 
 
 def arrow(x):
     return "▲" if x > 0 else ("▼" if x < 0 else "•")
 
 
-def render(f):
+def render(f, today=None):
     """f: dict of computed facts (missing keys = failed source). Returns {slot: html}."""
+    today = today or dt.datetime.now(dt.timezone.utc).date()
     s = {}
     en, st, bt, se, le, nw = (f.get(k) for k in ("energy", "stocks", "btc", "sentinel", "leivro", "news"))
 
@@ -238,29 +254,28 @@ def render(f):
                       "https://sentinel.nordl.dev/"))
     if leads:
         s["leads"] = "".join(
-            f'<article class="hp-lead"><div class="hp-chips"><span class="hp-chip">{e(a)}</span>'
-            f'<span class="hp-chip hp-state">{e(b)}</span></div><h3>{e(c)}</h3><p>{e(d)}</p>'
+            f'<article class="nk-card hp-lead"><div class="hp-chips"><span class="nk-chip">{e(a)}</span>'
+            f'<span class="nk-chip nk-chip--state">{e(b)}</span></div><h3>{e(c)}</h3><p>{e(d)}</p>'
             f'<p class="hp-check"><strong>Still to check:</strong> {e(x)}</p>'
-            f'<p class="hp-source">{e(src)}</p><a class="hp-more" href="{e(url)}">Open the evidence →</a></article>'
+            f'<p class="nk-source">{e(src)}</p><a class="hp-more" href="{e(url)}">Open the evidence →</a></article>'
             for a, b, c, d, x, src, url in leads)
 
     if st:
-        txt = f'{st["n"]} listings priced {day(st["date"])} · {st["up"]} up, {st["down"]} down'
-        if st["best"]:
-            txt += f' · best sector {st["best"][0]} {st["best"][1]:+.2f}%'
-        s["plat-stocks"] = e(txt)
+        s["plat-stocks"] = metric(f'{st["up"]} ▲ {st["down"]} ▼', f'{st["n"]} listings · {day(st["date"])} close')
+        s["fresh-stocks"] = freshness(st["date"], today)
     if en:
-        s["plat-energy"] = e(f'{en["hi"][0]} {en["hi"][2]:.2f} vs {en["lo"][0]} {en["lo"][2]:.2f} NOK/kWh · '
-                             f'EU gas storage {en["gas_pct"]:.1f}% · {day(en["date"])}')
+        big = f'{en["ratio"]:.0f}× spread' if en["ratio"] else f'{en["hi"][2]:.2f} NOK/kWh'
+        s["plat-energy"] = metric(big, f'{en["hi"][0]} vs {en["lo"][0]} power price · {day(en["date"])}')
+        s["fresh-energy"] = freshness(en["date"], today)
     if le:
-        s["plat-leivro"] = e(f'{fmt_int(le["total"])} source records across {le["sources"]} sources · '
-                             f'checked {day(le["date"])}')
+        s["plat-leivro"] = metric(fmt_int(le["total"]), f'source records · checked {day(le["date"])}')
+        s["fresh-leivro"] = freshness(le["date"], today)
     if se:
-        s["plat-sentinel"] = e(f'{se["n"]} documented cases · {se["enf"]} enforcement records · '
-                               f'latest {day(se["latest"]["date"])}')
+        s["plat-sentinel"] = metric(f'{se["n"]} cases', f'latest {day(se["latest"]["date"])} · {se["enf"]} enforcement records')
+        s["fresh-sentinel"] = freshness(se["latest"]["date"], today, archive=True)
     if bt:
-        s["plat-crypto"] = e(f'Bitcoin ${bt["close"]:,.0f} · {bt["yoy"]:+.0f}% in a year · '
-                             f'daily history since {bt["first"][:4]}')
+        s["plat-crypto"] = metric(f'${bt["close"]:,.0f}', f'Bitcoin · {day(bt["date"])} close · {bt["yoy"]:+.0f}% in a year')
+        s["fresh-crypto"] = freshness(bt["date"], today)
 
     ds = []
     if en:
@@ -289,8 +304,8 @@ def render(f):
                    "Each linked to the official announcement", "https://sentinel.nordl.dev/"))
     if ds:
         s["datasets"] = "".join(
-            f'<a class="hp-dataset" href="{e(u)}"><span class="hp-label">{e(a)}</span><strong>{e(b)}</strong>'
-            f'<span>{e(c)}</span><span class="hp-source">{e(d)}</span></a>' for a, b, c, d, u in ds)
+            f'<a class="hp-dataset" href="{e(u)}"><span class="nk-label">{e(a)}</span><strong>{e(b)}</strong>'
+            f'<span>{e(c)}</span><span class="nk-source">{e(d)}</span></a>' for a, b, c, d, u in ds)
     return s
 
 
