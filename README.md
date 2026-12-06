@@ -9,6 +9,17 @@ one renewal covers everything rather than a name per idea.
 
 - `worldpulse.nordl.dev` — [WorldPulse](https://github.com/LordOftheIdiot5/Wallet)
 
+## Live figures on the homepage
+
+`index.html` holds `<!--P:slot-->…<!--/P:slot-->` markers with honest fallback content.
+During the existing Pages build, `scripts/build_home_pulse.py` reads the platforms' already-published
+public files (Energy, Stockwatch, the news archive health check, Crypto's Bitcoin history, Sentinel,
+Leivro data health), computes a few dated observations and writes them into the staged copy only.
+A source that fails keeps its fallback; nothing is cached, so an old figure is never shown as current.
+No credentials, databases or new schedules. Preview locally:
+
+    python scripts/build_home_pulse.py --site <a copy of this folder>
+
 ## DNS
 
 The apex needs A records, not a CNAME, because a CNAME cannot sit alongside the

@@ -10,6 +10,9 @@ on:
       - 'scripts/intelligence_command_center.py'
       - 'scripts/test_intelligence_command_center.py'
       - 'index.html'
+      - 'home-v3.css'
+      - 'scripts/build_home_pulse.py'
+      - 'scripts/test_build_home_pulse.py'
       - '.github/workflows/pages.yml'
   schedule:
     - cron: '45 6 * * *'
@@ -35,6 +38,11 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/nordl-public"
           git archive HEAD | tar -x -C "$RUNNER_TEMP/nordl-public"
+      - name: Test homepage live-figure build
+        run: python -m unittest discover -s scripts -p 'test_build_home_pulse.py' -v
+      - name: Render homepage live figures from published platform data
+        # Each slot keeps its committed "unavailable" fallback when its source fails; never fails the deploy.
+        run: python scripts/build_home_pulse.py --site "$RUNNER_TEMP/nordl-public"
       - name: Generate latest source-linked briefing
         env:
           BRIEFING_REF: ${{ github.event_name == 'pull_request' && '07f1db3a54a8b745c363dbb9042f0fcdd25ca535' || 'main' }}
