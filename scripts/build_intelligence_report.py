@@ -3,7 +3,7 @@ import argparse,json,os,subprocess,sys,tempfile
 from datetime import datetime,timezone
 from pathlib import Path
 from urllib.request import Request,urlopen
-from intelligence_command_center import COVERAGE_URL, COVERAGE_PAGE, validate_live, enhance
+from intelligence_command_center import COVERAGE_URL, COVERAGE_PAGE, validate_live, enhance, specialist_facts
 ENERGY="https://energy.nordl.dev/data/energy.json"
 LEIVRO="https://leivro.com/data-products/coverage.json"
 def fetch(url,limit):
@@ -62,7 +62,7 @@ def build(stock,site):
         # Rebuild the old parser's generic error line; no stale warning on verified recovery.
         if live:page=page.replace("<li>currentPriceCoverage: unavailable or invalid</li>","")
         print("Q14_COVERAGE "+json.dumps({"state":"observed" if live else "unavailable","reason":live_reason,"combined":live["combined"] if live else None,"universe":n}))
-        page=enhance(page,d,stock,live)
+        page=enhance(page,d,stock,live,specialist_facts())
         # Only the rendered aggregate edition is published. No source clones,
         # quote files, raw data, private records, or intermediate JSON are copied.
         target=site/"intelligence/index.html";target.parent.mkdir(parents=True,exist_ok=True)

@@ -21,6 +21,19 @@ class TestCoverage(unittest.TestCase):
     def test_source(self):
         d=copy.deepcopy(self.doc);d["sourceCounts"][-1]["source"]="Unknown"
         with self.assertRaises(ValueError):validate_live(d,self.inv,self.now)
+    def test_marketstack_source_accepted(self):
+        d=copy.deepcopy(self.doc);d["sourceCounts"].append({"source":"Marketstack","observations":50,"exclusive":20})
+        self.assertEqual(validate_live(d,self.inv,self.now)["combined"],456)
+    def test_specialist_facts_offline_and_failures(self):
+        from intelligence_command_center import specialist_facts
+        def down(url):raise OSError("offline")
+        self.assertEqual(specialist_facts(down),{"sentinel":None,"crypto":None})
+        csv="date,open_usd,high_usd,low_usd,close_usd,change_pct,source_url\n2025-11-30,1,1,1,90000,,x\n2026-11-30,1,1,1,59539.5,,x\n"
+        sentinel='{"records":[{"name":"A","date":"2024-10-10","region":"US"}],"organizations":[],"financialEnforcement":[1,2]}'
+        import build_home_pulse as hp
+        f=specialist_facts(lambda u:csv if u==hp.SOURCES["btc"] else sentinel)
+        self.assertEqual(f["sentinel"]["n"],1)
+        self.assertEqual(f["crypto"]["date"],"2026-11-30")
     def test_change(self):
         self.assertEqual(h_change([["2021-Q3",100,""],["2026-Q3",80,""]]),(-19.999999999999996,"2021-Q3","2026-Q3"))
         self.assertIsNone(h_change([["2021-10",100,""],["2023-10",105,"b"],["2026-10",110,""]]))

@@ -25,7 +25,7 @@ def validate_live(doc,inventory,now):
     ts=datetime.fromisoformat(doc["checkedAt"].replace("Z","+00:00"))
     require(ts.tzinfo is not None and now-timedelta(minutes=15)<=ts<=now+timedelta(minutes=2),"coverage freshness")
     rows=doc["sourceCounts"];names={v["source"] for v in rows}
-    require(len(names)==len(rows) and {"Nasdaq","Euronext","Aquis","Cboe"}<=names<={"Nasdaq","Euronext","Aquis","Cboe","LSEG","TRADEcho"},"source coverage")
+    require(len(names)==len(rows) and {"Nasdaq","Euronext","Aquis","Cboe"}<=names<={"Nasdaq","Euronext","Aquis","Cboe","LSEG","TRADEcho","Marketstack"},"source coverage")
     for v in rows:require(set(v)=={"source","observations","exclusive"} and integer(v["observations"]) and integer(v["exclusive"]) and v["exclusive"]<=v["observations"]<=u,"source counts")
     require(sum(v["exclusive"] for v in rows)<=a,"exclusive count")
     return {"source":COVERAGE_PAGE,"observedAt":ts.isoformat(),"combined":c,"baseline":b,"additional":a,"universe":u,"sourceCounts":rows}
@@ -91,29 +91,46 @@ def build_leads(d,stock):
         cards.append(lead("Minerals and industrial inputs","Source coverage · not a current price signal",f'{len(m["rows"]):,} published USGS observations in the reviewed mineral explorer; historical source tables include production and reserves.',"Production and reserve data can support supply-chain research when matched to documented industrial uses. This is coverage, not evidence of a shortage.","Add comparable dated commodity prices, mine capacity and verified buyer exposure before inferring effects on earnings.",[("USGS release",m["sourceUrl"]),("Minerals workspace",MATERIALS)]))
     except (OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError):extras["minerals"]=None
     return cards,extras
-def render_command(d,stock,live):
+def specialist_facts(getter=None):
+    """Sentinel and Crypto public aggregates from their published files (same reader as the homepage).
+    Each is None when its source cannot be read or validated; nothing is inferred."""
+    try:
+        import build_home_pulse as hp
+    except ImportError:
+        return {"sentinel":None,"crypto":None}
+    get=getter or hp.fetch
+    out={}
+    for key,src,fn in (("sentinel","sentinel",lambda t:hp.sentinel_facts(json.loads(t))),("crypto","btc",hp.btc_facts)):
+        try:out[key]=fn(get(hp.SOURCES[src]))
+        except Exception:out[key]=None
+    return out
+def render_command(d,stock,live,facts=None):
     daily=d["daily"];week=d["weekly"];inv=daily["stockwatch"];prod=daily["leivro"];cards,extras=build_leads(d,stock)
+    facts=facts if facts is not None else {"sentinel":None,"crypto":None}
+    se,cr=facts.get("sentinel"),facts.get("crypto")
     def status(name,state,detail,url):
         return f'<article class="ic-status"><span class="ic-tag">{e(state)}</span><h3>{e(name)}</h3><p>{e(detail)}</p><a href="{e(url)}">Open platform ↗</a></article>'
     status_cards=[
       status("Stockwatch","Observed inventory",f'{inv["datedPrices"]:,}/{inv["listings"]:,} local dated listings; '+(f'{live["combined"]:,}/{live["universe"]:,} combined current-only coverage observed {live["observedAt"]}.' if live else "Combined current-only coverage unavailable; no count inferred."),"https://stocks.nordl.dev/"),
       status("Energy Nordl","Source-dated evidence" if week["reservoirs"] or daily.get("usGrid") else "Unavailable",f'{len(week["reservoirs"])} qualifying completed-week reservoir deviations; '+(f'US grid date {daily["usGrid"]["date"]}.' if daily.get("usGrid") else "US grid snapshot unavailable."),"https://energy.nordl.dev/"),
       status("Leivro","Retrieved catalogue" if prod else "Unavailable",f'{prod["sourceEntries"]:,} source entries across {prod["collections"]} validated collections; possible overlap.' if prod else "Catalogue coverage unavailable.","https://leivro.com/"),
-      status("Nordl Sentinel","Separate research access","Historical legal and regulatory evidence. Aggregate publication and independent status verification not connected to this public briefing.","https://sentinel.nordl.dev/"),
-      status("Nordl Crypto","Separate research access","Digital assets, network economics and institutional exposure. Public briefing market and archive coverage not yet connected.","https://crypto.nordl.dev/")]
+      status("Nordl Sentinel","Official records" if se else "Unavailable",f'{se["n"]} documented corporate cases and {se["enf"]} enforcement records; latest case {se["latest"]["date"]}. Historical evidence, not current risk.' if se else "Sentinel aggregate could not be read or validated; no count inferred.","https://sentinel.nordl.dev/"),
+      status("Nordl Crypto","Dated history" if cr else "Unavailable",f'Bitcoin daily close {cr["close"]:,.0f} USD on {cr["date"]} ({cr["yoy"]:+.0f}% over one year); {cr["rows"]:,} daily closes since {cr["first"][:4]}.' if cr else "Crypto history could not be read or validated; no price inferred.","https://crypto.nordl.dev/")]
     gaps=[]
     if not live:gaps.append("Combined current-only equity coverage could not be validated.")
     if not prod:gaps.append("Leivro catalogue source could not be validated.")
     if not daily.get("usGrid"):gaps.append("US electricity snapshot unavailable or outside freshness window.")
     for key,label in (("housing","Housing"),("minerals","Minerals")):
         if extras.get(key) is None:gaps.append(label+" projection unavailable or failed validation.")
-    gaps.extend(["Sentinel and Crypto public aggregate status publication not connected.","No validated cross-sector return model, valuation ranking or buy/sell signal."])
+    if not se:gaps.append("Sentinel aggregate could not be read or validated.")
+    if not cr:gaps.append("Crypto history could not be read or validated.")
+    gaps.append("No validated cross-sector return model, valuation ranking or buy/sell signal.")
     gap_items="".join(f"<li>{e(g)}</li>" for g in gaps)
     return '<section class="ic-intro" id="research-leads"><div class="ic-heading"><div><p class="ic-kicker">01 / RESEARCH BRIEF</p><h2>What matters, and what to investigate</h2></div><p>Observed facts, conditional interpretation and missing evidence. These are research leads, not investment recommendations.</p></div><div class="ic-leads">'+("".join(cards) or '<p role="status">No validated research leads available for this edition.</p>')+'</div></section><section id="platform-status"><div class="ic-heading"><div><p class="ic-kicker">02 / PLATFORM STATUS</p><h2>All five platforms</h2></div><p>Coverage, evidence dates and publication boundaries; not a claim of continuous system uptime.</p></div><div class="ic-platforms">'+''.join(status_cards)+'</div><div class="ic-gaps"><h3>What is missing or needs review</h3><ul>'+gap_items+'</ul></div></section>'
-def enhance(page,d,stock,live):
+def enhance(page,d,stock,live,facts=None):
     marker='<section id="daily">'
     require(page.count(marker)==1 and '</style><main><header>' in page,"briefing layout contract")
     page=page.replace('</style><main><header>','</style><link rel="stylesheet" href="/intelligence/command-center.css?v=q14"><main class="ic-shell"><header class="ic-header">',1)
     page=page.replace('<nav><a href="https://nordl.dev/">Nordl home</a>','<nav aria-label="Intelligence navigation"><a href="https://nordl.dev/">Nordl home</a><a href="#research-leads">Research leads</a><a href="#platform-status">Platform status</a>',1)
-    page=page.replace(marker,render_command(d,stock,live)+marker,1)
+    page=page.replace(marker,render_command(d,stock,live,facts)+marker,1)
     return page
