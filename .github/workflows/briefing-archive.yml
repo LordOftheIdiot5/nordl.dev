@@ -1,0 +1,44 @@
+name: Briefing archive
+# After the 06:45 Pages build, keep the published edition (and a weekly edition when a new
+# completed week appears). Committing triggers the Pages deploy that serves the archive.
+on:
+  schedule:
+    - cron: '20 7 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/archive_briefing.py'
+      - 'scripts/test_archive_briefing.py'
+      - '.github/workflows/briefing-archive.yml'
+permissions:
+  contents: read
+concurrency:
+  group: briefing-archive
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest discover -s scripts -p 'test_archive_briefing.py' -v
+  archive:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Keep today's published edition (never overwrites an existing one)
+        run: python scripts/archive_briefing.py
+      - name: Commit new editions only
+        run: |
+          git add intelligence/archive
+          if git diff --cached --quiet; then echo "No new edition"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Archive Nordl Intelligence edition"
+          git push origin HEAD:main

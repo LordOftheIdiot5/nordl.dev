@@ -131,6 +131,6 @@ def enhance(page,d,stock,live,facts=None):
     marker='<section id="daily">'
     require(page.count(marker)==1 and '</style><main><header>' in page,"briefing layout contract")
     page=page.replace('</style><main><header>','</style><link rel="stylesheet" href="/intelligence/command-center.css?v=q14"><main class="ic-shell"><header class="ic-header">',1)
-    page=page.replace('<nav><a href="https://nordl.dev/">Nordl home</a>','<nav aria-label="Intelligence navigation"><a href="https://nordl.dev/">Nordl home</a><a href="#research-leads">Research leads</a><a href="#platform-status">Platform status</a>',1)
+    page=page.replace('<nav><a href="https://nordl.dev/">Nordl home</a>','<nav aria-label="Intelligence navigation"><a href="https://nordl.dev/">Nordl home</a><a href="#research-leads">Research leads</a><a href="#platform-status">Platform status</a><a href="/intelligence/archive/">Archive</a>',1)
     page=page.replace(marker,render_command(d,stock,live,facts)+marker,1)
     return page
