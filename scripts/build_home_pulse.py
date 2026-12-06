@@ -79,8 +79,46 @@ def energy_facts(data):
         "res_worst": worst, "res_best": best, "res_week": res["week"], "res_year": res["year"],
         "gas_pct": num(eu["fullPct"]), "gas_change": num(eu["changePct"]), "gas_date": eu["date"],
         "zones": {k: (lbl, m) for k, lbl, m, _ in no},
+        "all": {k: (z["label"], z.get("currency", ""), num(z["today"]["mean"])) for k, z in zones.items()
+                if k in MAP_LAYOUT_ZONES},
     }
     return out
+
+
+# Nordic bidding zones as a tile map, roughly north to south (None = empty cell).
+MAP_LAYOUT = [[None, "NO4", "SE1"], [None, "NO3", "SE2"], ["NO5", "NO1", "SE3"], ["NO2", None, "SE4"]]
+MAP_LAYOUT_ZONES = {z for row in MAP_LAYOUT for z in row if z}
+MAP_RAMP = ["#163b39", "#22564f", "#2e6b63", "#3fa393", "#7fd3b9", "#f5b544"]
+
+
+def map_html(en):
+    zones = en["all"]
+    by_cur = {}
+    for k, (_, cur, v) in zones.items():
+        by_cur.setdefault(cur, []).append(v)
+    peak = en["hi"][0]
+    cells = []
+    for row in MAP_LAYOUT:
+        for k in row:
+            if not k or k not in zones:
+                cells.append('<span aria-hidden="true"></span>')
+                continue
+            label, cur, v = zones[k]
+            lo, hi = min(by_cur[cur]), max(by_cur[cur])
+            t = 0 if hi == lo else (v - lo) / (hi - lo)
+            colour = MAP_RAMP[min(len(MAP_RAMP) - 1, int(t * (len(MAP_RAMP) - 1) + 0.5))]
+            cls = "hp-zone" + (" is-light" if t < 0.45 else "") + (" is-peak" if k == peak else "")
+            cells.append(f'<span class="{cls}" style="background:{colour}" title="{e(label)}">'
+                         f'<b>{e(k)}</b><span>{v:.2f}</span></span>')
+    rows = "".join(f"<tr><th scope=\"row\">{e(k)} {e(zones[k][0])}</th><td>{zones[k][2]:.2f} {e(zones[k][1])}/kWh</td></tr>"
+                   for k in sorted(zones))
+    return (f'<div class="hp-map-head"><figcaption id="map-title" class="nk-label">Nordic power today</figcaption>'
+            f'<span class="nk-fresh" data-fresh="fresh"><span class="nk-dot"></span>{e(day(en["date"]))}</span></div>'
+            f'<div class="hp-map-grid" role="img" aria-label="Day-ahead mean price by bidding zone; '
+            f'{e(peak)} is the most expensive Norwegian zone">{"".join(cells)}</div>'
+            f'<div class="hp-map-scale"><span class="nk-source">cheap</span><i></i><span class="nk-source">expensive</span></div>'
+            f'<table class="hp-sr"><caption>Day-ahead mean price by zone, {e(day(en["date"]))}</caption>{rows}</table>'
+            f'<p class="nk-source">Day-ahead mean · NOK/kWh (NO), SEK/kWh (SE) · Nord Pool via hvakosterstrommen.no</p>')
 
 
 def stocks_facts(data):
@@ -263,6 +301,8 @@ def render(f, today=None):
     if st:
         s["plat-stocks"] = metric(f'{st["up"]} ▲ {st["down"]} ▼', f'{st["n"]} listings · {day(st["date"])} close')
         s["fresh-stocks"] = freshness(st["date"], today)
+    if en and len(en.get("all", {})) >= 5:
+        s["map"] = map_html(en)
     if en:
         big = f'{en["ratio"]:.0f}× spread' if en["ratio"] else f'{en["hi"][2]:.2f} NOK/kWh'
         s["plat-energy"] = metric(big, f'{en["hi"][0]} vs {en["lo"][0]} power price · {day(en["date"])}')

@@ -81,7 +81,7 @@ class Rendering(unittest.TestCase):
         self.page = (ROOT / "index.html").read_text(encoding="utf-8")
 
     def test_committed_page_has_every_slot_with_fallback(self):
-        for slot in ["stamp", "kpis", "leads", "datasets", "plat-stocks", "plat-energy", "plat-leivro",
+        for slot in ["stamp", "map", "kpis", "leads", "datasets", "plat-stocks", "plat-energy", "plat-leivro",
                      "plat-sentinel", "plat-crypto"]:
             self.assertEqual(self.page.count(f"<!--P:{slot}-->"), 1, slot)
             self.assertEqual(self.page.count(f"<!--/P:{slot}-->"), 1, slot)
@@ -108,6 +108,10 @@ class Rendering(unittest.TestCase):
         self.assertIn("4,188 articles", out)
         self.assertIn("2 of 3 documented cases involve Brazil", out)
         self.assertIn('<span class="nk-big">13 ▲ 10 ▼</span>', out)
+        map_slot = out.split("<!--P:map-->")[1].split("<!--/P:map-->")[0]
+        self.assertIn('hp-zone is-peak', map_slot)            # NO2 is the most expensive fixture zone
+        self.assertIn("<b>NO2</b><span>2.45</span>", map_slot)
+        self.assertIn("<caption>", map_slot)                  # screen-reader table of every zone
         self.assertEqual(out.count('data-fresh="archive"><span class="nk-dot"></span>archive'), 2)
 
     def test_failed_source_keeps_its_fallback_and_others_render(self):
