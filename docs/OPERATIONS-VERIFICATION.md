@@ -1,0 +1,13 @@
+# Lightweight release verification
+
+This local tool compares exact public design assets from a checked-out release against the deployed site and performs one minimal read-only database probe. Eight static files plus one probe per site, no retries, archive queries, data collectors, credentials or write requests. It does not prove complete archives, write capacity, rendered browser layout or quota headroom.
+
+Run from the Nordl repository:
+
+```sh
+python scripts/verify_public_release.py crypto --public-dir ../nordl-crypto/public
+python scripts/verify_public_release.py sentinel --public-dir ../nordl-sentinel/public
+python -m unittest discover -s scripts -p test_verify_public_release.py
+```
+
+Check out the intended release first. Save operational output privately if needed; do not commit traffic, quota or account analytics. No automatic schedule, additional paid service or public analytics publishing is introduced.
