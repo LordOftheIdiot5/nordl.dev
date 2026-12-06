@@ -24,6 +24,13 @@ def digest(raw):
 def git_blob_digest(raw):
     return hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\x00' + raw).hexdigest()
 
+def public_route(name):
+    if name == 'index.html':
+        return '/'
+    if name.endswith('.html'):
+        return '/' + name[:-5]
+    return '/' + name
+
 def fetch(url):
     request = Request(url, headers={"Accept-Encoding": "identity", "Cache-Control": "no-cache",
                                      "User-Agent": "Nordl-bounded-release-check/1"})
@@ -49,7 +56,7 @@ def verify(site, public_dir=None, get=fetch, fingerprints=None):
               "checkedAt": datetime.now(timezone.utc).isoformat(), "assets": {}}
     for name, sha in expected.items():
         try:
-            actual = hash_fn(get(base + "/" + name + "?release-check=" + sha))
+            actual = hash_fn(get(base + public_route(name) + "?release-check=" + sha))
             result["assets"][name] = {"match": actual == sha, "expected": sha, "observed": actual}
         except Exception as exc:
             result["assets"][name] = {"match": False, "errorType": type(exc).__name__}

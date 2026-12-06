@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from urllib.parse import urlparse
-from verify_public_release import SITES, verify, git_blob_digest
+from verify_public_release import SITES, verify, git_blob_digest, public_route
 
 class ReleaseVerificationTests(unittest.TestCase):
     def run_fixture(self, site, mismatch=False, healthy=True):
@@ -18,7 +18,7 @@ class ReleaseVerificationTests(unittest.TestCase):
                 path = urlparse(url).path
                 if path == "/api/database-health":
                     return json.dumps({"probe":"d1-read-v1","status":"ok" if healthy else "unavailable","scope":"read-only"}).encode()
-                name = path[1:]
+                name = next(n for n in assets if public_route(n) == path)
                 return b"mismatch" if mismatch and name == assets[0] else name.encode()
             result = verify(site, directory, get)
         self.assertEqual(len(requests), len(assets) + 1)
@@ -33,8 +33,14 @@ class ReleaseVerificationTests(unittest.TestCase):
             path = urlparse(url).path
             if path == "/api/database-health":
                 return b'{"probe":"d1-read-v1","status":"ok","scope":"read-only"}'
-            return path[1:].encode()
+            return next(n for n in assets if public_route(n) == path).encode()
         self.assertTrue(verify("crypto", get=get, fingerprints=fingerprints)["passed"])
+
+    def test_canonical_html_routes(self):
+        self.assertEqual(public_route("index.html"), "/")
+        self.assertEqual(public_route("world-atlas.html"), "/world-atlas")
+        self.assertEqual(public_route("gpu-atlas.html"), "/gpu-atlas")
+        self.assertEqual(public_route("app.js"), "/app.js")
 
     def test_exact_release(self):
         for site in SITES:
