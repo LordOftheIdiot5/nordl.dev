@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,3 +43,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Archive Nordl Intelligence edition"
           git push origin HEAD:main
+          # A push made with GITHUB_TOKEN does not start other workflows; start the Pages deploy explicitly.
+          gh workflow run pages.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
