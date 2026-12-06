@@ -4,6 +4,8 @@ on:
     paths:
       - 'index.html'
       - 'home-v3.css'
+      - 'kit/**'
+      - 'brand/nordl-intelligence.svg'
       - 'scripts/build_home_pulse.py'
       - 'scripts/test_build_home_pulse.py'
       - 'robots.txt'

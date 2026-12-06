@@ -11,6 +11,7 @@ on:
       - 'scripts/test_intelligence_command_center.py'
       - 'index.html'
       - 'home-v3.css'
+      - 'kit/**'
       - 'scripts/build_home_pulse.py'
       - 'scripts/test_build_home_pulse.py'
       - '.github/workflows/pages.yml'

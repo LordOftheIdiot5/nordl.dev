@@ -85,6 +85,17 @@ class Rendering(unittest.TestCase):
                      "plat-sentinel", "plat-crypto"]:
             self.assertEqual(self.page.count(f"<!--P:{slot}-->"), 1, slot)
             self.assertEqual(self.page.count(f"<!--/P:{slot}-->"), 1, slot)
+        for slot in ["fresh-stocks", "fresh-energy", "fresh-leivro", "fresh-sentinel", "fresh-crypto"]:
+            # once in the desktop menu, once in the phone menu
+            self.assertEqual(self.page.count(f"<!--P:{slot}-->"), 2, slot)
+
+    def test_freshness_states(self):
+        today = hp.dt.date(2026, 12, 6)
+        self.assertIn('data-fresh="fresh"', hp.freshness("2026-12-04", today))
+        self.assertIn(">today<", hp.freshness("2026-12-06T10:00:00Z", today))
+        self.assertIn('data-fresh="old"', hp.freshness("2026-11-30", today))
+        self.assertIn("30 Nov", hp.freshness("2026-11-30", today))
+        self.assertIn('data-fresh="archive"', hp.freshness("2024-10-10", today, archive=True))
 
     def test_full_build_fills_all_slots_and_escapes_source_text(self):
         facts, errors = hp.collect(lambda url: FIXTURES[url])
@@ -96,6 +107,8 @@ class Rendering(unittest.TestCase):
         self.assertNotIn("Not yet built", out)
         self.assertIn("4,188 articles", out)
         self.assertIn("2 of 3 documented cases involve Brazil", out)
+        self.assertIn('<span class="nk-big">13 ▲ 10 ▼</span>', out)
+        self.assertEqual(out.count('data-fresh="archive"><span class="nk-dot"></span>archive'), 2)
 
     def test_failed_source_keeps_its_fallback_and_others_render(self):
         def getter(url):

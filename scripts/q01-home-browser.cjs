@@ -8,10 +8,21 @@ fs.mkdirSync("q01-evidence",{recursive:true});let results=[];
 try{for(const width of [320,390,768,1440,1920]){
  const page=await browser.newPage({viewport:{width,height:900},javaScriptEnabled:false,reducedMotion:"reduce"}),errors=[];
  page.on("pageerror",e=>errors.push(String(e)));
- const response=await page.goto(BASE,{waitUntil:"domcontentloaded"});
+ const response=await page.goto(BASE,{waitUntil:"load"});
  assert.equal(response.status(),200);
  assert.equal(await page.locator("h1").count(),1);
  assert.ok(await page.evaluate(()=>[...document.styleSheets].some(s=>s.href?.includes("home-v3.css"))),"homepage stylesheet missing");
+ assert.ok(await page.evaluate(()=>[...document.styleSheets].some(s=>s.href?.includes("kit/v1/nordl-kit.css"))),"nordl-kit v1 missing");
+ // NORDL INTELLIGENCE logo visible and linking home; left menu on desktop, Menu button below 1024px.
+ const logo=page.locator(".hp-logo:visible");assert.equal(await logo.count(),1);assert.equal(await logo.getAttribute("href"),"/");
+ assert.equal(await logo.getAttribute("aria-label"),"Nordl Intelligence, home");
+ const side=await page.locator(".hp-side").isVisible(),menuBtn=await page.locator(".hp-mtop summary").isVisible();
+ assert.equal(side,width>=1024);assert.equal(menuBtn,width<1024);
+ const nav=page.locator(width>=1024?".hp-side .hp-nav":".hp-menu-panel .hp-nav");
+ assert.deepEqual(await nav.locator(".nk-side-title").allTextContents(),["Overview","Platforms","Data","About"]);
+ assert.equal(await nav.locator("a").count(),15);
+ assert.equal(await page.locator(".nk-fresh:not(.hp-legend .nk-fresh)").count(),0,"freshness dots in an unbuilt page");
+ if(width<1024){assert.ok((await page.locator(".hp-mtop summary").boundingBox()).height>=44,"menu button under 44px");}
  // Start panel: three primary tasks, then the two specialist platforms.
  assert.deepEqual(await page.locator(".hp-start-main a").evaluateAll(xs=>xs.map(x=>x.getAttribute("href"))),["https://stocks.nordl.dev/","https://energy.nordl.dev/","https://leivro.com/"]);
  assert.deepEqual(await page.locator(".hp-start-more a").evaluateAll(xs=>xs.map(x=>x.getAttribute("href"))),["https://sentinel.nordl.dev/","https://crypto.nordl.dev/"]);
@@ -23,7 +34,7 @@ try{for(const width of [320,390,768,1440,1920]){
  // Unbuilt page: honest fallbacks, no figures.
  assert.match(await page.locator("#today").innerText(),/Unavailable/);
  assert.doesNotMatch(await page.locator("#today").innerText(),/NOK\/kWh|\d+(\.\d+)?%/,"Figures in an unbuilt page");
- assert.match(await page.locator(".hp-stamp").innerText(),/Not yet built/);
+ assert.match(await page.locator(".hp-stamp").textContent(),/Not yet built/);
  // Research directory: six groups, 18 unique platform routes.
  assert.equal(await page.locator(".hp-directory article").count(),6);
  const routes=await page.locator(".hp-directory a").evaluateAll(xs=>xs.map(x=>x.getAttribute("href")));
@@ -33,7 +44,7 @@ try{for(const width of [320,390,768,1440,1920]){
  // Portfolio: every earlier project kept, plus Trader and Wickerwood.
  const projects=await page.locator(".hp-projects > a").evaluateAll(xs=>xs.map(x=>x.getAttribute("href")));
  for(const u of ["worldpulse.html","navprofit.html","aether-codex.html","cipherpost.html","https://trader.nordl.dev/","https://loti.nordl.dev/"])assert.ok(projects.includes(u),u);
- assert.equal(await page.locator(".hp-project .hp-status").count(),projects.length);
+ assert.equal(await page.locator(".hp-project .nk-status").count(),projects.length);
  assert.equal(await page.locator(".hp-project img").count(),2);
  assert.equal(await page.locator("#concepts a").count(),2);
  assert.match(await page.locator(".hp-project",{hasText:"Trader"}).innerText(),/Paper trading paused/);

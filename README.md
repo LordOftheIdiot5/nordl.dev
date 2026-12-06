@@ -9,6 +9,12 @@ one renewal covers everything rather than a name per idea.
 
 - `worldpulse.nordl.dev` — [WorldPulse](https://github.com/LordOftheIdiot5/Wallet)
 
+## nordl-kit and the NORDL logo
+
+`kit/v1/nordl-kit.css` is the shared look for every Nordl site (see `kit/README.md`): sites copy a
+pinned version rather than linking it. `brand/nordl-intelligence.svg` is the master logo, built from
+the existing Nordl family logo (same compass and NORDL letters) with INTELLIGENCE as its product word.
+
 ## Live figures on the homepage
 
 `index.html` holds `<!--P:slot-->…<!--/P:slot-->` markers with honest fallback content.
