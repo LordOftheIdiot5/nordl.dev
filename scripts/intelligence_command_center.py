@@ -100,7 +100,7 @@ def specialist_facts(getter=None):
         return {"sentinel":None,"crypto":None}
     get=getter or hp.fetch
     out={}
-    for key,src,fn in (("sentinel","sentinel",lambda t:hp.sentinel_facts(json.loads(t))),("crypto","btc",hp.btc_facts)):
+    for key,src,fn in (("sentinel","sentinel",lambda t:hp.sentinel_facts(json.loads(t))),("crypto","btc",lambda x:hp.btc_facts(x,hp.optional_daily(get)))):
         try:out[key]=fn(get(hp.SOURCES[src]))
         except Exception:out[key]=None
     return out

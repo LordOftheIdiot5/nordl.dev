@@ -67,6 +67,26 @@ class Facts(unittest.TestCase):
         self.assertAlmostEqual(f["yoy"], (59539.5 / 90368.4 - 1) * 100)
         self.assertEqual(f["peak_date"], "2025-10-06")
 
+    def test_btc_extends_with_alchemy_daily_closes(self):
+        daily = json.dumps({"schemaVersion": 1, "currency": "USD", "assets": {"bitcoin": {"symbol": "BTC", "days": [
+            {"day": "2026-11-30", "close": 59551.7}, {"day": "2026-12-03", "close": 52885.6}, {"day": "2026-12-04", "close": 45365.1}]}}})
+        f = hp.btc_facts(BTC, hp.daily_closes(daily))
+        self.assertEqual(f["date"], "2026-12-04")
+        self.assertAlmostEqual(f["close"], 45365.1)
+        self.assertEqual(f["source"], "Alchemy daily close")
+        self.assertEqual(f["rows"], 7)  # Maketo's 30 Nov row is kept; only later days are added
+        self.assertEqual(hp.btc_facts(BTC)["source"], "maketo.com")
+
+    def test_broken_daily_feed_falls_back_to_maketo(self):
+        def getter(url):
+            if url == hp.SOURCES["btc_daily"]:
+                return '{"schemaVersion": 2}'
+            return FIXTURES[url]
+        facts, errors = hp.collect(getter)
+        self.assertNotIn("btc", errors)
+        self.assertEqual(facts["btc"]["date"], "2026-11-30")
+        self.assertEqual(facts["btc"]["source"], "maketo.com")
+
     def test_btc_needs_a_close_near_one_year_ago(self):
         with self.assertRaises(ValueError):
             hp.btc_facts("date,close_usd\n2026-11-01,1\n2026-11-30,2\n")

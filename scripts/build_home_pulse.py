@@ -23,6 +23,7 @@ SOURCES = {
     "signals": "https://stocks.nordl.dev/data/signals.json",
     "news": "https://stockwatch-research-api.gauchovidar.workers.dev/api/health",
     "btc": "https://crypto.nordl.dev/history/maketo-bitcoin-daily.csv",
+    "btc_daily": "https://crypto.nordl.dev/api/daily-prices",
     "sentinel": "https://sentinel.nordl.dev/data.json",
     "leivro": "https://leivro.com/data-health.json",
 }
@@ -143,10 +144,30 @@ def stocks_facts(data):
             "vol": vol, "best": best, "worst": worst}
 
 
-def btc_facts(text):
+def daily_closes(text):
+    """Alchemy daily Bitcoin closes from Nordl Crypto's /api/daily-prices: [(date, close)]."""
+    d = json.loads(text)
+    btc = (d.get("assets") or {}).get("bitcoin") or {}
+    if d.get("schemaVersion") != 1 or d.get("currency") != "USD" or btc.get("symbol") != "BTC":
+        raise ValueError("daily price schema")
+    out = []
+    for r in btc.get("days") or []:
+        out.append((dt.date.fromisoformat(r["day"]), num(r["close"])))
+    return out
+
+
+def btc_facts(text, daily=None):
+    """Maketo's long daily history, extended with Alchemy closes for days after its last row."""
     rows = [r for r in csv.DictReader(io.StringIO(text)) if r.get("date") and r.get("close_usd")]
     pts = [(dt.date.fromisoformat(r["date"]), float(r["close_usd"])) for r in rows]
     pts.sort()
+    source = "maketo.com"
+    if daily:
+        known = pts[-1][0]
+        extra = sorted(p for p in daily if p[0] > known and p[1] > 0)
+        if extra:
+            pts.extend(extra)
+            source = "Alchemy daily close"
     last_d, last = pts[-1]
     target = last_d - dt.timedelta(days=365)
     year_ago = min(pts, key=lambda p: abs((p[0] - target).days))
@@ -160,7 +181,7 @@ def btc_facts(text):
         spark.append(last)
     return {"date": last_d.isoformat(), "close": last, "yoy": (last / year_ago[1] - 1) * 100,
             "peak": peak[1], "peak_date": peak[0].isoformat(), "from_peak": (last / peak[1] - 1) * 100,
-            "spark": spark, "rows": len(pts), "first": pts[0][0].isoformat()}
+            "spark": spark, "rows": len(pts), "first": pts[0][0].isoformat(), "source": source}
 
 
 def sentinel_facts(data):
@@ -256,7 +277,7 @@ def render(f, today=None):
         cards.append(kpi("Bitcoin, one year", f'{arrow(bt["yoy"])} {abs(bt["yoy"]):.0f}%',
                          f'${bt["close"]:,.0f} on {day(bt["date"])}; {abs(bt["from_peak"]):.0f}% below its '
                          f'{day(bt["peak_date"])} peak.',
-                         "Daily closes · maketo.com · via Nordl Crypto",
+                         f"Daily close · {bt['source']} · via Nordl Crypto",
                          spark_svg(bt["spark"], "Bitcoin weekly closes over the past year")))
     if cards:
         s["kpis"] = "".join(cards)
@@ -358,12 +379,20 @@ def apply(page, slots, stamp):
                         f"<!--P:stamp-->Figures updated {e(stamp)}<!--/P:stamp-->")
 
 
+def optional_daily(getter):
+    """Daily closes are an extension: if they cannot be read, Maketo alone is used."""
+    try:
+        return daily_closes(getter(SOURCES["btc_daily"]))
+    except Exception:
+        return None
+
+
 def collect(getter=fetch):
     facts, errors = {}, {}
     plan = [("energy", "energy", lambda t: energy_facts(json.loads(t))),
             ("stocks", "signals", lambda t: stocks_facts(json.loads(t))),
             ("news", "news", lambda t: news_facts(json.loads(t))),
-            ("btc", "btc", btc_facts),
+            ("btc", "btc", lambda t: btc_facts(t, optional_daily(getter))),
             ("sentinel", "sentinel", lambda t: sentinel_facts(json.loads(t))),
             ("leivro", "leivro", lambda t: leivro_facts(json.loads(t)))]
     for key, src, fn in plan:
