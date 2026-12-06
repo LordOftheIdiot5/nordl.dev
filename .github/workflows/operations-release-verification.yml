@@ -1,0 +1,33 @@
+name: Bounded release verifier acceptance
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/verify_public_release.py'
+      - 'scripts/test_verify_public_release.py'
+      - 'scripts/design-release-fingerprints.json'
+      - '.github/workflows/operations-release-verification.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest discover -s scripts -p test_verify_public_release.py
+      - name: Exact production asset checks (no archive requests)
+        run: |
+          mkdir -p release-evidence
+          set +e
+          python scripts/verify_public_release.py crypto --fingerprints scripts/design-release-fingerprints.json | tee release-evidence/crypto.json
+          crypto_status=${PIPESTATUS[0]}
+          python scripts/verify_public_release.py sentinel --fingerprints scripts/design-release-fingerprints.json | tee release-evidence/sentinel.json
+          sentinel_status=${PIPESTATUS[0]}
+          test "$crypto_status" -eq 0 && test "$sentinel_status" -eq 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bounded-release-verification
+          path: release-evidence/
+          retention-days: 14
