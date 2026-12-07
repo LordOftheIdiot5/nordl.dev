@@ -1,0 +1,281 @@
+[
+ {
+  "repo": "stockwatch",
+  "workflow": "aquis-free-current.yml",
+  "crons": [
+   "20 6 * * 1-5",
+   "10 13 * * 1-5"
+  ]
+ },
+ {
+  "repo": "stockwatch",
+  "workflow": "cboe-daily-recovery.yml",
+  "crons": [
+   "25 6 * * 1-5"
+  ]
+ },
+ {
+  "repo": "stockwatch",
+  "workflow": "delayed-exchange.yml",
+  "crons": [
+   "20 18 * * 1-5"
+  ]
+ },
+ {
+  "repo": "stockwatch",
+  "workflow": "esef-bulk-fundamentals.yml",
+  "crons": [
+   "17 4 * * 1-5"
+  ]
+ },
+ {
+  "repo": "stockwatch",
+  "workflow": "esef-public-fundamentals.yml",
+  "crons": [
+   "40 5 * * *"
+  ]
+ },
+ {
+  "repo": "stockwatch",
+  "workflow": "euronext-price-stage.yml",
+  "crons": [
+   "35 6 * * 2-6"
+  ]
+ },
+ {
+  "repo": "stockwatch",
+  "workflow": "euronext-reference-renewal.yml",
+  "crons": [
+   "40 3 * * 1"
+  ]
+ },
+ {
+  "repo": "stockwatch",
+  "workflow": "listing-identity-batch.yml",
+  "crons": [
+   "17 3 * * 1"
+  ]
+ },
+ {
+  "repo": "stockwatch",
+  "workflow": "live-price-coverage-n56a.yml",
+  "crons": [
+   "45 16 * * 1-5"
+  ]
+ },
+ {
+  "repo": "stockwatch",
+  "workflow": "marketstack-current.yml",
+  "crons": [
+   "40 22 * * 1-5"
+  ]
+ },
+ {
+  "repo": "stockwatch",
+  "workflow": "news-archive-recovery.yml",
+  "crons": [
+   "45 3 * * 0"
+  ]
+ },
+ {
+  "repo": "stockwatch",
+  "workflow": "nordl-briefing.yml",
+  "crons": [
+   "45 6 * * *"
+  ]
+ },
+ {
+  "repo": "stockwatch",
+  "workflow": "open-data.yml",
+  "crons": [
+   "40 4 * * 1-5"
+  ]
+ },
+ {
+  "repo": "stockwatch",
+  "workflow": "private-exchange-archive.yml",
+  "crons": [
+   "30 20 * * 1-5",
+   "30 6 * * 2-6"
+  ]
+ },
+ {
+  "repo": "stockwatch",
+  "workflow": "private-observation-archive.yml",
+  "crons": [
+   "45 23 * * *"
+  ]
+ },
+ {
+  "repo": "stockwatch",
+  "workflow": "production-health.yml",
+  "crons": [
+   "17 * * * *"
+  ]
+ },
+ {
+  "repo": "stockwatch",
+  "workflow": "scan.yml",
+  "crons": [
+   "5 6-17 * * 1-5",
+   "20 22 * * 1-5",
+   "5 9,15 * * 0,6"
+  ]
+ },
+ {
+  "repo": "nordl.dev",
+  "workflow": "briefing-archive.yml",
+  "crons": [
+   "20 7 * * *"
+  ],
+  "after": "nordl.dev/pages.yml"
+ },
+ {
+  "repo": "nordl.dev",
+  "workflow": "pages.yml",
+  "crons": [
+   "45 6 * * *"
+  ],
+  "after": "stockwatch/nordl-briefing.yml"
+ },
+ {
+  "repo": "energy",
+  "workflow": "census-trade-labels-n57f.yml",
+  "crons": [
+   "50 5 1 * *"
+  ]
+ },
+ {
+  "repo": "energy",
+  "workflow": "equipment-port-imports-n53.yml",
+  "crons": [
+   "40 5 10,25 * *"
+  ]
+ },
+ {
+  "repo": "energy",
+  "workflow": "fetch.yml",
+  "crons": [
+   "7,37 * * * *"
+  ]
+ },
+ {
+  "repo": "energy",
+  "workflow": "n48a-us-grid.yml",
+  "crons": [
+   "15 5 * * *"
+  ]
+ },
+ {
+  "repo": "energy",
+  "workflow": "nordic-observations.yml",
+  "crons": [
+   "8 * * * *"
+  ]
+ },
+ {
+  "repo": "energy",
+  "workflow": "osm-grid-archive.yml",
+  "crons": [
+   "40 4 * * 2"
+  ]
+ },
+ {
+  "repo": "energy",
+  "workflow": "osm-odbl-archive.yml",
+  "crons": [
+   "25 4 * * 1"
+  ]
+ },
+ {
+  "repo": "energy",
+  "workflow": "ted-grid-procurement-n53.yml",
+  "crons": [
+   "20 6 * * 1-5"
+  ]
+ },
+ {
+  "repo": "energy",
+  "workflow": "transformer-ppi-n53.yml",
+  "crons": [
+   "25 5 1,16 * *"
+  ]
+ },
+ {
+  "repo": "nordl-crypto",
+  "workflow": "alchemy-diagnostic.yml",
+  "crons": [
+   "10 5 * * *"
+  ]
+ },
+ {
+  "repo": "nordl-crypto",
+  "workflow": "daily-prices-ping.yml",
+  "crons": [
+   "30 0 * * *"
+  ]
+ },
+ {
+  "repo": "nordl-crypto",
+  "workflow": "licensed-history-refresh.yml",
+  "crons": [
+   "15 4 3 * *"
+  ]
+ },
+ {
+  "repo": "nordl-crypto",
+  "workflow": "mica-country-refresh.yml",
+  "crons": [
+   "20 5 * * 1"
+  ]
+ },
+ {
+  "repo": "nordl-crypto",
+  "workflow": "official-source-monitor.yml",
+  "crons": [
+   "35 4 * * 1"
+  ]
+ },
+ {
+  "repo": "nordl-crypto",
+  "workflow": "private-recovery-backup.yml",
+  "crons": [
+   "30 3 * * 0"
+  ]
+ },
+ {
+  "repo": "nordl-crypto",
+  "workflow": "stablecoin-daily-acceptance.yml",
+  "crons": [
+   "17 3 * * *"
+  ]
+ },
+ {
+  "repo": "nordl-sentinel",
+  "workflow": "doj-enforcement-feed.yml",
+  "crons": [
+   "35 7 * * *"
+  ]
+ },
+ {
+  "repo": "nordl-sentinel",
+  "workflow": "national-statistics.yml",
+  "crons": [
+   "40 5 4 * *"
+  ]
+ },
+ {
+  "repo": "nordl-sentinel",
+  "workflow": "official-source-monitor.yml",
+  "crons": [
+   "15 4 * * 1"
+  ]
+ },
+ {
+  "repo": "nordl-sentinel",
+  "workflow": "private-recovery-backup.yml",
+  "crons": [
+   "30 3 * * 0"
+  ]
+ }
+]
