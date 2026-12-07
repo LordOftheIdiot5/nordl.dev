@@ -1,0 +1,18 @@
+# Nordl scheduler: starts every platform's scheduled GitHub workflows on time (see README.md).
+name = "nordl-scheduler"
+main = "worker.mjs"
+compatibility_date = "2026-11-20"
+workers_dev = true          # read-only /status only; every other path returns 404
+preview_urls = false
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[durable_objects]
+bindings = [{ name = "SCHEDULER", class_name = "Scheduler" }]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Scheduler"]
+
+# Secrets (wrangler secret put): GITHUB_DISPATCH_TOKEN; optional TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.

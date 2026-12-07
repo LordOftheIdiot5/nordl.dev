@@ -1,0 +1,119 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseCron, lastSlot, tick, freshness, key } from "./worker.mjs";
+
+const at = (s) => new Date(s);
+const env = { GITHUB_DISPATCH_TOKEN: "test" };
+
+// Fake GitHub: runs per job key; records dispatches.
+function github(runs = {}) {
+  const calls = [];
+  const fetcher = async (url, init = {}) => {
+    const m = url.match(/repos\/[^/]+\/([^/]+)\/actions\/workflows\/([^/]+)\/(runs|dispatches)/);
+    const k = m[1] + "/" + m[2];
+    if (m[3] === "dispatches") { calls.push(k); return new Response(null, { status: 204 }); }
+    const since = decodeURIComponent(url.split("created=")[1]).slice(2);
+    const list = (runs[k] || []).filter((r) => r.created_at >= since);
+    return Response.json({ workflow_runs: list });
+  };
+  return { fetcher, calls };
+}
+const run = (created, status = "completed", conclusion = "success", event = "schedule") => ({ created_at: created, status, conclusion, event, html_url: "https://github.com/x" });
+
+test("cron fields and last slot", () => {
+  const c = parseCron("5 6-17 * * 1-5");
+  assert.deepEqual([...c.hour].sort((a, b) => a - b), [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+  // Monday 7 Dec 2026 12:11 UTC -> 12:05 the same day
+  assert.equal(lastSlot(["5 6-17 * * 1-5"], at("2026-12-07T12:11:00Z")).toISOString(), "2026-12-07T12:05:00.000Z");
+  // Monday 05:00 -> no slot today yet, weekend has none -> Friday 17:05 is outside the 26 h lookback
+  assert.equal(lastSlot(["5 6-17 * * 1-5"], at("2026-12-07T05:00:00Z")), null);
+  // daily 06:45 at 06:44 -> yesterday 06:45
+  assert.equal(lastSlot(["45 6 * * *"], at("2026-12-07T06:44:00Z")).toISOString(), "2026-12-06T06:45:00.000Z");
+  // two lines: the latest wins
+  assert.equal(lastSlot(["5 9,15 * * 0,6", "5 6-17 * * 1-5"], at("2026-12-06T16:00:00Z")).toISOString(), "2026-12-06T15:05:00.000Z");
+  // steps and day-of-month
+  assert.equal(lastSlot(["7,37 * * * *"], at("2026-12-07T12:40:00Z")).toISOString(), "2026-12-07T12:37:00.000Z");
+  assert.equal(lastSlot(["40 5 10,25 * *"], at("2026-12-10T06:00:00Z")).toISOString(), "2026-12-10T05:40:00.000Z");
+  assert.equal(lastSlot(["*/5 * * * *"], at("2026-12-07T12:13:30Z")).toISOString(), "2026-12-07T12:10:00.000Z");
+});
+
+const JOBS = [
+  { repo: "stockwatch", workflow: "nordl-briefing.yml", crons: ["45 6 * * *"] },
+  { repo: "nordl.dev", workflow: "pages.yml", crons: ["45 6 * * *"], after: "stockwatch/nordl-briefing.yml" },
+  { repo: "nordl.dev", workflow: "briefing-archive.yml", crons: ["20 7 * * *"], after: "nordl.dev/pages.yml" },
+];
+
+test("starts a job GitHub skipped, never twice for one slot, waits for dependencies", async () => {
+  const gh = github({ "nordl.dev/briefing-archive.yml": [run("2026-12-06T07:22:00Z")] });   // yesterday's archive ran
+  const state = {};
+  // 06:46: inside the grace period -> nothing
+  let r = await tick(env, at("2026-12-07T06:46:00Z"), state, { jobs: JOBS, fetcher: gh.fetcher });
+  assert.deepEqual(gh.calls, []);
+  // 06:50: briefing started; pages waits for it; archive's latest slot is yesterday's (no run) -> started
+  r = await tick(env, at("2026-12-07T06:50:00Z"), state, { jobs: JOBS, fetcher: gh.fetcher });
+  assert.ok(gh.calls.includes("stockwatch/nordl-briefing.yml"));
+  assert.ok(!gh.calls.includes("nordl.dev/pages.yml"));
+  assert.equal(r.actions.find((a) => a.job === "nordl.dev/pages.yml").action, "waiting");
+  // 06:55: briefing still has no run listed (just dispatched) -> not started again
+  const before = gh.calls.length;
+  await tick(env, at("2026-12-07T06:55:00Z"), state, { jobs: JOBS, fetcher: gh.fetcher });
+  assert.equal(gh.calls.filter((c) => c === "stockwatch/nordl-briefing.yml").length, 1);
+  assert.ok(gh.calls.length >= before);
+});
+
+test("dependency done -> dependent starts; a run created by anyone counts", async () => {
+  const gh = github({ "stockwatch/nordl-briefing.yml": [run("2026-12-07T06:52:00Z", "completed", "success", "workflow_dispatch")],
+                      "nordl.dev/briefing-archive.yml": [run("2026-12-06T07:21:00Z")] });
+  const state = {};
+  const r = await tick(env, at("2026-12-07T07:00:00Z"), state, { jobs: JOBS, fetcher: gh.fetcher });
+  assert.equal(state[key(JOBS[0])].done, true);
+  assert.deepEqual(gh.calls, ["nordl.dev/pages.yml"]);   // archive's 2026-12-06 slot already ran
+  assert.equal(r.actions.find((a) => a.job === "nordl.dev/briefing-archive.yml").action, "ok");
+});
+
+test("a failed run is retried once, then reported late once", async () => {
+  const job = [{ repo: "stockwatch", workflow: "open-data.yml", crons: ["40 4 * * 1-5"] }];
+  const gh = github({ "stockwatch/open-data.yml": [run("2026-12-07T04:41:00Z", "completed", "failure")] });
+  const state = {}, alerts = [];
+  await tick(env, at("2026-12-07T04:50:00Z"), state, { jobs: job, fetcher: gh.fetcher, alert: async (t) => alerts.push(t) });
+  assert.deepEqual(gh.calls, ["stockwatch/open-data.yml"]);
+  await tick(env, at("2026-12-07T05:00:00Z"), state, { jobs: job, fetcher: gh.fetcher, alert: async (t) => alerts.push(t) });
+  assert.equal(gh.calls.length, 1);                      // no second retry
+  await tick(env, at("2026-12-07T05:45:00Z"), state, { jobs: job, fetcher: gh.fetcher, alert: async (t) => alerts.push(t) });
+  await tick(env, at("2026-12-07T05:50:00Z"), state, { jobs: job, fetcher: gh.fetcher, alert: async (t) => alerts.push(t) });
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0], /open-data\.yml/);
+});
+
+test("a running or successful run means nothing to do; new slot resets", async () => {
+  const job = [{ repo: "stockwatch", workflow: "scan.yml", crons: ["5 6-17 * * 1-5"] }];
+  const gh = github({ "stockwatch/scan.yml": [run("2026-12-07T12:06:00Z", "in_progress", null, "workflow_dispatch")] });
+  const state = {};
+  let r = await tick(env, at("2026-12-07T12:10:00Z"), state, { jobs: job, fetcher: gh.fetcher });
+  assert.equal(r.actions[0].action, "running");
+  assert.deepEqual(gh.calls, []);
+  r = await tick(env, at("2026-12-07T13:10:00Z"), state, { jobs: job, fetcher: gh.fetcher });
+  assert.equal(state["stockwatch/scan.yml"].slot, "2026-12-07T13:05:00.000Z");
+  assert.deepEqual(gh.calls, ["stockwatch/scan.yml"]);
+});
+
+test("freshness flags stale data and fetch errors", async () => {
+  const now = at("2026-12-07T12:00:00Z");
+  const fetcher = async (url) => url.includes("bad") ? Promise.reject(new Error("down")) : Response.json({ generated: "2026-12-07T06:00:00Z" });
+  const out = await freshness(now, fetcher, [{ name: "a", url: "https://a", field: "generated", maxHours: 3 },
+                                             { name: "b", url: "https://bad", field: "generated", maxHours: 3 }]);
+  assert.equal(out[0].stale, true);
+  assert.equal(out[0].hours, 6);
+  assert.equal(out[1].stale, true);
+});
+
+test("every job in jobs.json has valid cron lines and a known dependency", async () => {
+  const { default: jobs } = await import("./jobs.json", { with: { type: "json" } });
+  const keys = new Set(jobs.map(key));
+  for (const j of jobs) {
+    for (const c of j.crons) parseCron(c);
+    assert.ok(lastSlot(j.crons, at("2026-12-07T12:00:00Z")) !== undefined);
+    if (j.after) assert.ok(keys.has(j.after), j.after);
+  }
+  assert.ok(jobs.length >= 39);
+});
