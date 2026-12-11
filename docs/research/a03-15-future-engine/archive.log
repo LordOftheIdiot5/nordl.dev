@@ -1,0 +1,3 @@
+.gitattributes
+index.html
+PASS review directory excluded; public control retained. Scratch git archive test; not production build.
