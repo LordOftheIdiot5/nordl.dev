@@ -7,9 +7,11 @@ never overwritten. intelligence/archive/index.html lists all editions, newest fi
 """
 import argparse
 import html
+import json
 import re
 import sys
 import urllib.request
+from datetime import date, timedelta
 from pathlib import Path
 
 LIVE = "https://nordl.dev/intelligence/"
@@ -65,10 +67,28 @@ def write_once(path, text):
     return True
 
 
+def editions(archive):
+    """(daily, weekly) edition names on disk, newest first; only folders holding an edition page."""
+    names = [p.name for p in archive.iterdir()
+             if p.is_dir() and EDITION_DIR.match(p.name) and (p / "index.html").is_file()]
+    days = sorted((n for n in names if not n.startswith("week-")), reverse=True)
+    weeks = sorted((n for n in names if n.startswith("week-")), reverse=True)
+    return days, weeks
+
+
+def has_pdf(archive, name):
+    pdf = archive / name / "briefing.pdf"
+    return pdf.is_file() and not pdf.is_symlink() and pdf.stat().st_size > 0
+
+
 def index(archive):
-    days = sorted((p.name for p in archive.iterdir() if p.is_dir() and EDITION_DIR.match(p.name) and not p.name.startswith("week-")), reverse=True)
-    weeks = sorted((p.name for p in archive.iterdir() if p.is_dir() and p.name.startswith("week-") and EDITION_DIR.match(p.name)), reverse=True)
-    item = lambda name, text: f'<li><a href="/intelligence/archive/{name}/">{html.escape(text)}</a></li>'
+    days, weeks = editions(archive)
+
+    def item(name, text):
+        # Same markup the PDF exporter adds, so rebuilding the index keeps every Download PDF link.
+        pdf = (f' · <a href="/intelligence/archive/{name}/briefing.pdf" download="nordl-{name}.pdf">Download PDF</a>'
+               if has_pdf(archive, name) else "")
+        return f'<li><a href="/intelligence/archive/{name}/">{html.escape(text)}</a>{pdf}</li>'
     week_items = "".join(item(w, "Week starting " + w[5:]) for w in weeks) or "<li>No weekly editions yet.</li>"
     day_items = "".join(item(d, d) for d in days) or "<li>No daily editions yet.</li>"
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -82,6 +102,41 @@ def index(archive):
             f'<h2>Weekly editions</h2><ul>{week_items}</ul><h2>Daily editions</h2><ul>{day_items}</ul></main></body></html>\n')
 
 
+SITE = "https://nordl.dev"
+
+
+def catalog(archive):
+    """Machine-readable edition list (editions.json) for other Nordl sites, e.g. Stockwatch."""
+    days, weeks = editions(archive)
+
+    def row(name, kind):
+        start = name[5:] if kind == "weekly" else name
+        out = {"edition": name, "kind": kind, "date": start,
+               "html": f"{SITE}/intelligence/archive/{name}/",
+               "pdf": f"{SITE}/intelligence/archive/{name}/briefing.pdf" if has_pdf(archive, name) else None}
+        if kind == "weekly":
+            out["weekEnd"] = str(date.fromisoformat(start) + timedelta(days=6))
+        return out
+
+    data = {"schema": "nordl-intelligence-editions/v1", "latest": f"{SITE}/intelligence/",
+            "archive": f"{SITE}/intelligence/archive/",
+            "daily": [row(d, "daily") for d in days], "weekly": [row(w, "weekly") for w in weeks]}
+    return json.dumps(data, indent=1, ensure_ascii=False) + "\n"
+
+
+def write_if_changed(path, text):
+    if path.exists() and path.read_text(encoding="utf-8") == text:
+        return False
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return True
+
+
+def refresh_lists(base):
+    """Rebuild index.html and editions.json from the editions (and PDFs) on disk."""
+    return {"index": write_if_changed(base / "index.html", index(base)),
+            "catalog": write_if_changed(base / "editions.json", catalog(base))}
+
+
 def archive(page, root=ROOT):
     day, week = parse(page)
     base = root / "intelligence" / "archive"
@@ -89,19 +144,20 @@ def archive(page, root=ROOT):
     if week:
         wrote["weekly"] = write_once(base / f"week-{week[0]}" / "index.html",
                                      edition(page, f"weekly · {week[0]} to {week[1]} (published {day})"))
-    idx = base / "index.html"
-    new_index = index(base)
-    if not idx.exists() or idx.read_text(encoding="utf-8") != new_index:
-        idx.write_text(new_index, encoding="utf-8", newline="\n")
-        wrote["index"] = True
+    wrote.update(refresh_lists(base))
     return {"date": day, "week": week[0] if week else None, **wrote}
 
 
 def main(argv=None):
     a = argparse.ArgumentParser(description=__doc__)
     a.add_argument("--root", type=Path, default=ROOT)
+    a.add_argument("--lists-only", action="store_true",
+                   help="only rebuild index.html and editions.json from disk (no fetch), e.g. after the PDF step")
     args = a.parse_args(argv)
-    print("NORDL_ARCHIVE", archive(fetch(), args.root))
+    if args.lists_only:
+        print("NORDL_ARCHIVE_LISTS", refresh_lists(args.root / "intelligence" / "archive"))
+    else:
+        print("NORDL_ARCHIVE", archive(fetch(), args.root))
     return 0
 
 

@@ -1,0 +1,74 @@
+{
+ "schema": "nordl-intelligence-editions/v1",
+ "latest": "https://nordl.dev/intelligence/",
+ "archive": "https://nordl.dev/intelligence/archive/",
+ "daily": [
+  {
+   "edition": "2026-12-12",
+   "kind": "daily",
+   "date": "2026-12-12",
+   "html": "https://nordl.dev/intelligence/archive/2026-12-12/",
+   "pdf": null
+  },
+  {
+   "edition": "2026-12-11",
+   "kind": "daily",
+   "date": "2026-12-11",
+   "html": "https://nordl.dev/intelligence/archive/2026-12-11/",
+   "pdf": null
+  },
+  {
+   "edition": "2026-12-10",
+   "kind": "daily",
+   "date": "2026-12-10",
+   "html": "https://nordl.dev/intelligence/archive/2026-12-10/",
+   "pdf": null
+  },
+  {
+   "edition": "2026-12-09",
+   "kind": "daily",
+   "date": "2026-12-09",
+   "html": "https://nordl.dev/intelligence/archive/2026-12-09/",
+   "pdf": null
+  },
+  {
+   "edition": "2026-12-08",
+   "kind": "daily",
+   "date": "2026-12-08",
+   "html": "https://nordl.dev/intelligence/archive/2026-12-08/",
+   "pdf": null
+  },
+  {
+   "edition": "2026-12-07",
+   "kind": "daily",
+   "date": "2026-12-07",
+   "html": "https://nordl.dev/intelligence/archive/2026-12-07/",
+   "pdf": null
+  },
+  {
+   "edition": "2026-12-06",
+   "kind": "daily",
+   "date": "2026-12-06",
+   "html": "https://nordl.dev/intelligence/archive/2026-12-06/",
+   "pdf": null
+  }
+ ],
+ "weekly": [
+  {
+   "edition": "week-2026-11-30",
+   "kind": "weekly",
+   "date": "2026-11-30",
+   "html": "https://nordl.dev/intelligence/archive/week-2026-11-30/",
+   "pdf": null,
+   "weekEnd": "2026-12-06"
+  },
+  {
+   "edition": "week-2026-11-23",
+   "kind": "weekly",
+   "date": "2026-11-23",
+   "html": "https://nordl.dev/intelligence/archive/week-2026-11-23/",
+   "pdf": null,
+   "weekEnd": "2026-11-29"
+  }
+ ]
+}

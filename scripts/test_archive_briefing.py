@@ -42,6 +42,40 @@ class ArchiveTests(unittest.TestCase):
             self.assertIn('content="noindex"', idx)
             self.assertEqual(len([p for p in (root / "intelligence/archive").iterdir() if p.is_dir()]), 5)
 
+    def test_rebuilt_index_keeps_pdf_links_and_catalog_lists_editions(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "intelligence/archive"
+            ab.archive(page(), root)
+            catalog = json.loads((base / "editions.json").read_text(encoding="utf-8"))
+            self.assertEqual(catalog["schema"], "nordl-intelligence-editions/v1")
+            self.assertEqual([r["edition"] for r in catalog["daily"]], ["2026-12-06"])
+            self.assertEqual(catalog["weekly"][0], {
+                "edition": "week-2026-11-23", "kind": "weekly", "date": "2026-11-23", "weekEnd": "2026-11-29",
+                "html": "https://nordl.dev/intelligence/archive/week-2026-11-23/", "pdf": None})
+            (base / "2026-12-06/briefing.pdf").write_bytes(b"%PDF-1.7\n")
+            self.assertEqual(ab.refresh_lists(base), {"index": True, "catalog": True})
+            self.assertEqual(ab.refresh_lists(base), {"index": False, "catalog": False})
+            # Next day's run rebuilds the index: the earlier PDF link must survive.
+            ab.archive(page("2026-12-07"), root)
+            idx = (base / "index.html").read_text(encoding="utf-8")
+            self.assertIn('<a href="/intelligence/archive/2026-12-06/briefing.pdf" download="nordl-2026-12-06.pdf">Download PDF</a>', idx)
+            self.assertNotIn("2026-12-07/briefing.pdf", idx)
+            catalog = json.loads((base / "editions.json").read_text(encoding="utf-8"))
+            self.assertEqual([(r["edition"], bool(r["pdf"])) for r in catalog["daily"]],
+                             [("2026-12-07", False), ("2026-12-06", True)])
+
+    def test_index_matches_pdf_exporter_link_format(self):
+        import export_briefing_pdf as pdf
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "intelligence/archive"
+            ab.archive(page(), Path(tmp))
+            before = (base / "index.html").read_text(encoding="utf-8")
+            exported = pdf.linked_index(before, ["2026-12-06"])
+            (base / "2026-12-06/briefing.pdf").write_bytes(b"%PDF-1.7\n")
+            self.assertEqual(ab.index(base), exported)
+
     def test_banner_inserted_after_body(self):
         out = ab.edition(page(), "daily · 2026-12-06")
         self.assertRegex(out, r"<body><p [^>]*>Archived edition")
