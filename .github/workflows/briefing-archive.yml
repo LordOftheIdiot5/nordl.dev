@@ -11,6 +11,7 @@ on:
       - 'scripts/test_archive_briefing.py'
       - 'scripts/export_briefing_pdf.py'
       - 'scripts/test_export_briefing_pdf.py'
+      - 'intelligence/archive/editions.json'
       - '.github/workflows/briefing-archive.yml'
 permissions:
   contents: read
@@ -56,6 +57,8 @@ jobs:
           python scripts/export_briefing_pdf.py --stage "$stage" --chromium "$chromium" "${args[@]}" | tee "$RUNNER_TEMP/pdf-receipt.json"
           for e in $editions; do cp "$stage/intelligence/archive/$e/briefing.pdf" "intelligence/archive/$e/briefing.pdf"; done
           cp "$stage/intelligence/archive/index.html" intelligence/archive/index.html
+      - name: Refresh archive index and editions.json (adds today's PDF when the step above made one)
+        run: python scripts/archive_briefing.py --lists-only
       - name: Commit new editions only
         run: |
           git add intelligence/archive
