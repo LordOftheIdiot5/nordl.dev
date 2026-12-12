@@ -49,6 +49,21 @@ def checked(root, *parts):
     return path
 
 
+def with_print_head(page_html, base):
+    """Add the base URL and print CSS inside the document head.
+
+    Published editions omit the optional <head> tags (the head is implicit), so
+    fall back to just after the single </title>, which is always inside the head.
+    """
+    extra = base + "<style>" + PRINT_CSS + "</style>"
+    for pattern in (r"(</head\s*>)", r"(</title\s*>)"):
+        if len(re.findall(pattern, page_html, re.I)) == 1:
+            if pattern.startswith(r"(</head"):
+                return re.sub(pattern, lambda m: extra + m.group(1), page_html, count=1, flags=re.I)
+            return re.sub(pattern, lambda m: m.group(1) + extra, page_html, count=1, flags=re.I)
+    raise ValueError("missing HTML head")
+
+
 def read_html(path):
     if not path.is_file() or not 0 < path.stat().st_size <= MAX_BYTES:
         raise ValueError("invalid HTML file")
@@ -103,7 +118,7 @@ def export(stage, names, render):
         raise ValueError("explicit unique edition list required")
     base = checked(stage, "intelligence", "archive")
     index_path = checked(base, "index.html")
-    _, index = read_html(index_path)
+    index_raw, index = read_html(index_path)
     pending = []
     for name in names:
         if not EDITION_DIR.fullmatch(name):
@@ -125,12 +140,12 @@ def export(stage, names, render):
         rendered.append((source, target, raw, pdf))
         results.append({"edition": name, "published": published, "week": list(week),
                         "sourceSha256": sha(raw), "pdfSha256": sha(pdf), "pdfBytes": len(pdf)})
-    if any(source.read_bytes() != raw for source, _, raw, _ in rendered) or index_path.read_text(encoding="utf-8") != index:
+    if any(source.read_bytes() != raw for source, _, raw, _ in rendered) or index_path.read_bytes() != index_raw:
         raise ValueError("stage changed during export")
     for _, target, _, pdf in rendered:
         with target.open("xb") as handle:
             handle.write(pdf)
-    index_path.write_text(new_index, encoding="utf-8")
+    index_path.write_bytes(new_index.encode("utf-8"))  # byte-exact; no newline translation
     return {"scope": "staged_archived_html_pdf_export", "editions": results,
             "retentionAuthorized": False, "publicationAuthorized": False}
 
@@ -154,11 +169,7 @@ def main(argv=None):
                     base = f'<base href="https://nordl.dev/intelligence/archive/{name}/">'
                     if re.search(r"<base\b", page_html, re.I):
                         raise ValueError("unexpected existing base URL")
-                    print_html, n = re.subn(r"(</head\s*>)",
-                                            lambda m: base + "<style>" + PRINT_CSS + "</style>" + m.group(1),
-                                            page_html, count=1, flags=re.I)
-                    if n != 1:
-                        raise ValueError("missing HTML head")
+                    print_html = with_print_head(page_html, base)
                     # Inject styles before load: add_style_tag waits on disabled scripts.
                     page.set_content(print_html, wait_until="load", timeout=15000)
                     footer = ('<div style="font-size:8px;width:100%;padding:0 14mm;color:#526273;">'

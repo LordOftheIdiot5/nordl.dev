@@ -90,5 +90,27 @@ class ExportTests(unittest.TestCase):
             pdf.export(self.stage, [DAY], self.render)
 
 
+class PrintHeadTests(unittest.TestCase):
+    BASE = '<base href="https://nordl.dev/intelligence/archive/x/">'
+
+    def test_explicit_head(self):
+        out = pdf.with_print_head("<html><head><title>T</title></head><body></body></html>", self.BASE)
+        self.assertLess(out.index(self.BASE), out.index("</head>"))
+        self.assertEqual(out.count("<style>"), 1)
+
+    def test_implicit_head_like_published_editions(self):
+        page = ('<!doctype html><html lang="en"><meta charset="utf-8"><title>Nordl</title>'
+                '<style>a{}</style><header><nav></nav></header><main></main>')
+        out = pdf.with_print_head(page, self.BASE)
+        self.assertEqual(out.index(self.BASE), out.index("</title>") + len("</title>"))
+        self.assertLess(out.index(self.BASE), out.index("<header>"))
+
+    def test_header_is_not_head_and_ambiguous_denied(self):
+        with self.assertRaisesRegex(ValueError, "missing HTML head"):
+            pdf.with_print_head("<html><header></header><main></main>", self.BASE)
+        with self.assertRaisesRegex(ValueError, "missing HTML head"):
+            pdf.with_print_head("<title>a</title><svg><title>b</title></svg>", self.BASE)
+
+
 if __name__ == "__main__":
     unittest.main()

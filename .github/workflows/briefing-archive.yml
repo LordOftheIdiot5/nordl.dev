@@ -9,6 +9,8 @@ on:
     paths:
       - 'scripts/archive_briefing.py'
       - 'scripts/test_archive_briefing.py'
+      - 'scripts/export_briefing_pdf.py'
+      - 'scripts/test_export_briefing_pdf.py'
       - '.github/workflows/briefing-archive.yml'
 permissions:
   contents: read
@@ -21,11 +23,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python -m unittest discover -s scripts -p 'test_archive_briefing.py' -v
+      - run: python -m unittest discover -s scripts -p 'test_export_briefing_pdf.py' -v
   archive:
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: write
       actions: write
@@ -35,6 +38,24 @@ jobs:
           ref: main
       - name: Keep today's published edition (never overwrites an existing one)
         run: python scripts/archive_briefing.py
+      - name: PDF copy of each new edition (HTML edition is kept even if this fails)
+        id: pdf
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          editions=$(git status --porcelain --untracked-files=all intelligence/archive \
+            | sed -nE 's#^\?\? intelligence/archive/([^/]+)/index\.html$#\1#p')
+          if [ -z "$editions" ]; then echo "No new edition"; exit 0; fi
+          python -m pip install --quiet 'playwright==1.57.0'
+          python -m playwright install --with-deps chromium
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()')
+          # The exporter only runs in a disposable stage outside any git repository.
+          stage=$(mktemp -d)
+          cp -R intelligence "$stage/"
+          args=(); for e in $editions; do args+=(--edition "$e"); done
+          python scripts/export_briefing_pdf.py --stage "$stage" --chromium "$chromium" "${args[@]}" | tee "$RUNNER_TEMP/pdf-receipt.json"
+          for e in $editions; do cp "$stage/intelligence/archive/$e/briefing.pdf" "intelligence/archive/$e/briefing.pdf"; done
+          cp "$stage/intelligence/archive/index.html" intelligence/archive/index.html
       - name: Commit new editions only
         run: |
           git add intelligence/archive
