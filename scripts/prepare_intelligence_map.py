@@ -35,14 +35,17 @@ if('ResizeObserver'in window)new ResizeObserver(send).observe(document.body);win
 
 
 def common(html: str) -> str:
-    html = re.sub(r'<meta (?:name="robots" content="noindex,nofollow"|content="noindex,nofollow" name="robots")/?>', "", html)
+    # Same as /intelligence/: reachable from the menu, outside the approved search scope until the owner
+    # adds it (docs/AI-SEARCH-PILOT.md, scripts/audit_ai_search_scope.py).
+    html = re.sub(r'<meta (?:name="robots" content="noindex,nofollow"|content="noindex,nofollow" name="robots")/?>',
+                  '<meta name="robots" content="noindex">', html, count=1)
     html = re.sub(r'<span class="preview-pill">.*?</span>', "", html, count=1)
     html = html.replace('data-home="index.html"', 'data-home="/"').replace('data-intel="intelligence-map.html"', 'data-intel="/intelligence-map/"')
     html = html.replace('href="index.html"', 'href="/"').replace('href="intelligence-map.html', 'href="/intelligence-map/')
     html = html.replace("<span>Stockwatch</span><span class=\"crumb-sep\">/</span>", "<span>Nordl</span><span class=\"crumb-sep\">/</span>")
     assert html.count('<script src="map.js"></script>') == 1
     html = html.replace('<script src="map.js"></script>', LIVE_REGISTRY + '<script src="map.js"></script>')
-    assert "noindex" not in html and "Private review" not in html
+    assert html.count('<meta name="robots" content="noindex">') == 1 and "Private review" not in html
     return html
 
 
