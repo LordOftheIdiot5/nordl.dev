@@ -273,6 +273,13 @@
  },
  {
   "repo": "nordl-sentinel",
+  "workflow": "sanctions-lists.yml",
+  "crons": [
+   "50 6 * * *"
+  ]
+ },
+ {
+  "repo": "nordl-sentinel",
   "workflow": "official-source-monitor.yml",
   "crons": [
    "15 4 * * 1"
