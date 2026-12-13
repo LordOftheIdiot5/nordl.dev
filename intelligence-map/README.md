@@ -7,6 +7,8 @@ comment 7666253857, 34/34 unit tests and 14/14 offline browser contexts in the p
 | File | Origin |
 |---|---|
 | `globe.js`, `map.css`, `activity-data.js`, `facility-data.js`, `facility-directory.js`, `earth.webp`, `relief.webp`, `globe-texture.webp`, `BASEMAP-LICENSE.txt` | byte-identical to the package (SHA256SUMS) |
+| `globe.js`, `map.css` (V2 Earth, 13 Dec 2026) | package files plus `scripts/patch_globe_v2.py` (idempotent, marker `NORDL-V2-EARTH`): premultiplied-alpha fix for the bright-blue panel some GPUs showed, day/night lit by the real sun position (UTC), NASA night lights, space backdrop, quieter controls, two mobile layout fixes. Same patch in Stockwatch |
+| `night.webp` | NASA GIBS VIIRS Black Marble 2016 composite (level 2, 2048x1024), NASA imagery, no copyright; credit shown under the map |
 | `map.js` | package file plus the documented "Nordl production hooks" (admitted companies, live dated closes) and three wording fixes (quote dates, "No published price"); same as Stockwatch's |
 | `index.html`, `globe.html` | built from the package by `scripts/prepare_intelligence_map.py` |
 | `registry-live.js` | written at each deploy by `scripts/build_map_registry.py`; the committed copy is the fallback |
