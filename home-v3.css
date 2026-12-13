@@ -206,3 +206,8 @@ ul{margin:0;padding:0;list-style:none}
   .hp-bar{padding:10px 0}
   .hp-mtop .hp-logo-svg{width:150px}
 }
+
+/* Intelligence map globe (intelligence-map/globe.html) under the hero. The frame reports its own height. */
+.hp-globe-frame{display:block;width:100%;height:760px;border:1px solid var(--nk-line);border-radius:var(--nk-radius);background:#070f1a}
+.hp-globe .nk-source{margin-top:10px}
+@media (max-width:760px){.hp-globe-frame{height:640px}}
