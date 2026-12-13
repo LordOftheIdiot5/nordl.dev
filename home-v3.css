@@ -211,3 +211,56 @@ ul{margin:0;padding:0;list-style:none}
 .hp-globe-frame{display:block;width:100%;height:760px;border:1px solid var(--nk-line);border-radius:var(--nk-radius);background:#070f1a}
 .hp-globe .nk-source{margin-top:10px}
 @media (max-width:760px){.hp-globe-frame{height:640px}}
+
+/* Live tiles under the globe: one number per platform or project, its graph, source, date and freshness dot.
+   Built by scripts/build_home_pulse.py (slots tile-*); home-pulse.js moves the Energy tile to the current hour. */
+.hp-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:12px}
+.hp-tile{--c:var(--nk-accent);position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto auto 1fr auto;column-gap:10px;row-gap:5px;padding:16px 16px 14px;border-radius:var(--nk-radius);border:1px solid var(--nk-line);background:var(--nk-surface);color:var(--nk-body);text-decoration:none;min-width:0;overflow:hidden}
+.hp-tile>*{grid-column:1/-1;min-width:0}
+.hp-tile::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:var(--c);opacity:.85}
+.hp-tile[data-tile=stocks]{--c:var(--nk-stocks)}.hp-tile[data-tile=energy]{--c:var(--nk-energy)}.hp-tile[data-tile=crypto]{--c:var(--nk-crypto)}.hp-tile[data-tile=sentinel]{--c:var(--nk-sentinel)}.hp-tile[data-tile=leivro]{--c:var(--nk-leivro)}.hp-tile[data-tile=map]{--c:var(--nk-accent)}.hp-tile[data-tile=trader]{--c:#8fd3ff}.hp-tile[data-tile=wickerwood]{--c:#e3a96f}
+.hp-tile:hover{border-color:var(--c);color:var(--nk-body);transform:translateY(-2px);transition:transform .15s,border-color .15s}
+.hp-tile-name{grid-column:1;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font:600 11.5px/1.3 var(--nk-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--c)}
+.hp-tile-name .nk-dot{width:7px;height:7px;flex-basis:7px;background:var(--c)}
+.hp-tile-name small{font:500 11px/1.3 var(--nk-body-font);letter-spacing:0;text-transform:none;color:var(--nk-faint)}
+.hp-tile-fresh{grid-column:2;justify-self:end;align-self:start}
+.hp-tile-value{font:500 30px/1.1 var(--nk-mono);letter-spacing:-.02em;color:var(--nk-text);margin-top:6px;overflow-wrap:anywhere}
+.hp-tile-value[data-state=unavailable],.hp-tile-value[data-state=unbuilt]{font-size:20px;color:var(--nk-muted)}
+.hp-tile-unit{font-size:12.5px;line-height:1.35;color:var(--nk-muted)}
+.hp-tile-line{font-size:13.5px;line-height:1.45;color:var(--nk-body)}
+.hp-tile-src{font-size:11.5px;line-height:1.4;color:var(--nk-faint);padding-top:8px;margin-top:4px;border-top:1px solid var(--nk-line)}
+.hp-tile-graph{position:relative;display:block;height:46px;margin:6px 0 4px;color:var(--c)}
+.hp-tile-graph svg{display:block;width:100%;height:100%;overflow:visible}
+.hp-tile-graph .area{fill:currentColor;opacity:.13}
+.hp-tile-graph polyline{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.hp-tile-graph:not(.is-bars):not(.is-map) svg{animation:hp-draw 1.4s ease-out both}
+.hp-tile-graph rect{fill:currentColor;opacity:.42;transform-box:fill-box;transform-origin:50% 100%;animation:hp-grow .7s ease-out both;animation-delay:calc(var(--i,0) * 70ms)}
+.hp-tile-graph rect.hot{opacity:1}
+.hp-tile-graph rect.pos{fill:var(--nk-up);opacity:.9}.hp-tile-graph rect.neg{fill:var(--nk-down);opacity:.9;transform-origin:50% 0}
+.hp-tile-graph line{stroke:var(--nk-line-2);stroke-width:.6;vector-effect:non-scaling-stroke}
+.hp-tile-graph.is-map{height:70px}
+.hp-tile-graph.is-map .grid line{stroke:var(--nk-line);stroke-width:1}
+.hp-tile-graph circle{opacity:.85;transform-box:fill-box;transform-origin:center}
+.hp-tile-graph circle.up{fill:var(--nk-up)}.hp-tile-graph circle.down{fill:var(--nk-down)}.hp-tile-graph circle.flat{fill:var(--nk-muted)}
+.hp-tile-graph circle.is-hot{opacity:1;animation:hp-ping 2.6s ease-in-out infinite}
+.hp-tile-graph.is-empty{border-bottom:1px dashed var(--nk-line-2);height:30px;margin-bottom:12px}
+.hp-tile-pulse{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:currentColor;animation:hp-pulse 2.4s ease-out 1.2s infinite;opacity:1}
+@keyframes hp-draw{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes hp-grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes hp-ping{0%,100%{transform:scale(1)}50%{transform:scale(1.35)}}
+@keyframes hp-pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 60%,transparent)}75%,100%{box-shadow:0 0 0 10px transparent}}
+@media (prefers-reduced-motion:reduce){
+  .hp-tile:hover{transform:none}
+  .hp-tile-graph svg,.hp-tile-graph rect,.hp-tile-graph circle.is-hot,.hp-tile-pulse{animation:none!important}
+}
+@media (max-width:620px){
+  .hp-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .hp-tile{padding:13px 12px 12px;column-gap:6px}
+  .hp-tile-name{letter-spacing:.06em;font-size:11px}
+  .hp-tile-name small{display:none}
+  .hp-tile-name{flex-wrap:nowrap;align-items:flex-start}.hp-tile-name .nk-dot{margin-top:3px}
+  .hp-tile-value{font-size:22px}
+  .hp-tile-value[data-state=unavailable],.hp-tile-value[data-state=unbuilt]{font-size:17px}
+  .hp-tile-line{font-size:12.5px}
+  .hp-tile-graph{height:38px}.hp-tile-graph.is-map{height:58px}
+}

@@ -26,6 +26,21 @@ Also kept: every link, heading and live build slot (`<!--P:name-->`) that these 
 homepage, the site header and both menus (desktop side menu and phone menu), and the hero (title, lede and
 start buttons). Sections may gain content; nothing may be removed.
 
+## Live tiles (added 13 Dec 2026)
+
+Between the globe and `today` sits one live tile per platform or project (`.hp-tiles`, build slots
+`tile-stocks`, `tile-energy`, `tile-crypto`, `tile-sentinel`, `tile-leivro`, `tile-map`, `tile-trader`,
+`tile-wickerwood`). The tile section has no `id`, so the nine pinned sections and their order are unchanged.
+
+- `scripts/build_home_pulse.py` fills every tile at each deploy (daily 06:45 UTC and on every push) from that
+  site's own published file. A source that cannot be read gets an explicit "Unavailable" tile with the build date,
+  never an older or guessed figure. `home-pulse.js` moves the Energy tile to the current hour from Nordl Energy's
+  public file; if that read fails, the built figure stays.
+- `scripts/home-tiles-browser.cjs` checks the tiles at 1440 px and 390 px (committed page in the Q01 workflow,
+  built page in the Pages workflow): eight tiles in order between the globe and `today`, a value or an explicit
+  unavailable state in each, a freshness dot on every live tile, links that resolve, no horizontal overflow, no
+  page or console errors, and no pulsing under reduced motion.
+
 ## How it is enforced
 
 - `scripts/homepage-release-manifest.json` pins the lower homepage as it was before the globe (index.html blob

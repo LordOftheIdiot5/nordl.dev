@@ -35,7 +35,8 @@ function watch(page, sink) {
       }, SECTIONS);
       assert.ok(order.every(v => v !== null && v > 0), "every existing section must be present below the globe: " + order);
       assert.ok(order.every((v, i) => i === 0 || v > order[i - 1]), "sections out of order");
-      assert.equal(await page.locator('a[href="/intelligence-map/"]', {hasText: "Intelligence map"}).count(), 2);
+      // Both menus (desktop side menu and phone menu); the live tile under the globe also links the map.
+      assert.equal(await page.locator('.hp-nav a[href="/intelligence-map/"]', {hasText: "Intelligence map"}).count(), 2);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "homepage overflows horizontally");
       const frameHeight = await page.evaluate(() => parseInt(getComputedStyle(document.getElementById("hp-globe-frame")).height));
       if (shots) await page.screenshot({path: `${shots}/home-${width}.png`, fullPage: false});

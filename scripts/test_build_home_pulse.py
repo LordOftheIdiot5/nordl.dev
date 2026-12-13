@@ -16,6 +16,14 @@ ENERGY = {
         "NO4": {"fill": 0.880, "normal": 0.777, "vsNormal": 0.103}}},
     "gasStorage": {"countries": [{"code": "EU", "fullPct": 61.9, "changePct": -0.64, "date": "2026-12-04"}]},
 }
+# Hourly day-ahead prices for the Energy tile's zone (NO1): 24 hours of 6 Dec 2026, Oslo time (UTC+1).
+HOURS = [1.0 + h / 10 for h in range(24)]
+ENERGY["zones"][0]["today"].update({
+    "local": HOURS, "hourLabels": [f"{h:02d}:00" for h in range(24)],
+    "hourStartsUtc": [(hp.dt.datetime(2026, 12, 5, 23, tzinfo=hp.dt.timezone.utc) + hp.dt.timedelta(hours=h)).isoformat()
+                      for h in range(24)]})
+ENERGY["zones"][0]["currency"] = "NOK"
+ENERGY["reservoirs"]["national"] = {"fill": 0.6157, "twh": 53.84}
 
 
 def company(i, chg, rvol=1.0, sector="Banks"):
@@ -39,10 +47,19 @@ LEIVRO = {"generated_at_utc": "2026-12-05T16:59:44Z", "sources": [
     {"title": "Zigbee2MQTT — documented models", "records": 6034, "status": "fresh"},
     {"title": "Matter — certificates", "records": 4020, "status": "fresh"}]}
 NEWS = {"status": "ok", "storage": "d1", "articles": 4188}
+REGISTRY = {"schema": 1, "generation": 4, "baseline": {"count": 521, "digest": "x"}, "added": [
+    {"id": "entity:NO:1", "name": "Consto AS", "status": "enabled", "admittedGeneration": 4},
+    {"id": "entity:CH:2", "name": "ANYbotics AG", "status": "enabled", "admittedGeneration": 1},
+    {"id": "entity:DE:3", "name": "Held GmbH", "status": "held", "admittedGeneration": 3}]}
+TRADER = {"generated_at": "2026-11-06T03:28:08+00:00", "risk": {"halted": False},
+          "benchmark": {"available": True, "strategy_return_pct": 0.0, "buy_and_hold_return_pct": -7.71,
+                        "days_running": 71.51}}
+SITE_UP = (200, "Sun, 04 Oct 2026 01:01:33 GMT")
 
 FIXTURES = {hp.SOURCES["energy"]: json.dumps(ENERGY), hp.SOURCES["signals"]: json.dumps(SIGNALS),
             hp.SOURCES["btc"]: BTC, hp.SOURCES["sentinel"]: json.dumps(SENTINEL),
-            hp.SOURCES["leivro"]: json.dumps(LEIVRO), hp.SOURCES["news"]: json.dumps(NEWS)}
+            hp.SOURCES["leivro"]: json.dumps(LEIVRO), hp.SOURCES["news"]: json.dumps(NEWS),
+            hp.SOURCES["registry"]: json.dumps(REGISTRY), hp.SOURCES["trader"]: json.dumps(TRADER)}
 
 
 class Facts(unittest.TestCase):
@@ -124,9 +141,9 @@ class Rendering(unittest.TestCase):
         self.assertIn('data-fresh="archive"', hp.freshness("2024-10-10", today, archive=True))
 
     def test_full_build_fills_all_slots_and_escapes_source_text(self):
-        facts, errors = hp.collect(lambda url: FIXTURES[url])
+        facts, errors = hp.collect(lambda url: FIXTURES[url], lambda url: SITE_UP)
         self.assertEqual(errors, {})
-        out = hp.apply(self.page, hp.render(facts), "6 Dec 2026 (UTC)")
+        out = hp.apply(self.page, hp.render(facts, NOW.date(), NOW), "6 Dec 2026 (UTC)")
         self.assertNotIn("<b>Bank</b>", out)
         self.assertIn("A &lt;b&gt;Bank&lt;/b&gt;", out)
         self.assertIn("Figures updated 6 Dec 2026 (UTC)", out)
@@ -138,14 +155,15 @@ class Rendering(unittest.TestCase):
         self.assertIn('hp-zone is-peak', map_slot)            # NO2 is the most expensive fixture zone
         self.assertIn("<b>NO2</b><span>2.45</span>", map_slot)
         self.assertIn("<caption>", map_slot)                  # screen-reader table of every zone
-        self.assertEqual(out.count('data-fresh="archive"><span class="nk-dot"></span>archive'), 2)
+        # both menus and the Sentinel tile
+        self.assertEqual(out.count('data-fresh="archive"><span class="nk-dot"></span>archive'), 3)
 
     def test_failed_source_keeps_its_fallback_and_others_render(self):
         def getter(url):
             if url == hp.SOURCES["sentinel"]:
                 raise OSError("down")
             return FIXTURES[url]
-        facts, errors = hp.collect(getter)
+        facts, errors = hp.collect(getter, lambda url: SITE_UP)
         self.assertEqual(errors, {"sentinel": "OSError"})
         out = hp.apply(self.page, hp.render(facts), "x")
         sentinel_slot = out.split("<!--P:plat-sentinel-->")[1].split("<!--/P:plat-sentinel-->")[0]
@@ -156,10 +174,102 @@ class Rendering(unittest.TestCase):
         def getter(url):
             raise OSError("down")
         facts, errors = hp.collect(getter)
-        self.assertEqual(len(errors), 6)
+        self.assertEqual(len(errors), 9)  # eight data files + the Wickerwood site check
         out = hp.apply(self.page, hp.render(facts), "x")
         self.assertIn("Unavailable", out)
         self.assertNotIn("NOK/kWh", out)
+
+
+
+NOW = hp.dt.datetime(2026, 12, 6, 7, 40, tzinfo=hp.dt.timezone.utc)  # 08:40 in Oslo
+
+
+def slot(out, name):
+    return out.split(f"<!--P:{name}-->")[1].split(f"<!--/P:{name}-->")[0]
+
+
+class Tiles(unittest.TestCase):
+    def setUp(self):
+        self.page = (ROOT / "index.html").read_text(encoding="utf-8")
+
+    def test_committed_page_has_one_unbuilt_tile_per_platform_above_today(self):
+        for k in hp.TILES:
+            self.assertEqual(self.page.count(f"<!--P:tile-{k}-->"), 1, k)
+        tiles = self.page.index('class="hp-tiles"')
+        self.assertLess(self.page.index('src="/intelligence-map/globe.html"'), tiles)
+        self.assertLess(tiles, self.page.index('<section id="today"'))
+        self.assertNotIn("nk-fresh", self.page[tiles:self.page.index('<section id="today"')])
+
+    def test_built_tiles_use_published_figures(self):
+        facts, _ = hp.collect(lambda url: FIXTURES[url], lambda url: SITE_UP)
+        out = hp.apply(self.page, hp.render(facts, NOW.date(), NOW), "x")
+        stocks = slot(out, "tile-stocks")
+        self.assertIn('data-state="live">1</span>', stocks)     # only T41 (+5.0%) moved 2% or more on 4 Dec
+        self.assertIn("across 24 listings at the 4 Dec 2026 close: 13 up, 10 down", stocks)
+        self.assertIn('<circle class="up', stocks)              # Oslo dot on the mini map
+        energy = slot(out, "tile-energy")
+        self.assertIn('data-state="live">1.80</span>', energy)  # hour 08:00 local = index 8
+        self.assertIn("NOK/kWh at 08:00, 6 Dec 2026", energy)
+        self.assertIn("cheapest at 00:00", energy)
+        self.assertIn("61.6% full (NVE week 48)", energy)
+        self.assertIn("hp-tile-pulse", energy)
+        self.assertIn('data-state="live">523</span>', slot(out, "tile-map"))
+        self.assertIn("2 admitted through Stockwatch onboarding since the 521-company baseline; newest: Consto AS",
+                      slot(out, "tile-map"))
+        trader = slot(out, "tile-trader")
+        self.assertIn('data-state="live">0.0%</span>', trader)
+        self.assertIn("Buy-and-hold basket -7.7% over the same 72 days", trader)
+        self.assertIn('data-fresh="old"', trader)
+        self.assertIn('data-state="status">Live</span>', slot(out, "tile-wickerwood"))
+        self.assertIn("site last changed 4 Oct 2026", slot(out, "tile-wickerwood"))
+        self.assertIn('data-state="live">3</span>', slot(out, "tile-sentinel"))
+        self.assertIn('data-state="live">10,054</span>', slot(out, "tile-leivro"))
+
+    def test_hour_outside_published_prices_shows_the_dated_mean(self):
+        facts, _ = hp.collect(lambda url: FIXTURES[url], lambda url: SITE_UP)
+        later = hp.dt.datetime(2026, 12, 9, 12, tzinfo=hp.dt.timezone.utc)
+        energy = hp.render(facts, later.date(), later)["tile-energy"]
+        self.assertIn("NOK/kWh day-ahead mean, 6 Dec 2026", energy)
+        self.assertIn('data-fresh="fresh"', energy)
+
+    def test_crypto_tile_uses_the_last_30_daily_closes(self):
+        days = [{"day": f"2026-12-{d:02d}", "close": 50000 + d * 100} for d in range(1, 6)]
+        daily = json.dumps({"schemaVersion": 1, "currency": "USD", "assets": {"bitcoin": {"symbol": "BTC", "days": days}}})
+        fx = dict(FIXTURES, **{hp.SOURCES["btc_daily"]: daily})
+        facts, _ = hp.collect(lambda url: fx[url], lambda url: SITE_UP)
+        crypto = hp.render(facts, hp.dt.date(2026, 12, 5))["tile-crypto"]
+        self.assertIn('data-state="live">$50,500</span>', crypto)
+        self.assertIn("Bitcoin daily close, 5 Dec 2026", crypto)
+        self.assertIn("▼ 15.2% since 30 Nov 2026", crypto)     # 59,539.5 on 30 Nov -> 50,500 on 5 Dec
+
+    def test_each_failed_source_gets_an_explicit_dated_unavailable_tile(self):
+        def getter(url):
+            raise OSError("down")
+        def checker(url):
+            raise OSError("down")
+        facts, errors = hp.collect(getter, checker)
+        slots = hp.render(facts, hp.dt.date(2026, 12, 13))
+        for k in hp.TILES:
+            t = slots[f"tile-{k}"]
+            self.assertIn('data-state="unavailable">Unavailable</span>', t, k)
+            self.assertIn("built on 13 Dec 2026", t, k)
+            self.assertNotIn("nk-fresh", t, k)
+
+    def test_site_down_is_not_live(self):
+        with self.assertRaises(ValueError):
+            hp.site_facts((503, None))
+        self.assertEqual(hp.site_facts((200, None)), {"status": 200, "changed": None})
+
+    def test_registry_counts_only_enabled_admissions(self):
+        f = hp.registry_facts(REGISTRY)
+        self.assertEqual((f["total"], f["added"], f["gens"]), (523, 2, [1, 4]))
+        with self.assertRaises(ValueError):
+            hp.registry_facts(dict(REGISTRY, schema=2))
+
+    def test_tile_text_is_escaped(self):
+        bad = dict(SENTINEL, records=[dict(SENTINEL["records"][0], name="<script>x</script>")])
+        t = hp.render({"sentinel": hp.sentinel_facts(bad)}, hp.dt.date(2026, 12, 13))["tile-sentinel"]
+        self.assertNotIn("<script>", t)
 
 
 if __name__ == "__main__":

@@ -24,6 +24,8 @@ on:
       - 'scripts/test_build_map_registry.py'
       - 'scripts/prepare_intelligence_map.py'
       - 'scripts/intelligence-map-browser.cjs'
+      - 'home-pulse.js'
+      - 'scripts/home-tiles-browser.cjs'
   schedule:
     - cron: '45 6 * * *'
   workflow_dispatch:
@@ -155,6 +157,13 @@ jobs:
           sleep 1
           mkdir -p "$RUNNER_TEMP/map-shots"
           node scripts/intelligence-map-browser.cjs http://127.0.0.1:8767 "$RUNNER_TEMP/map-shots"
+      - name: Browser check - live tiles under the globe, built page (1440 and 390 px)
+        # Each tile shows a published figure or an explicit, dated "Unavailable"; links resolve; no overflow or errors.
+        if: github.event_name == 'pull_request'
+        run: |
+          python -m http.server 8768 --bind 127.0.0.1 --directory "$RUNNER_TEMP/nordl-public" >/tmp/nordl-tiles.log 2>&1 &
+          sleep 1
+          node scripts/home-tiles-browser.cjs http://127.0.0.1:8768 "$RUNNER_TEMP/map-shots"
       - name: Homepage release gate on the built page
         run: python scripts/check_homepage_release.py --site "$RUNNER_TEMP/nordl-public"
       - uses: actions/upload-artifact@v4
