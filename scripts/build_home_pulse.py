@@ -140,8 +140,10 @@ def stocks_facts(data):
     avg = {k: sum(v) / len(v) for k, v in sectors.items() if len(v) >= 5}
     best = max(avg.items(), key=lambda kv: kv[1]) if avg else None
     worst = min(avg.items(), key=lambda kv: kv[1]) if avg else None
-    return {"date": cmp_date, "n": len(rows), "up": up, "down": down, "flat": flat,
-            "vol": vol, "best": best, "worst": worst}
+    # "updated" = the hourly scan that produced these figures; markets close on weekends and holidays,
+    # so the menu shows when Stockwatch last refreshed, while the figures stay labelled with their close.
+    return {"date": cmp_date, "updated": data.get("generated") or cmp_date, "n": len(rows), "up": up,
+            "down": down, "flat": flat, "vol": vol, "best": best, "worst": worst}
 
 
 def daily_closes(text):
@@ -321,7 +323,7 @@ def render(f, today=None):
 
     if st:
         s["plat-stocks"] = metric(f'{st["up"]} ▲ {st["down"]} ▼', f'{st["n"]} listings · {day(st["date"])} close')
-        s["fresh-stocks"] = freshness(st["date"], today)
+        s["fresh-stocks"] = freshness(st["updated"], today)
     if en and len(en.get("all", {})) >= 5:
         s["map"] = map_html(en)
     if en:
