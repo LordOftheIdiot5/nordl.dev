@@ -2,15 +2,22 @@
 // Do not edit by hand; the deploy rewrites it.
 window.NORDL_REGISTRY_LIVE={
  "source": "https://stocks.nordl.dev/data/onboarding-registry.json",
- "generation": 35,
+ "generation": 36,
  "signed": false,
- "fetched": null,
+ "fetched": "2026-12-13T17:39:39Z",
  "additions": [
   {
    "id": "entity:FR:812878742",
    "name": "Exotec SAS",
    "venue": "Unlocated",
    "sector": "Tech & space",
+   "kind": "unlisted"
+  },
+  {
+   "id": "entity:NL:83427007",
+   "name": "Monumental B.V.",
+   "venue": "Unlocated",
+   "sector": "Construction",
    "kind": "unlisted"
   },
   {

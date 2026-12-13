@@ -16,7 +16,13 @@ import argparse
 import re
 from pathlib import Path
 
-LIVE_REGISTRY = '<script src="registry-live.js"></script>'
+SCRIPTS = ["map.js", "activity-data.js", "globe.js", "facility-data.js", "facility-directory.js"]
+# registry-live.js (written at deploy by build_map_registry.py) is the fallback; live.js then reads
+# Stockwatch's published data (CORS-open) at page load: dated closes from the hourly scan and the
+# onboarding registry, and starts the renderer. live.js and the map.js hooks are the same as Stockwatch's
+# (stockwatch scripts/prepare_intelligence_map.py); copy them from there when they change.
+LIVE_SCRIPTS = ('<script src="registry-live.js"></script>'
+                '<script src="live.js" data-data="https://stocks.nordl.dev/data/" data-scripts="' + " ".join(SCRIPTS) + '"></script>')
 
 EMBED_STYLE = """<style>
 /* Homepage hero embed: the nordl.dev page supplies the header, menu and every lower section. */
@@ -45,8 +51,9 @@ def common(html: str) -> str:
     html = html.replace('data-home="index.html"', 'data-home="/"').replace('data-intel="intelligence-map.html"', 'data-intel="/intelligence-map/"')
     html = html.replace('href="index.html"', 'href="/"').replace('href="intelligence-map.html', 'href="/intelligence-map/')
     html = html.replace("<span>Stockwatch</span><span class=\"crumb-sep\">/</span>", "<span>Nordl</span><span class=\"crumb-sep\">/</span>")
-    assert html.count('<script src="map.js"></script>') == 1
-    html = html.replace('<script src="map.js"></script>', LIVE_REGISTRY + '<script src="map.js"></script>')
+    tags = "".join(f'<script src="{s}"></script>' for s in SCRIPTS)
+    assert html.count(tags) == 1, "renderer script order changed"
+    html = html.replace(tags, LIVE_SCRIPTS)
     assert html.count('<meta name="robots" content="noindex">') == 1 and "Private review" not in html
     return html
 

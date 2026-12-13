@@ -7,9 +7,10 @@ comment 7666253857, 34/34 unit tests and 14/14 offline browser contexts in the p
 | File | Origin |
 |---|---|
 | `globe.js`, `map.css`, `activity-data.js`, `facility-data.js`, `facility-directory.js`, `earth.webp`, `relief.webp`, `globe-texture.webp`, `BASEMAP-LICENSE.txt` | byte-identical to the package (SHA256SUMS) |
-| `map.js` | package file plus one documented hook before the renderer reads its records (merges `registry-live.js`) |
+| `map.js` | package file plus the documented "Nordl production hooks" (admitted companies, live dated closes) and three wording fixes (quote dates, "No published price"); same as Stockwatch's |
 | `index.html`, `globe.html` | built from the package by `scripts/prepare_intelligence_map.py` |
 | `registry-live.js` | written at each deploy by `scripts/build_map_registry.py`; the committed copy is the fallback |
+| `live.js` | same file as Stockwatch's: at page load reads `https://stocks.nordl.dev/data/signals.json` (dated closes from the hourly scan) and `onboarding-registry.json`, then starts the renderer; if a read fails, the snapshot / `registry-live.js` stays and the source notes say so |
 
 ## How new companies appear
 
@@ -29,5 +30,5 @@ continues.
 
 552 company records, 137 price matches, 34 documented relationships, 275 historical mineral features, 27
 facility records / 24 IDs. These are the review snapshot and are labelled as such in the page's source notes.
-Prices, relationships, facilities and briefing activity are not yet read live; connecting them to the
-existing authorised interfaces is follow-up work.
+Prices are now read live (Stockwatch hourly scan, reported closes only). Relationships, facilities and
+briefing activity are still the snapshot; connecting them to the existing authorised interfaces is follow-up work.
