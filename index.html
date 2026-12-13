@@ -18,7 +18,7 @@
   <meta name="robots" content="index,follow">
   <meta name="theme-color" content="#0a101b">
   <link rel="stylesheet" href="kit/v1/nordl-kit.css?v=1.0">
-  <link rel="stylesheet" href="home-v3.css?v=h03">
+  <link rel="stylesheet" href="home-v3.css?v=h04">
   <meta name="google-adsense-account" content="ca-pub-8277014667878301">
 </head>
 <body class="hp">
@@ -91,6 +91,23 @@
         <div class="hp-head"><div><p class="nk-label">Intelligence map</p><h2 id="globe-title">Companies, supply links and resources on one globe</h2></div><a class="nk-button nk-button--ghost" href="/intelligence-map/">Open the full map</a></div>
         <iframe id="hp-globe-frame" class="hp-globe-frame" src="/intelligence-map/globe.html" title="Nordl intelligence globe: companies by exchange, documented supply links and mineral geography"></iframe>
         <p class="nk-source">Companies tracked by Stockwatch, placed by exchange (unlisted companies are listed, not placed); documented supply relationships; USGS mineral geography. Sources and coverage are listed under the map.</p>
+      </section>
+
+      <section class="hp-section hp-pulse" aria-labelledby="pulse-title">
+        <div class="hp-head">
+          <div><p class="nk-label">Live across Nordl</p><h2 id="pulse-title">Everything we build, as it moves</h2></div>
+          <p class="hp-note">One number per site, read from what that site publishes, with its source, its date and a freshness dot. A feed that can't be read says so; nothing is filled in.</p>
+        </div>
+        <div class="hp-tiles">
+          <a class="hp-tile" data-tile="stocks" href="https://stocks.nordl.dev/"><span class="hp-tile-name"><span class="nk-dot"></span>Stockwatch<small>Markets</small></span><!--P:tile-stocks--><span class="hp-tile-value" data-state="unbuilt">Unavailable</span><span class="hp-tile-unit">not yet built</span><span class="hp-tile-graph is-empty" aria-hidden="true"></span><span class="hp-tile-line">This figure is added when the site is built from Stockwatch's signals file.</span><span class="hp-tile-src">Open the page for its own dated figures</span><!--/P:tile-stocks--></a>
+          <a class="hp-tile" data-tile="energy" href="https://energy.nordl.dev/"><span class="hp-tile-name"><span class="nk-dot"></span>Energy<small>Power now</small></span><!--P:tile-energy--><span class="hp-tile-value" data-state="unbuilt">Unavailable</span><span class="hp-tile-unit">not yet built</span><span class="hp-tile-graph is-empty" aria-hidden="true"></span><span class="hp-tile-line">This figure is added when the site is built from Nordl Energy's data file.</span><span class="hp-tile-src">Open the page for its own dated figures</span><!--/P:tile-energy--></a>
+          <a class="hp-tile" data-tile="crypto" href="https://crypto.nordl.dev/"><span class="hp-tile-name"><span class="nk-dot"></span>Crypto<small>Digital assets</small></span><!--P:tile-crypto--><span class="hp-tile-value" data-state="unbuilt">Unavailable</span><span class="hp-tile-unit">not yet built</span><span class="hp-tile-graph is-empty" aria-hidden="true"></span><span class="hp-tile-line">This figure is added when the site is built from Nordl Crypto's Bitcoin history.</span><span class="hp-tile-src">Open the page for its own dated figures</span><!--/P:tile-crypto--></a>
+          <a class="hp-tile" data-tile="sentinel" href="https://sentinel.nordl.dev/"><span class="hp-tile-name"><span class="nk-dot"></span>Sentinel<small>Legal &amp; risk</small></span><!--P:tile-sentinel--><span class="hp-tile-value" data-state="unbuilt">Unavailable</span><span class="hp-tile-unit">not yet built</span><span class="hp-tile-graph is-empty" aria-hidden="true"></span><span class="hp-tile-line">This figure is added when the site is built from Sentinel's case archive.</span><span class="hp-tile-src">Open the page for its own dated figures</span><!--/P:tile-sentinel--></a>
+          <a class="hp-tile" data-tile="leivro" href="https://leivro.com/"><span class="hp-tile-name"><span class="nk-dot"></span>Leivro<small>Products</small></span><!--P:tile-leivro--><span class="hp-tile-value" data-state="unbuilt">Unavailable</span><span class="hp-tile-unit">not yet built</span><span class="hp-tile-graph is-empty" aria-hidden="true"></span><span class="hp-tile-line">This figure is added when the site is built from Leivro's data-health file.</span><span class="hp-tile-src">Open the page for its own dated figures</span><!--/P:tile-leivro--></a>
+          <a class="hp-tile" data-tile="map" href="/intelligence-map/"><span class="hp-tile-name"><span class="nk-dot"></span>Intelligence map</span><!--P:tile-map--><span class="hp-tile-value" data-state="unbuilt">Unavailable</span><span class="hp-tile-unit">not yet built</span><span class="hp-tile-graph is-empty" aria-hidden="true"></span><span class="hp-tile-line">This figure is added when the site is built from the Stockwatch onboarding registry.</span><span class="hp-tile-src">Open the page for its own dated figures</span><!--/P:tile-map--></a>
+          <a class="hp-tile" data-tile="trader" href="https://trader.nordl.dev/"><span class="hp-tile-name"><span class="nk-dot"></span>Trader<small>Automation</small></span><!--P:tile-trader--><span class="hp-tile-value" data-state="unbuilt">Unavailable</span><span class="hp-tile-unit">not yet built</span><span class="hp-tile-graph is-empty" aria-hidden="true"></span><span class="hp-tile-line">This figure is added when the site is built from Trader's published state.</span><span class="hp-tile-src">Open the page for its own dated figures</span><!--/P:tile-trader--></a>
+          <a class="hp-tile" data-tile="wickerwood" href="https://loti.nordl.dev/"><span class="hp-tile-name"><span class="nk-dot"></span>Wickerwood<small>Game</small></span><!--P:tile-wickerwood--><span class="hp-tile-value" data-state="unbuilt">Unavailable</span><span class="hp-tile-unit">not yet built</span><span class="hp-tile-graph is-empty" aria-hidden="true"></span><span class="hp-tile-line">This figure is added when the site is built from the Wickerwood site.</span><span class="hp-tile-src">Open the page for its own dated figures</span><!--/P:tile-wickerwood--></a>
+        </div>
       </section>
 
       <section id="today" class="hp-section" aria-labelledby="today-title">
@@ -213,5 +230,6 @@
     </main>
   </div>
 <script>(function(){var f=document.getElementById("hp-globe-frame");if(!f)return;function set(h){if(typeof h==="number"&&h>0)f.style.height=Math.max(320,Math.min(4000,Math.ceil(h)))+"px"}function measure(){try{set(f.contentDocument.documentElement.scrollHeight)}catch(e){}}window.addEventListener("message",function(e){if(e.origin===location.origin&&e.source===f.contentWindow&&e.data)set(e.data.nordlGlobeHeight)});f.addEventListener("load",measure);measure()})();</script>
+<script src="home-pulse.js?v=1" defer></script>
 </body>
 </html>

@@ -11,6 +11,8 @@ on:
       - 'robots.txt'
       - 'sitemap.xml'
       - 'scripts/q01-home-browser.cjs'
+      - 'home-pulse.js'
+      - 'scripts/home-tiles-browser.cjs'
       - '.github/workflows/q01-foundation.yml'
 permissions:
   contents: read
@@ -26,6 +28,12 @@ jobs:
       - run: |
           python -m http.server 8767 --bind 127.0.0.1 >/tmp/q01-http.log 2>&1 &
           node scripts/q01-home-browser.cjs
+      - name: Live tiles on the committed (unbuilt) page, JavaScript on
+        run: |
+          python -m http.server 8769 --bind 127.0.0.1 >/tmp/q01-tiles.log 2>&1 &
+          sleep 1
+          mkdir -p q01-evidence
+          node scripts/home-tiles-browser.cjs http://127.0.0.1:8769 q01-evidence
       - uses: actions/upload-artifact@v4
         if: always()
         with:

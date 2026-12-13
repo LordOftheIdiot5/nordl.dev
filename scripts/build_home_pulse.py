@@ -8,7 +8,9 @@ failed source never shows an old figure as current. No credentials, no
 databases, no new schedules: it runs inside the existing Pages build.
 """
 import argparse
+import collections
 import csv
+import email.utils
 import datetime as dt
 import html
 import io
@@ -26,6 +28,9 @@ SOURCES = {
     "btc_daily": "https://crypto.nordl.dev/api/daily-prices",
     "sentinel": "https://sentinel.nordl.dev/data.json",
     "leivro": "https://leivro.com/data-health.json",
+    "registry": "https://stocks.nordl.dev/data/onboarding-registry.json",
+    "trader": "https://trader.nordl.dev/data/state.json",
+    "wickerwood": "https://loti.nordl.dev/",
 }
 MAX_BYTES = 6_000_000
 UA = "nordl-home-build/1 (+https://nordl.dev/)"
@@ -39,6 +44,13 @@ def fetch(url, timeout=25):
     if len(body) > MAX_BYTES:
         raise ValueError("response too large")
     return body.decode("utf-8")
+
+
+def site_check(url, timeout=25):
+    """A site with no data feed: is it up, and when did it last change? -> (status, Last-Modified or None)."""
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.status, r.headers.get("Last-Modified")
 
 
 def day(iso):
@@ -82,8 +94,38 @@ def energy_facts(data):
         "zones": {k: (lbl, m) for k, lbl, m, _ in no},
         "all": {k: (z["label"], z.get("currency", ""), num(z["today"]["mean"])) for k, z in zones.items()
                 if k in MAP_LAYOUT_ZONES},
+        "hourly": hourly_prices(zones.get(TILE_ZONE)),
+        "res_national": res.get("national") if isinstance(res.get("national"), dict) else None,
     }
     return out
+
+
+TILE_ZONE = "NO1"
+
+
+def hourly_prices(zone):
+    """Today's (and, once published, tomorrow's) hourly day-ahead prices for the homepage tile, or None."""
+    if not zone:
+        return None
+    days = []
+    for key in ("today", "tomorrow"):
+        b = zone.get(key) or {}
+        vals, starts, labels = b.get("local") or [], b.get("hourStartsUtc") or [], b.get("hourLabels") or []
+        if len(vals) >= 20 and len(vals) == len(starts) == len(labels):
+            days.append({"date": b["date"], "local": [num(v) for v in vals], "starts": starts, "labels": labels})
+    if not days:
+        return None
+    return {"zone": zone["zone"], "label": zone.get("label", ""), "currency": zone.get("currency", ""), "days": days}
+
+
+def price_at(hourly, now):
+    """(day, index) of the hour containing `now`, else (first day, None) when no published hour covers it."""
+    for d in hourly["days"]:
+        for i, s in enumerate(d["starts"]):
+            start = dt.datetime.fromisoformat(s)
+            if start <= now < start + dt.timedelta(hours=1):
+                return d, i
+    return hourly["days"][0], None
 
 
 # Nordic bidding zones as a tile map, roughly north to south (None = empty cell).
@@ -142,8 +184,14 @@ def stocks_facts(data):
     worst = min(avg.items(), key=lambda kv: kv[1]) if avg else None
     # "updated" = the hourly scan that produced these figures; markets close on weekends and holidays,
     # so the menu shows when Stockwatch last refreshed, while the figures stay labelled with their close.
+    venues = {}
+    for c in rows:
+        venues.setdefault(c.get("exchange") or "Unknown", []).append(c["changePct"])
     return {"date": cmp_date, "updated": data.get("generated") or cmp_date, "n": len(rows), "up": up,
-            "down": down, "flat": flat, "vol": vol, "best": best, "worst": worst}
+            "down": down, "flat": flat, "vol": vol, "best": best, "worst": worst,
+            "big": sum(1 for c in rows if abs(c["changePct"]) >= 2),
+            "avg": sum(c["changePct"] for c in rows) / len(rows),
+            "venues": {k: (len(v), sum(v) / len(v)) for k, v in venues.items()}}
 
 
 def daily_closes(text):
@@ -183,7 +231,8 @@ def btc_facts(text, daily=None):
         spark.append(last)
     return {"date": last_d.isoformat(), "close": last, "yoy": (last / year_ago[1] - 1) * 100,
             "peak": peak[1], "peak_date": peak[0].isoformat(), "from_peak": (last / peak[1] - 1) * 100,
-            "spark": spark, "rows": len(pts), "first": pts[0][0].isoformat(), "source": source}
+            "spark": spark, "rows": len(pts), "first": pts[0][0].isoformat(), "source": source,
+            "month": [p for p in pts if p[0] > last_d - dt.timedelta(days=30)]}
 
 
 def sentinel_facts(data):
@@ -196,15 +245,47 @@ def sentinel_facts(data):
         regions[r.get("region") or "Unknown"] = regions.get(r.get("region") or "Unknown", 0) + 1
     top = max(regions.items(), key=lambda kv: kv[1])
     return {"n": len(recs), "latest": latest, "top_region": top,
-            "orgs": len(data.get("organizations") or []), "enf": len(data.get("financialEnforcement") or [])}
+            "orgs": len(data.get("organizations") or []), "enf": len(data.get("financialEnforcement") or []),
+            "years": sorted(collections.Counter(int(r["date"][:4]) for r in recs).items())}
 
 
 def leivro_facts(data):
     src = data["sources"]
     total = sum(int(s["records"]) for s in src if isinstance(s.get("records"), int))
     fresh = sum(1 for s in src if s.get("status") in ("fresh", "reviewed"))
-    big = sorted((s for s in src if isinstance(s.get("records"), int)), key=lambda s: -s["records"])[:2]
-    return {"total": total, "sources": len(src), "fresh": fresh, "date": data["generated_at_utc"], "big": big}
+    ranked = sorted((s for s in src if isinstance(s.get("records"), int)), key=lambda s: -s["records"])
+    return {"total": total, "sources": len(src), "fresh": fresh, "date": data["generated_at_utc"], "big": ranked[:2],
+            "top": ranked[:5]}
+
+
+def registry_facts(data):
+    """Stockwatch onboarding registry: companies tracked = pinned baseline + enabled admissions."""
+    if data.get("schema") != 1:
+        raise ValueError("registry schema")
+    base = data["baseline"]["count"]
+    added = [a for a in data["added"] if a.get("status") == "enabled"]
+    if not isinstance(base, int) or base <= 0:
+        raise ValueError("registry baseline")
+    gens = sorted(a["admittedGeneration"] for a in added if isinstance(a.get("admittedGeneration"), int))
+    return {"total": base + len(added), "base": base, "added": len(added), "generation": data.get("generation"),
+            "gens": gens, "latest": [a["name"] for a in sorted(added, key=lambda a: -(a.get("admittedGeneration") or 0))[:2]]}
+
+
+def trader_facts(data):
+    b = data["benchmark"]
+    if not b.get("available"):
+        raise ValueError("no benchmark")
+    return {"date": data["generated_at"], "strategy": num(b["strategy_return_pct"]),
+            "basket": num(b["buy_and_hold_return_pct"]), "days": num(b["days_running"]),
+            "halted": bool((data.get("risk") or {}).get("halted"))}
+
+
+def site_facts(check):
+    status, modified = check
+    if status != 200:
+        raise ValueError(f"HTTP {status}")
+    changed = email.utils.parsedate_to_datetime(modified).date().isoformat() if modified else None
+    return {"status": status, "changed": changed}
 
 
 def news_facts(data):
@@ -249,9 +330,10 @@ def arrow(x):
     return "▲" if x > 0 else ("▼" if x < 0 else "•")
 
 
-def render(f, today=None):
+def render(f, today=None, now=None):
     """f: dict of computed facts (missing keys = failed source). Returns {slot: html}."""
-    today = today or dt.datetime.now(dt.timezone.utc).date()
+    now = now or dt.datetime.now(dt.timezone.utc)
+    today = today or now.date()
     s = {}
     en, st, bt, se, le, nw = (f.get(k) for k in ("energy", "stocks", "btc", "sentinel", "leivro", "news"))
 
@@ -369,7 +451,180 @@ def render(f, today=None):
         s["datasets"] = "".join(
             f'<a class="hp-dataset" href="{e(u)}"><span class="nk-label">{e(a)}</span><strong>{e(b)}</strong>'
             f'<span>{e(c)}</span><span class="nk-source">{e(d)}</span></a>' for a, b, c, d, u in ds)
+    s.update(render_tiles(f, today, now))
     return s
+
+
+# ------------------------------------------------------------- live tiles (under the globe)
+# One tile per platform or project: one number, a one-line sentence, source + date, a small graph and the
+# freshness dot. Every figure comes from that site's own published file; a source that cannot be read gets an
+# explicit "Unavailable" tile carrying the build date, never an older or guessed figure.
+
+TILES = ["stocks", "energy", "crypto", "sentinel", "leivro", "map", "trader", "wickerwood"]
+TILE_NAMES = {"stocks": "Stockwatch's signals file", "energy": "Nordl Energy's data file",
+              "crypto": "Nordl Crypto's Bitcoin history", "sentinel": "Sentinel's case archive",
+              "leivro": "Leivro's data-health file", "map": "the Stockwatch onboarding registry",
+              "trader": "Trader's published state", "wickerwood": "the Wickerwood site"}
+# European exchange cities (lon, lat) for the Stockwatch mini map; venues elsewhere are counted, not drawn.
+VENUES = {"Oslo": (10.75, 59.91), "Stockholm": (18.07, 59.33), "Copenhagen": (12.57, 55.68),
+          "Helsinki": (24.94, 60.17), "Iceland": (-21.94, 64.15), "XETRA": (8.68, 50.11), "Frankfurt": (8.68, 50.11),
+          "Paris": (2.35, 48.86), "Amsterdam": (4.9, 52.37), "Brussels": (4.35, 50.85), "Lisbon": (-9.14, 38.72),
+          "Milan": (9.19, 45.46), "MCE": (-3.7, 40.42), "Vienna": (16.37, 48.21), "Prague": (14.42, 50.08),
+          "Warsaw": (21.01, 52.23), "LSE": (-0.13, 51.51), "Irish": (-6.26, 53.35), "Swiss": (8.54, 47.37)}
+
+
+def _pct(x, digits=1):
+    return f"{0:.{digits}f}%" if round(x, digits) == 0 else f"{x:+.{digits}f}%"
+
+
+def g_line(values, label, mark=None):
+    """Sparkline with a soft area and a pulsing dot on `mark` (default: the last point)."""
+    lo, hi = min(values), max(values)
+    span = (hi - lo) or 1
+    n = max(1, len(values) - 1)
+    pts = [(i / n * 100, 30 - (v - lo) / span * 26 - 1) for i, v in enumerate(values)]
+    line = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
+    mx, my = pts[len(pts) - 1 if mark is None else mark]
+    return (f'<span class="hp-tile-graph" role="img" aria-label="{e(label)}">'
+            f'<svg viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">'
+            f'<path class="area" d="M0,32 L{line.replace(" ", " L")} L100,32 Z"/>'
+            f'<polyline pathLength="1" points="{line}" vector-effect="non-scaling-stroke"/></svg>'
+            f'<i class="hp-tile-pulse" style="left:{mx:.1f}%;top:{my / 32 * 100:.1f}%"></i></span>')
+
+
+def g_bars(values, label, hot=None, signed=False):
+    """Small bar chart; `hot` = index drawn in the accent colour; signed bars grow from a middle zero line."""
+    n = len(values)
+    w = 100 / n
+    top = max(abs(v) for v in values) or 1
+    bars = []
+    for i, v in enumerate(values):
+        h = abs(v) / top * (14 if signed else 28)
+        y = (16 - h if v >= 0 else 16) if signed else 30 - h
+        cls = ("pos" if v >= 0 else "neg") if signed else ("hot" if i == hot else "")
+        bars.append(f'<rect class="{cls}" x="{i * w + w * 0.18:.1f}" y="{y:.1f}" width="{w * 0.64:.1f}" '
+                    f'height="{max(h, 0.6):.1f}" style="--i:{i}"/>')
+    zero = '<line x1="0" x2="100" y1="16" y2="16"/>' if signed else ""
+    return (f'<span class="hp-tile-graph is-bars" role="img" aria-label="{e(label)}">'
+            f'<svg viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">{zero}{"".join(bars)}</svg></span>')
+
+
+def g_venues(venues):
+    """Mini map of European exchanges: dot size = listings with a dated close, colour = average move."""
+    def xy(lon, lat):
+        return (lon + 24) / 54 * 100, (67 - lat) / 30 * 60
+    drawn = {k: v for k, v in venues.items() if k in VENUES}
+    if not drawn:
+        return '<span class="hp-tile-graph is-empty" aria-hidden="true"></span>'
+    hot = max((k for k in drawn if drawn[k][0] >= 3), key=lambda k: abs(drawn[k][1]), default=None)
+    grid = "".join(f'<line x1="0" x2="100" y1="{y}" y2="{y}"/>' for y in (12, 24, 36, 48)) + \
+           "".join(f'<line y1="0" y2="60" x1="{x}" x2="{x}"/>' for x in (20, 40, 60, 80))
+    dots = []
+    for k, (n, avg) in sorted(drawn.items(), key=lambda kv: -kv[1][0]):
+        x, y = xy(*VENUES[k])
+        cls = ("up" if avg > 0.05 else "down" if avg < -0.05 else "flat") + (" is-hot" if k == hot else "")
+        dots.append(f'<circle class="{cls}" cx="{x:.1f}" cy="{y:.1f}" r="{1.6 + n ** 0.5 * 0.75:.1f}">'
+                    f'<title>{e(k)}: {n} listings, average {avg:+.2f}%</title></circle>')
+    label = "European exchanges by average move: " + "; ".join(
+        f"{k} {avg:+.1f}% ({n})" for k, (n, avg) in sorted(drawn.items(), key=lambda kv: -kv[1][0])[:6])
+    return (f'<span class="hp-tile-graph is-map" role="img" aria-label="{e(label)}">'
+            f'<svg viewBox="0 0 100 60" preserveAspectRatio="xMidYMid meet" aria-hidden="true">'
+            f'<g class="grid">{grid}</g>{"".join(dots)}</svg></span>')
+
+
+def tile(fresh, value, unit, graph, line, source, state="live"):
+    return (f'<span class="hp-tile-fresh">{fresh}</span>'
+            f'<span class="hp-tile-value" data-state="{state}">{value}</span>'
+            f'<span class="hp-tile-unit">{e(unit)}</span>{graph}'
+            f'<span class="hp-tile-line">{e(line)}</span><span class="hp-tile-src">{e(source)}</span>')
+
+
+def tile_unavailable(key, today):
+    return tile("", "Unavailable", "no figure shown",
+                '<span class="hp-tile-graph is-empty" aria-hidden="true"></span>',
+                f"{TILE_NAMES[key][0].upper()}{TILE_NAMES[key][1:]} could not be read when this page was built "
+                f"on {day(today.isoformat())}, so no figure is shown.",
+                "Open the page for its own dated figures", state="unavailable")
+
+
+def energy_tile(en, now, today):
+    h = en["hourly"]
+    d, i = price_at(h, now)
+    vals = d["local"]
+    if i is None:
+        value, unit = f"{sum(vals) / len(vals):.2f}", f"{h['currency']}/kWh day-ahead mean, {day(d['date'])}"
+    else:
+        value, unit = f"{vals[i]:.2f}", f"{h['currency']}/kWh at {d['labels'][i]}, {day(d['date'])}"
+    cheap = d["labels"][vals.index(min(vals))]
+    res = en.get("res_national")
+    tail = (f" Norway's reservoirs are {num(res['fill']) * 100:.1f}% full (NVE week {en['res_week']})."
+            if res and "fill" in res else "")
+    line = f"{h['zone']} {h['label']}: {min(vals):.2f}–{max(vals):.2f} today, cheapest at {cheap}.{tail}"
+    return tile(freshness(d["date"], today), value, unit,
+                g_line(vals, f"Hourly day-ahead price in {h['zone']}, {day(d['date'])}", i),
+                line, "Nord Pool day-ahead via hvakosterstrommen.no · NVE")
+
+
+def render_tiles(f, today, now):
+    out = {}
+    st, en, bt, se, le, rg, tr, ww = (f.get(k) for k in ("stocks", "energy", "btc", "sentinel", "leivro",
+                                                          "registry", "trader", "wickerwood"))
+    if st:
+        out["stocks"] = tile(freshness(st["updated"], today), fmt_int(st["big"]), "listings moved 2% or more",
+                             g_venues(st["venues"]),
+                             f"Average move {st['avg']:+.2f}% across {st['n']} listings at the {day(st['date'])} "
+                             f"close: {st['up']} up, {st['down']} down.",
+                             f"Stockwatch hourly scan · {day(st['date'])} close")
+    if en and en.get("hourly"):
+        out["energy"] = energy_tile(en, now, today)
+    if bt and len(bt.get("month") or []) >= 5:
+        m = bt["month"]
+        chg = (m[-1][1] / m[0][1] - 1) * 100
+        out["crypto"] = tile(freshness(bt["date"], today), f"${bt['close']:,.0f}",
+                             f"Bitcoin daily close, {day(bt['date'])}",
+                             g_line([p[1] for p in m], "Bitcoin daily closes over the last 30 days"),
+                             f"{arrow(chg)} {abs(chg):.1f}% since {day(m[0][0].isoformat())}; {abs(bt['from_peak']):.0f}% below the "
+                             f"{day(bt['peak_date'])} peak.", f"{bt['source']} · via Nordl Crypto")
+    if se:
+        ys = dict(se["years"])
+        span = list(range(min(ys), max(ys) + 1))
+        out["sentinel"] = tile(freshness(se["latest"]["date"], today, archive=True), fmt_int(se["n"]),
+                               "documented enforcement cases",
+                               g_bars([ys.get(y, 0) for y in span], f"Cases per year, {span[0]} to {span[-1]}",
+                                      hot=len(span) - 1),
+                               f"Latest: {se['latest']['name']}, {day(se['latest']['date'])}.",
+                               "Official announcements · Nordl Sentinel archive")
+    if le:
+        top = le["top"]
+        out["leivro"] = tile(freshness(le["date"], today), fmt_int(le["total"]), "source records checked",
+                             g_bars([s["records"] for s in top], "Records in the largest sources: " + "; ".join(
+                                 f"{s['title']} {s['records']}" for s in top), hot=0),
+                             f"{le['fresh']} of {le['sources']} sources fresh or reviewed; largest: "
+                             f"{top[0]['title'].split(' — ')[0]}.", f"Leivro data health · {day(le['date'])}")
+    if rg:
+        gens = rg["gens"]
+        last = max([rg["generation"] or 0] + gens) or 1
+        steps = [sum(1 for g in gens if g <= x) for x in range(0, last + 1)]
+        newest = f"; newest: {rg['latest'][0].rstrip('.')}" if rg["latest"] else ""
+        out["map"] = tile(freshness(today.isoformat(), today), fmt_int(rg["total"]), "companies on the Intelligence map",
+                          g_line(steps if len(steps) > 1 else [0, 0], "Companies admitted, by registry generation"),
+                          f"{rg['added']} admitted through Stockwatch onboarding since the {rg['base']}-company "
+                          f"baseline{newest}.", f"Stockwatch onboarding registry · generation {rg['generation']}")
+    if tr:
+        out["trader"] = tile(freshness(tr["date"], today), _pct(tr["strategy"]), "paper strategy return",
+                             g_bars([tr["strategy"], tr["basket"]], f"Strategy {_pct(tr['strategy'])}, "
+                                    f"buy-and-hold basket {_pct(tr['basket'])}", signed=True),
+                             f"Buy-and-hold basket {_pct(tr['basket'])} over the same {tr['days']:.0f} days. "
+                             "Paper desk paused; this is its last published state.",
+                             f"Trader published state · {day(tr['date'])}")
+    if ww:
+        when = ww["changed"] or today.isoformat()
+        out["wickerwood"] = tile(freshness(when, today), "Live", "site up when this page was built",
+                                 '<span class="hp-tile-graph is-empty" aria-hidden="true"></span>',
+                                 "Folk-horror village defence game by Loti Studios"
+                                 + (f"; site last changed {day(ww['changed'])}." if ww["changed"] else "."),
+                                 f"loti.nordl.dev · checked {day(today.isoformat())}", state="status")
+    return {f"tile-{k}": out.get(k) or tile_unavailable(k, today) for k in TILES}
 
 
 def apply(page, slots, stamp):
@@ -389,19 +644,30 @@ def optional_daily(getter):
         return None
 
 
-def collect(getter=fetch):
+def collect(getter=fetch, checker=None):
+    """Read every source; `checker` (default: a live HEAD request, only when `getter` is the live fetch) checks
+    the sites that publish no data file."""
+    checker = checker or (site_check if getter is fetch else None)
     facts, errors = {}, {}
     plan = [("energy", "energy", lambda t: energy_facts(json.loads(t))),
             ("stocks", "signals", lambda t: stocks_facts(json.loads(t))),
             ("news", "news", lambda t: news_facts(json.loads(t))),
             ("btc", "btc", lambda t: btc_facts(t, optional_daily(getter))),
             ("sentinel", "sentinel", lambda t: sentinel_facts(json.loads(t))),
-            ("leivro", "leivro", lambda t: leivro_facts(json.loads(t)))]
+            ("leivro", "leivro", lambda t: leivro_facts(json.loads(t))),
+            ("registry", "registry", lambda t: registry_facts(json.loads(t))),
+            ("trader", "trader", lambda t: trader_facts(json.loads(t)))]
     for key, src, fn in plan:
         try:
             facts[key] = fn(getter(SOURCES[src]))
         except Exception as ex:  # one failed source must not hide the others
             errors[key] = type(ex).__name__
+    try:  # Wickerwood publishes no data file: the tile reports whether the site answers and when it last changed
+        if checker is None:
+            raise LookupError("no site checker")
+        facts["wickerwood"] = site_facts(checker(SOURCES["wickerwood"]))
+    except Exception as ex:
+        errors["wickerwood"] = type(ex).__name__
     return facts, errors
 
 
