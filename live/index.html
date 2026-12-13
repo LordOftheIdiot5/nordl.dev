@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Nordl Live · global intelligence observatory (pilot)</title>
+<meta name="description" content="Nordl Live B01 pilot: Earth, energy, markets and commodities from Nordl's published data, with source, time and freshness on every number.">
+<link rel="stylesheet" href="live.css?v=b01a">
+</head>
+<body>
+<div id="viewport">
+<div id="stage" data-scene="earth">
+  <canvas id="stars" width="1920" height="1080" aria-hidden="true"></canvas>
+  <header class="bar">
+    <a class="brand" href="/" aria-label="Nordl home"><span class="mark"></span>NORDL <b>LIVE</b></a>
+    <div class="scene-title"><span id="sceneKicker">EARTH</span><h1 id="sceneTitle">Earth now</h1></div>
+    <ol class="dots" id="dots" aria-label="Scenes"></ol>
+    <div class="clock"><span id="clock">--:--:--</span><small>UTC</small></div>
+  </header>
+
+  <section class="scene" id="scene-earth" aria-label="Earth now">
+    <canvas id="earth" width="1920" height="1080" aria-hidden="true"></canvas>
+    <div id="earthMarks" class="marks" aria-hidden="true"></div>
+    <aside class="panel earth-side">
+      <h2>Day and night, now</h2>
+      <div class="big" id="sunLine">—</div>
+      <p class="muted" id="sunNote">Sub-solar point calculated from the clock.</p>
+      <h2>Exchanges on the globe</h2>
+      <p class="muted" id="exNote">Average close-to-close move of tracked companies per exchange.</p>
+      <ol class="ex-list" id="exList"></ol>
+      <p class="src" id="earthSrc">Imagery: NASA Blue Marble (day) and NASA GIBS VIIRS Black Marble 2016 composite (night lights). Historical imagery, not a live picture.</p>
+    </aside>
+  </section>
+
+  <section class="scene" id="scene-energy" aria-label="Nordic power system">
+    <div class="gauges">
+      <div class="card gauge" id="gRenew"></div>
+      <div class="card gauge" id="gRes"></div>
+      <div class="card gauge" id="gFin"></div>
+      <div class="card gauge" id="gPrice"></div>
+    </div>
+    <div class="energy-main">
+      <div class="card flow"><h2>Nordic and Baltic power flow <span class="fresh" id="flowFresh"></span></h2><svg id="flowSvg" viewBox="0 0 860 470" role="img" aria-label="Power flow from generation sources to consumption"></svg><p class="src" id="flowSrc"></p></div>
+      <div class="card chart"><h2>Finland · last 24 hours <span class="fresh" id="finFresh"></span></h2><svg id="finSvg" viewBox="0 0 860 400" role="img" aria-label="Finland production, consumption, wind and hydro, last 24 hours"></svg><p class="src">Fingrid open data, CC BY 4.0 · 3-minute source observations · MW</p></div>
+    </div>
+  </section>
+
+  <section class="scene" id="scene-markets" aria-label="European markets">
+    <div class="markets-top">
+      <div class="card hero" id="mHero"></div>
+      <div class="card" id="mBreadth"></div>
+      <div class="card sectors"><h2>Sectors</h2><svg id="sectorSvg" viewBox="0 0 900 260" role="img" aria-label="Average move by sector"></svg></div>
+    </div>
+    <div class="markets-lists">
+      <div class="card"><h2>Biggest rises</h2><ol class="movers" id="upList"></ol></div>
+      <div class="card"><h2>Biggest falls</h2><ol class="movers" id="downList"></ol></div>
+    </div>
+    <p class="src" id="mSrc"></p>
+  </section>
+
+  <section class="scene" id="scene-commodities" aria-label="Energy commodities">
+    <div class="commod" id="commod"></div>
+    <p class="src" id="cSrc">Source: U.S. Energy Information Administration (EIA), public domain. Daily spot prices, dated by trading day; EIA publishes with a delay of several days. Not futures, not live quotes.</p>
+  </section>
+
+  <footer class="crawl" aria-label="Latest values"><div class="crawl-track" id="crawl"></div></footer>
+  <nav class="controls" aria-label="Broadcast controls">
+    <button type="button" id="prev" aria-label="Previous scene">◀</button>
+    <button type="button" id="pause" aria-label="Pause rotation">❚❚</button>
+    <button type="button" id="next" aria-label="Next scene">▶</button>
+  </nav>
+</div>
+</div>
+<script src="earth.js?v=b01a"></script>
+<script src="b01.js?v=b01a"></script>
+</body>
+</html>
