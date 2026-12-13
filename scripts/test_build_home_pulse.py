@@ -109,6 +109,12 @@ class Rendering(unittest.TestCase):
             # once in the desktop menu, once in the phone menu
             self.assertEqual(self.page.count(f"<!--P:{slot}-->"), 2, slot)
 
+    def test_stocks_menu_shows_last_scan_not_last_close(self):
+        rows = [{"date": "2026-12-11", "priceStatus": "reported", "changePct": 1.0, "sector": "X"}] * 25
+        st = hp.stocks_facts({"marketComparisonDate": "2026-12-11", "generated": "2026-12-13T16:22:04+00:00", "companies": rows})
+        self.assertEqual(st["date"], "2026-12-11")
+        self.assertIn(">today<", hp.freshness(st["updated"], hp.dt.date(2026, 12, 13)))
+
     def test_freshness_states(self):
         today = hp.dt.date(2026, 12, 6)
         self.assertIn('data-fresh="fresh"', hp.freshness("2026-12-04", today))
