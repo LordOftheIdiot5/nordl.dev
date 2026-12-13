@@ -20,7 +20,8 @@ try{for(const width of [320,390,768,1440,1920]){
  assert.equal(side,width>=1024);assert.equal(menuBtn,width<1024);
  const nav=page.locator(width>=1024?".hp-side .hp-nav":".hp-menu-panel .hp-nav");
  assert.deepEqual(await nav.locator(".nk-side-title").allTextContents(),["Overview","Platforms","Data","About"]);
- assert.equal(await nav.locator("a").count(),15);
+ assert.equal(await nav.locator("a").count(),16);
+ assert.equal(await nav.locator('a[href="/intelligence-map/"]').textContent(),"Intelligence map");
  assert.equal(await page.locator(".nk-fresh:not(.hp-legend .nk-fresh)").count(),0,"freshness dots in an unbuilt page");
  if(width<1024){assert.ok((await page.locator(".hp-mtop summary").boundingBox()).height>=44,"menu button under 44px");}
  // Start panel: three primary tasks, then the two specialist platforms.
@@ -64,11 +65,14 @@ try{for(const width of [320,390,768,1440,1920]){
  const layout=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth+1,
    small:[...document.querySelectorAll("header a,main a,footer a")].filter(a=>{const r=a.getBoundingClientRect();return r.width>0&&r.height<44}).map(a=>a.textContent.trim()),
    firstTaskBottom:document.querySelector(".hp-start-main a").getBoundingClientRect().bottom,
-   kpiTop:document.querySelector("#today").getBoundingClientRect().top}));
+   kpiTop:document.querySelector("#today").getBoundingClientRect().top,globeTop:document.querySelector(".hp-globe").getBoundingClientRect().top}));
  assert.ok(!layout.overflow,"horizontal overflow at "+width);
  assert.deepEqual(layout.small,[],"targets under 44px at "+width);
  if(width>=768)assert.ok(layout.firstTaskBottom<=900,"first task below the first screen");
- if(width>=1440)assert.ok(layout.kpiTop<=900,"today's figures start below the desktop first screen");
+ // Owner requirement 13 Dec 2026: the Intelligence map globe sits under the hero and every existing section follows it
+ // (docs/HOMEPAGE-RELEASE-REQUIREMENTS.md), so the globe, not today's figures, starts on the desktop first screen.
+ if(width>=1440)assert.ok(layout.globeTop<=900,"intelligence map starts below the desktop first screen");
+ assert.ok(layout.kpiTop>layout.globeTop,"today's figures must follow the globe");
  assert.deepEqual(errors,[]);
  await page.screenshot({path:"q01-evidence/first-fold-"+width+".png",fullPage:false});
  await page.screenshot({path:"q01-evidence/home-"+width+".png",fullPage:true});

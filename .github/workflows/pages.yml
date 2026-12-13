@@ -15,6 +15,15 @@ on:
       - 'scripts/build_home_pulse.py'
       - 'scripts/test_build_home_pulse.py'
       - '.github/workflows/pages.yml'
+      - 'intelligence-map/**'
+      - 'docs/HOMEPAGE-RELEASE-REQUIREMENTS.md'
+      - 'scripts/check_homepage_release.py'
+      - 'scripts/test_check_homepage_release.py'
+      - 'scripts/homepage-release-manifest.json'
+      - 'scripts/build_map_registry.py'
+      - 'scripts/test_build_map_registry.py'
+      - 'scripts/prepare_intelligence_map.py'
+      - 'scripts/intelligence-map-browser.cjs'
   schedule:
     - cron: '45 6 * * *'
   workflow_dispatch:
@@ -39,6 +48,16 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/nordl-public"
           git archive HEAD | tar -x -C "$RUNNER_TEMP/nordl-public"
+      - name: Homepage release gate (every existing section stays beneath the globe)
+        # Owner requirement 13 Dec 2026; docs/HOMEPAGE-RELEASE-REQUIREMENTS.md. Fails the build, never skipped.
+        run: |
+          python -m unittest discover -s scripts -p 'test_check_homepage_release.py' -v
+          python scripts/check_homepage_release.py --site "$RUNNER_TEMP/nordl-public"
+      - name: Bring newly admitted Stockwatch companies onto the Intelligence map
+        # Reads the published onboarding registry; keeps the committed fallback if it cannot.
+        run: |
+          python -m unittest discover -s scripts -p 'test_build_map_registry.py' -v
+          python scripts/build_map_registry.py --site "$RUNNER_TEMP/nordl-public"
       - name: Test homepage live-figure build
         run: python -m unittest discover -s scripts -p 'test_build_home_pulse.py' -v
       - name: Render homepage live figures from published platform data
@@ -129,6 +148,15 @@ jobs:
               await page.close();
             }}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
           JS
+      - name: Browser check - globe above every existing homepage section
+        if: github.event_name == 'pull_request'
+        run: |
+          python -m http.server 8767 --bind 127.0.0.1 --directory "$RUNNER_TEMP/nordl-public" >/tmp/nordl-map.log 2>&1 &
+          sleep 1
+          mkdir -p "$RUNNER_TEMP/map-shots"
+          node scripts/intelligence-map-browser.cjs http://127.0.0.1:8767 "$RUNNER_TEMP/map-shots"
+      - name: Homepage release gate on the built page
+        run: python scripts/check_homepage_release.py --site "$RUNNER_TEMP/nordl-public"
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'pull_request'
         with:
@@ -136,6 +164,7 @@ jobs:
           path: |
             ${{ runner.temp }}/nordl-public/intelligence/
             ${{ runner.temp }}/briefing-*.png
+            ${{ runner.temp }}/map-shots/
           retention-days: 7
       - uses: actions/configure-pages@v5
         if: github.event_name != 'pull_request'
