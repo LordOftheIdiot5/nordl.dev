@@ -25,6 +25,8 @@ body.embed .top,body.embed .stock-nav,body.embed .market-heading,body.embed .mar
 body.embed .shell{display:block;min-height:0}
 body.embed .content{margin:0;padding:0}
 body.embed .market-head{display:block;margin:0}
+/* Phones: globe and today's activity only; the industry panel and the facility directory stay on the full map. */
+@media (max-width:760px){body.embed #industryPanel,body.embed #facilityDirectory{display:none}}
 </style>"""
 
 EMBED_SIZE = """<script>
