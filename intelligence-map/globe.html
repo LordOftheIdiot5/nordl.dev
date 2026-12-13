@@ -36,7 +36,7 @@ LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </pre></details></footer></main></div>
-<script src="registry-live.js"></script><script src="map.js"></script><script src="activity-data.js"></script><script src="globe.js"></script><script src="facility-data.js"></script><script src="facility-directory.js"></script><script>
+<script src="registry-live.js"></script><script src="live.js" data-data="https://stocks.nordl.dev/data/" data-scripts="map.js activity-data.js globe.js facility-data.js facility-directory.js"></script><script>
 /* Tell the homepage how tall the globe view is (same origin only). */
 (function(){if(window.parent===window)return;var last=0;function send(){var h=Math.ceil(document.documentElement.scrollHeight);if(h!==last){last=h;window.parent.postMessage({nordlGlobeHeight:h},location.origin)}}
 if('ResizeObserver'in window)new ResizeObserver(send).observe(document.body);window.addEventListener('load',send);send()})();

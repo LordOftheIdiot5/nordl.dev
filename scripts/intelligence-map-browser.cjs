@@ -58,6 +58,8 @@ function watch(page, sink) {
       watch(m, intel);
       await m.goto(base + "/intelligence-map/", {waitUntil: "load"});
       await m.waitForSelector("canvas:visible, svg#map:visible", {timeout: 15000});
+      // live.js reads Stockwatch data first, then starts the renderer; wait until it has.
+      await m.waitForFunction(() => window.NORDL_MAP_READY === true, null, {timeout: 30000});
       const live = await m.evaluate(() => window.NORDL_REGISTRY_LIVE && window.NORDL_REGISTRY_LIVE.additions.map(a => a.id));
       assert.ok(live && live.length > 0, "registry-live.js not loaded");
       await m.fill("#search", "Consto");
@@ -73,7 +75,7 @@ function watch(page, sink) {
 
       assert.deepEqual(home.errors, [], "homepage errors");
       report.push({width, frameHeight, sectionsBelowGlobe: SECTIONS.length, registryAdditions: live.length,
-        homeExternal: [...home.external].sort(), mapExternal: [...intel.external, ...globe.external].sort(),
+        homeExternal: [...home.external].sort(), mapExternal: [...new Set([...intel.external, ...globe.external])].sort(),
         consoleErrors: home.console.length + globe.console.length + intel.console.length});
     }
   } finally { await browser.close(); }
