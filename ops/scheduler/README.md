@@ -5,7 +5,7 @@ Starts every Nordl platform's scheduled GitHub workflows on time.
 GitHub's cron is best effort: firings run hours late or are dropped (on 7 Dec 2026 the 06:45 briefing,
 the nordl.dev deploy and the 07:20 archive never fired). This Cloudflare Worker runs every five minutes,
 works out each job's latest scheduled slot from the same cron lines the workflows declare
-(`jobs.json`, 39 workflows in stockwatch, nordl.dev, energy, nordl-crypto and nordl-sentinel), and:
+(`jobs.json`, 40 workflows in stockwatch, nordl.dev, energy, nordl-crypto and nordl-sentinel), and:
 
 - starts a workflow only if GitHub has no run of it since that slot (a run started by anyone counts,
   so nothing runs twice for one slot; the GitHub cron lines stay as a fallback);
