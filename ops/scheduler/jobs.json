@@ -146,6 +146,13 @@
   "after": "stockwatch/nordl-briefing.yml"
  },
  {
+  "repo": "nordl.dev",
+  "workflow": "live-feeds.yml",
+  "crons": [
+   "12,42 * * * *"
+  ]
+ },
+ {
   "repo": "energy",
   "workflow": "census-trade-labels-n57f.yml",
   "crons": [

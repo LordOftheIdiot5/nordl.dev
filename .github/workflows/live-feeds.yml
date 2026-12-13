@@ -1,0 +1,77 @@
+name: Live feeds (B01)
+# Collects USGS earthquakes, NOAA SWPC space weather, NASA EONET open events and CelesTrak GP elements once per
+# schedule (scripts/live_feeds.py; each feed has its own minimum age: 25 min, 25 min, 55 min, 23 h) and publishes
+# data/live/*.json on the orphan branch `live-data`, which holds only the latest good files (one force-pushed
+# commit, so main and the repository do not grow). The Pages build copies validated files from that branch to
+# https://nordl.dev/data/live/. Started on time by the nordl-scheduler Worker (ops/scheduler/jobs.json).
+on:
+  schedule:
+    - cron: '12,42 * * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Collect every feed now, ignoring minimum ages (CelesTrak asks for no more than needed)
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - 'scripts/live_feeds.py'
+      - 'scripts/test_live_feeds.py'
+      - 'scripts/fixtures/live/**'
+      - '.github/workflows/live-feeds.yml'
+permissions:
+  contents: read
+concurrency:
+  group: live-feeds
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest discover -s scripts -p 'test_live_feeds.py' -v
+  collect:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # push the live-data branch
+      actions: write    # start the Pages deploy (a GITHUB_TOKEN push starts no workflow)
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Last published files (kept when a source fails)
+        id: prev
+        run: |
+          mkdir -p "$RUNNER_TEMP/live/data/live"
+          if git fetch --depth=1 origin live-data; then
+            git archive FETCH_HEAD data/live | tar -x -C "$RUNNER_TEMP/live"
+            echo "tree=$(git rev-parse 'FETCH_HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+          else
+            echo "No live-data branch yet: first run starts empty."
+          fi
+      - name: Collect due feeds
+        env:
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        run: python scripts/live_feeds.py --out "$RUNNER_TEMP/live/data/live" $FORCE
+      - name: Validate everything that will be published
+        run: python scripts/live_feeds.py --check "$RUNNER_TEMP/live/data/live"
+      - name: Publish to live-data and start the Pages deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREV_TREE: ${{ steps.prev.outputs.tree }}
+        run: |
+          set -euo pipefail
+          export GIT_INDEX_FILE="$RUNNER_TEMP/live.index"
+          (cd "$RUNNER_TEMP/live" && git --git-dir="$GITHUB_WORKSPACE/.git" --work-tree=. add -A data/live)
+          tree=$(git write-tree)
+          if [ "$tree" = "$PREV_TREE" ]; then echo "Nothing changed"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          commit=$(git commit-tree "$tree" -m "Live feeds $(date -u +%Y-%m-%dT%H:%MZ)")
+          git push --force origin "$commit:refs/heads/live-data"
+          gh workflow run pages.yml --ref main

@@ -133,3 +133,54 @@ body.still .crawl-track{padding-left:48px}
 .breadth b{display:block;font-size:52px;font-weight:700;line-height:1}
 .breadth span{color:var(--muted);font-size:15px}
 .movers li .val{white-space:nowrap}
+
+/* Nordl Live feeds on the Earth scene (layers.js) */
+#earthFx{position:absolute;left:-48px;top:-92px;width:1920px;height:1080px;pointer-events:none}
+.earth-side{top:24px;max-height:880px;overflow:hidden;padding:18px 22px}
+.earth-side h2{margin:0 0 8px}
+.earth-side>p.muted{margin:4px 0 0;font-size:14px}
+.lv{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.lv+h2{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.lv .src{margin-top:6px;font-size:12px}
+.lv-na{margin:4px 0}
+.lv-sw{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.lv-tile{background:#ffffff08;border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;min-height:132px}
+.lv-t{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.lv-tile svg{width:112px;height:90px;margin:2px auto -6px;display:block}
+.kp-v{fill:var(--text);font-size:24px;font-weight:700}
+.kp-l{fill:var(--muted);font-size:11px;letter-spacing:.08em}
+.lv-v{font-size:34px;font-weight:700;letter-spacing:-.02em;margin-top:10px;line-height:1.05}
+.lv-v small{font-size:13px;color:var(--muted);font-weight:500;margin-left:4px;letter-spacing:0}
+.lv-s{font-size:13px;color:var(--muted);margin-top:4px}
+.lv-time{margin-top:auto;font-size:12px;color:var(--green)}
+.lv-time.stale{color:var(--amber)}
+.lv-sub{margin:8px 0 0;font-size:13.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv-row{display:flex;align-items:center;gap:16px}
+.lv-big{font-size:40px;font-weight:700;line-height:1;white-space:nowrap}
+.lv-big small{display:block;font-size:12px;color:var(--muted);font-weight:500;margin-top:4px;letter-spacing:.06em}
+.lv-top{font-size:15px;line-height:1.35}
+.lv-top b{color:var(--amber);margin-right:4px}
+.lv-top .muted{display:block;font-size:13px}
+.lv-cats{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:15px}
+.lv-cats span{display:inline-flex;align-items:center;gap:6px}
+.lv-cats i{width:10px;height:10px;background:var(--c);display:inline-block}
+.lv-cats i.g-wildfires,.lv-cats i.g-volcanoes{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.lv-cats i.g-seaLakeIce{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.lv-cats i.g-severeStorms{border-radius:50%}
+.layer-key{position:absolute;left:48px;bottom:6px;width:430px;margin:0;padding:10px 14px;list-style:none;display:grid;gap:5px;font-size:13px;color:var(--muted);
+  background:#030814b3;border:1px solid var(--line);border-radius:10px}
+.layer-key li{display:flex;align-items:center;gap:10px}
+.layer-key i{flex:none;width:12px;height:12px;display:inline-block}
+.layer-key .k-eq{border-radius:50%;border:2px solid #ff8a4c;background:#ff8a4c55}
+.layer-key .k-ev{background:#ff8a4c;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.layer-key .k-iss{border-radius:50%;background:#ffd34d;box-shadow:0 0 0 3px #ffd34d44}
+.layer-key .k-sat{width:5px;height:5px;margin:3.5px;background:#eaf2ff;box-shadow:0 0 6px #eaf2ff}
+.earth-side .ex-list{grid-template-columns:1fr auto auto 1fr auto auto;gap:4px 14px;font-size:15px}
+.earth-side #exNote{font-size:13px;margin:0 0 6px}
+.lv-tile{min-height:112px;padding:7px 10px}
+.lv-tile svg{height:82px;margin-bottom:-8px}
+.lv-v{font-size:30px;margin-top:8px}
+.lv{margin-top:12px;padding-top:10px}
+.lv+h2{margin-top:12px;padding-top:10px}
+.earth-side .big{font-size:24px}
+.layer-key{width:400px;font-size:12.5px;padding:8px 12px;gap:4px}

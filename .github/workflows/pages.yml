@@ -26,6 +26,7 @@ on:
       - 'scripts/intelligence-map-browser.cjs'
       - 'home-pulse.js'
       - 'scripts/home-tiles-browser.cjs'
+      - 'scripts/live_feeds.py'
   schedule:
     - cron: '45 6 * * *'
   workflow_dispatch:
@@ -50,6 +51,16 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/nordl-public"
           git archive HEAD | tar -x -C "$RUNNER_TEMP/nordl-public"
+      - name: Add the latest Nordl Live feeds (data/live from the live-data branch; only files that pass the schema check)
+        # Written by live-feeds.yml. Absent or invalid files are left out and the page shows "Unavailable".
+        run: |
+          if git fetch --depth=1 origin live-data; then
+            mkdir -p "$RUNNER_TEMP/live-store"
+            git archive FETCH_HEAD data/live | tar -x -C "$RUNNER_TEMP/live-store"
+            python scripts/live_feeds.py --check "$RUNNER_TEMP/live-store/data/live" --copy-to "$RUNNER_TEMP/nordl-public/data/live" || echo "::warning::Some live feed files failed the schema check and were left out"
+          else
+            echo "::notice::No live-data branch yet; /data/live/ is not published"
+          fi
       - name: Homepage release gate (every existing section stays beneath the globe)
         # Owner requirement 13 Dec 2026; docs/HOMEPAGE-RELEASE-REQUIREMENTS.md. Fails the build, never skipped.
         run: |
