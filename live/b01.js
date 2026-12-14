@@ -52,15 +52,8 @@
   }
   // Data card (kit v2): every top card gets a Data button that opens the shared data drawer with source,
   // terms, the seven register permissions, archive and lineage. Hidden in ?obs=1 so the broadcast stays clean.
-  let sourcesP = null;
   function addData(node, spec) {
-    if (!node || !window.NordlCards) return;
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "nkc-data lv-data"; b.textContent = "Data";
-    b.setAttribute("aria-haspopup", "dialog"); b.setAttribute("aria-label", "Data behind " + spec.label);
-    b.addEventListener("click", () => (sourcesP || (sourcesP = NordlCards.loadSources("/kit/v2/sources.json").catch(() => ({}))))
-      .then(src => NordlCards.openData(spec, {sources: src})));
-    node.appendChild(b);
+    if (node && window.NordlCards) node.appendChild(NordlCards.dataButton(spec, {sourcesUrl: "/kit/v2/sources.json", className: "lv-data"}));
   }
   function isoWeekEnd(year, week) { const j = new Date(Date.UTC(year, 0, 4)), d = (j.getUTCDay() + 6) % 7; j.setUTCDate(j.getUTCDate() - d + (week - 1) * 7 + 6); j.setUTCHours(12); return j.toISOString(); }
   const ENERGY_PIPE = "Nordl Energy collector every 30 minutes, energy.json snapshot";
