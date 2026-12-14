@@ -4,6 +4,7 @@ from datetime import datetime,timezone
 from pathlib import Path
 from urllib.request import Request,urlopen
 from intelligence_command_center import COVERAGE_URL, COVERAGE_PAGE, validate_live, enhance, specialist_facts
+from intelligence_findings import build as build_findings, render as render_findings
 ENERGY="https://energy.nordl.dev/data/energy.json"
 LEIVRO="https://leivro.com/data-products/coverage.json"
 def fetch(url,limit):
@@ -63,6 +64,20 @@ def build(stock,site):
         if live:page=page.replace("<li>currentPriceCoverage: unavailable or invalid</li>","")
         print("Q14_COVERAGE "+json.dumps({"state":"observed" if live else "unavailable","reason":live_reason,"combined":live["combined"] if live else None,"universe":n}))
         page=enhance(page,d,stock,live,specialist_facts())
+        # Intelligence engine v1: what changed since the last edition (workplan section 10).
+        # A failure leaves an explicit unavailable notice and never blocks the deployment.
+        anchor='<section class="ic-intro" id="research-leads">'
+        if page.count(anchor)!=1:raise ValueError("research leads anchor")
+        try:
+            findings=build_findings(d["asOf"])
+            section=render_findings(findings)
+            (site/"intelligence").mkdir(parents=True,exist_ok=True)
+            (site/"intelligence/findings.json").write_text(json.dumps(findings,ensure_ascii=False),encoding="utf-8")
+            print("NORDL_FINDINGS "+json.dumps({"edition":findings["edition"],"shown":len(findings["findings"]),"candidates":findings["candidates"],"repeatsDropped":findings["repeatsDropped"],"gaps":findings["gaps"]}))
+        except Exception as exc:
+            section='<section class="ic-intro" id="what-changed"><div class="ic-heading"><div><p class="ic-kicker">01 / WHAT CHANGED</p><h2>What changed since the last edition</h2></div></div><p role="status">Change detection was unavailable for this edition; nothing is inferred.</p></section>'
+            print("::warning::findings unavailable: "+type(exc).__name__)
+        page=page.replace(anchor,section+anchor,1)
         # Only the rendered aggregate edition is published. No source clones,
         # quote files, raw data, private records, or intermediate JSON are copied.
         target=site/"intelligence/index.html";target.parent.mkdir(parents=True,exist_ok=True)

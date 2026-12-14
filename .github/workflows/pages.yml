@@ -9,6 +9,8 @@ on:
       - 'scripts/build_intelligence_report.py'
       - 'scripts/link_latest_pdf.py'
       - 'scripts/intelligence_command_center.py'
+      - 'scripts/intelligence_findings.py'
+      - 'scripts/test_intelligence_findings.py'
       - 'scripts/test_intelligence_command_center.py'
       - 'index.html'
       - 'home-v3.css'
@@ -80,6 +82,8 @@ jobs:
       - name: Render homepage live figures from published platform data
         # Each slot keeps its committed "unavailable" fallback when its source fails; never fails the deploy.
         run: python scripts/build_home_pulse.py --site "$RUNNER_TEMP/nordl-public"
+      - name: Test the intelligence engine (what changed since the last edition)
+        run: python -m unittest discover -s scripts -p 'test_intelligence_findings.py' -v
       - name: Generate latest source-linked briefing
         env:
           BRIEFING_REF: ${{ github.event_name == 'pull_request' && '07f1db3a54a8b745c363dbb9042f0fcdd25ca535' || 'main' }}
@@ -168,6 +172,10 @@ jobs:
               assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
               assert.ok(await page.evaluate(()=>[...document.styleSheets].some(s=>s.href?.includes("command-center.css"))));
               assert.ok(await page.evaluate(()=>document.querySelector("#research-leads").getBoundingClientRect().top<document.querySelector("#daily").getBoundingClientRect().top));
+              const changed=page.locator("#what-changed");
+              assert.equal(await changed.count(),1,"What changed section missing");
+              assert.ok(await page.evaluate(()=>document.querySelector("#what-changed").getBoundingClientRect().top<document.querySelector("#research-leads").getBoundingClientRect().top));
+              assert.ok(await changed.locator(".ic-finding, .ic-quiet, [role=status]").count()>=1,"What changed must show findings or an explicit quiet/unavailable state");
               assert.deepEqual(errors,[]);
               console.log("NORDL_BRIEFING_BROWSER "+JSON.stringify({width,sections:6,expandedCoverage:true,publicEvidenceStories:3,errors}));
               await page.screenshot({path:process.env.RUNNER_TEMP+"/briefing-"+width+".png",fullPage:true});
