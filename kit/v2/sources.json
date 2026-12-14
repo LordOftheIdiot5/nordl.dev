@@ -1,10 +1,10 @@
 {
  "schema": 1,
- "generated": "2026-12-14T23:19:29+00:00",
+ "generated": "2026-12-14T23:30:19+00:00",
  "register": {
   "repo": "nordl-platform",
   "path": "docs/COVERAGE-REGISTER.json",
-  "commit": "49577e8"
+  "commit": "ac2aa9e"
  },
  "rule": "Unknown permissions are treated as restricted until verified.",
  "sources": [
@@ -86,7 +86,7 @@
    "frequency": "hourly collector (15-min/3-min source)",
    "archive": "Not stated",
    "commercialClass": "eligible",
-   "permissionsChecked": "2026-12-14 (repo licence string only; provider page not re-read)",
+   "permissionsChecked": "2026-12-15 (owner: registered API access; CC BY 4.0 independently confirmed for Fingrid-produced open datasets)",
    "permissions": {
     "internal_research": {
      "status": "allowed_with_conditions",
@@ -197,6 +197,39 @@
    }
   },
   {
+   "id": "EN-STATNETT",
+   "name": "Statnett driftsdata: Nordic generation mix and cross-border flows",
+   "source": "Statnett driftsdata",
+   "termsUrl": "https://www.statnett.no/en/for-stakeholders-in-the-power-industry/data-from-the-power-system/",
+   "frequency": "every 30 min",
+   "archive": "Only previous versions in git; no dated archive",
+   "commercialClass": "needs_licensing_approval",
+   "permissionsChecked": "2026-12-14 (page fetched, no licence text found; none in code)",
+   "permissions": {
+    "internal_research": {
+     "status": "unknown"
+    },
+    "permanent_retention": {
+     "status": "unknown"
+    },
+    "public_display": {
+     "status": "unknown"
+    },
+    "commercial_redistribution": {
+     "status": "unknown"
+    },
+    "derived_analytics": {
+     "status": "unknown"
+    },
+    "api_delivery": {
+     "status": "unknown"
+    },
+    "broadcast": {
+     "status": "unknown"
+    }
+   }
+  },
+  {
    "id": "SW-OFFICIAL-MACRO",
    "name": "Official FX and macro (ECB, Norges Bank, Riksbank, Eurostat HICP, World Bank, SSB, FRED/EIA)",
    "source": "ECB, Norges Bank, Riksbank, Eurostat, World Bank, SSB, FRED, EIA",
@@ -233,6 +266,40 @@
     "broadcast": {
      "status": "allowed_with_conditions",
      "conditions": "attribution (per series: CC BY 4.0 / NLOD 2.0 / ECB reuse / Eurostat reuse / US public domain); third-party exceptions per series"
+    }
+   }
+  },
+  {
+   "id": "SW-SCAN-YAHOO",
+   "name": "Hourly scan prices (tracked listings, 3-month daily bars)",
+   "source": "Yahoo Finance chart API (query1.finance.yahoo.com)",
+   "termsUrl": "https://legal.yahoo.com/us/en/yahoo/terms/product-atos/apitnc/index.html",
+   "frequency": "hourly weekdays 06-17 UTC + 22:20, weekends 09/15",
+   "archive": "Not archived",
+   "commercialClass": "internal_or_display_only",
+   "permissionsChecked": "2026-12-13 (data-sources review, side-session notes local_9d3a8eb6)",
+   "permissions": {
+    "internal_research": {
+     "status": "unknown"
+    },
+    "permanent_retention": {
+     "status": "not_allowed"
+    },
+    "public_display": {
+     "status": "allowed_with_conditions",
+     "conditions": "permission confirmed in writing (December 2026); delayed end-of-session prices with source attribution"
+    },
+    "commercial_redistribution": {
+     "status": "not_allowed"
+    },
+    "derived_analytics": {
+     "status": "unknown"
+    },
+    "api_delivery": {
+     "status": "not_allowed"
+    },
+    "broadcast": {
+     "status": "not_allowed"
     }
    }
   }

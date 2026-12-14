@@ -316,3 +316,10 @@ html[data-layout=fluid] .commod .card:first-child{grid-column:auto;grid-row:span
   html[data-layout=fluid] .commod .card:first-child{grid-column:1/-1;grid-row:auto}
 }
 @media (max-width:699px){html[data-layout=fluid] .commod{grid-template-columns:minmax(0,1fr)}}
+/* kit v2 data button on the top cards; never in the broadcast output */
+.gauge,.markets-top .card{position:relative}
+.lv-data{position:absolute;bottom:12px;right:14px;min-height:32px;font-size:12px;background:rgba(3,8,20,.6)}
+body:not(.obs) .gauge:has(.lv-data),body:not(.obs) .markets-top .card:has(.lv-data){padding-bottom:56px}
+body:not(.obs) .gauges{height:auto}
+body.obs .lv-data{display:none}
+.nkc-drawer{font-size:15px}
