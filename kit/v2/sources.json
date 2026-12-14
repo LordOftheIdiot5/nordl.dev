@@ -1,10 +1,10 @@
 {
  "schema": 1,
- "generated": "2026-12-14T23:30:19+00:00",
+ "generated": "2026-12-14T23:48:25+00:00",
  "register": {
   "repo": "nordl-platform",
   "path": "docs/COVERAGE-REGISTER.json",
-  "commit": "ac2aa9e"
+  "commit": "aa4aee0"
  },
  "rule": "Unknown permissions are treated as restricted until verified.",
  "sources": [
@@ -203,23 +203,26 @@
    "termsUrl": "https://www.statnett.no/en/for-stakeholders-in-the-power-industry/data-from-the-power-system/",
    "frequency": "every 30 min",
    "archive": "Only previous versions in git; no dated archive",
-   "commercialClass": "needs_licensing_approval",
-   "permissionsChecked": "2026-12-14 (page fetched, no licence text found; none in code)",
+   "commercialClass": "derived_intelligence_only",
+   "permissionsChecked": "2026-12-15 (TRY Innsyn pages quoting Statnett's written reply read; Statnett's own terms page not found)",
    "permissions": {
     "internal_research": {
-     "status": "unknown"
+     "status": "allowed"
     },
     "permanent_retention": {
-     "status": "unknown"
+     "status": "allowed_with_conditions",
+     "conditions": "open, licence-free API (Statnett, 11 Nov 2026, ref. 2026/16); credit 'Statnett driftsdata' as good practice"
     },
     "public_display": {
-     "status": "unknown"
+     "status": "allowed_with_conditions",
+     "conditions": "open, licence-free API (Statnett, 11 Nov 2026, ref. 2026/16); credit 'Statnett driftsdata' as good practice"
     },
     "commercial_redistribution": {
      "status": "unknown"
     },
     "derived_analytics": {
-     "status": "unknown"
+     "status": "allowed_with_conditions",
+     "conditions": "open, licence-free API (Statnett, 11 Nov 2026, ref. 2026/16); credit 'Statnett driftsdata' as good practice; includes commercial derived intelligence"
     },
     "api_delivery": {
      "status": "unknown"
