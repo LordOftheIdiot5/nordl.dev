@@ -15,49 +15,49 @@
    "kind": "daily",
    "date": "2026-12-12",
    "html": "https://nordl.dev/intelligence/archive/2026-12-12/",
-   "pdf": null
+   "pdf": "https://nordl.dev/intelligence/archive/2026-12-12/briefing.pdf"
   },
   {
    "edition": "2026-12-11",
    "kind": "daily",
    "date": "2026-12-11",
    "html": "https://nordl.dev/intelligence/archive/2026-12-11/",
-   "pdf": null
+   "pdf": "https://nordl.dev/intelligence/archive/2026-12-11/briefing.pdf"
   },
   {
    "edition": "2026-12-10",
    "kind": "daily",
    "date": "2026-12-10",
    "html": "https://nordl.dev/intelligence/archive/2026-12-10/",
-   "pdf": null
+   "pdf": "https://nordl.dev/intelligence/archive/2026-12-10/briefing.pdf"
   },
   {
    "edition": "2026-12-09",
    "kind": "daily",
    "date": "2026-12-09",
    "html": "https://nordl.dev/intelligence/archive/2026-12-09/",
-   "pdf": null
+   "pdf": "https://nordl.dev/intelligence/archive/2026-12-09/briefing.pdf"
   },
   {
    "edition": "2026-12-08",
    "kind": "daily",
    "date": "2026-12-08",
    "html": "https://nordl.dev/intelligence/archive/2026-12-08/",
-   "pdf": null
+   "pdf": "https://nordl.dev/intelligence/archive/2026-12-08/briefing.pdf"
   },
   {
    "edition": "2026-12-07",
    "kind": "daily",
    "date": "2026-12-07",
    "html": "https://nordl.dev/intelligence/archive/2026-12-07/",
-   "pdf": null
+   "pdf": "https://nordl.dev/intelligence/archive/2026-12-07/briefing.pdf"
   },
   {
    "edition": "2026-12-06",
    "kind": "daily",
    "date": "2026-12-06",
    "html": "https://nordl.dev/intelligence/archive/2026-12-06/",
-   "pdf": null
+   "pdf": "https://nordl.dev/intelligence/archive/2026-12-06/briefing.pdf"
   }
  ],
  "weekly": [
@@ -66,7 +66,7 @@
    "kind": "weekly",
    "date": "2026-11-30",
    "html": "https://nordl.dev/intelligence/archive/week-2026-11-30/",
-   "pdf": null,
+   "pdf": "https://nordl.dev/intelligence/archive/week-2026-11-30/briefing.pdf",
    "weekEnd": "2026-12-06"
   },
   {
@@ -74,7 +74,7 @@
    "kind": "weekly",
    "date": "2026-11-23",
    "html": "https://nordl.dev/intelligence/archive/week-2026-11-23/",
-   "pdf": null,
+   "pdf": "https://nordl.dev/intelligence/archive/week-2026-11-23/briefing.pdf",
    "weekEnd": "2026-11-29"
   }
  ]
