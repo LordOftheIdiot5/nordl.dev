@@ -1,0 +1,240 @@
+{
+ "schema": 1,
+ "generated": "2026-12-14T23:19:29+00:00",
+ "register": {
+  "repo": "nordl-platform",
+  "path": "docs/COVERAGE-REGISTER.json",
+  "commit": "49577e8"
+ },
+ "rule": "Unknown permissions are treated as restricted until verified.",
+ "sources": [
+  {
+   "id": "EN-DA-NO-HKS",
+   "name": "Norway NO1-NO5 day-ahead prices (hvakosterstrommen.no)",
+   "source": "hvakosterstrommen.no strompris API",
+   "termsUrl": "https://www.hvakosterstrommen.no/strompris-api",
+   "frequency": "every 30 min",
+   "archive": "Only previous versions in git; no dated archive",
+   "commercialClass": "internal_or_display_only",
+   "permissionsChecked": "2026-12-14 (repo catalog-v1.json; provider page fetched, no licence text found)",
+   "permissions": {
+    "internal_research": {
+     "status": "allowed_with_conditions",
+     "conditions": "provider permits public use (catalog)"
+    },
+    "permanent_retention": {
+     "status": "not_allowed"
+    },
+    "public_display": {
+     "status": "allowed_with_conditions",
+     "conditions": "provider permits public use with attribution (catalog-v1); upstream Nord Pool data"
+    },
+    "commercial_redistribution": {
+     "status": "not_allowed"
+    },
+    "derived_analytics": {
+     "status": "unknown"
+    },
+    "api_delivery": {
+     "status": "not_allowed"
+    },
+    "broadcast": {
+     "status": "unknown"
+    }
+   }
+  },
+  {
+   "id": "EN-DA-SE-EPJ",
+   "name": "Sweden SE1-SE4 day-ahead prices (elprisetjustnu.se)",
+   "source": "elprisetjustnu.se elpris-api",
+   "termsUrl": "https://www.elprisetjustnu.se/elpris-api",
+   "frequency": "every 30 min",
+   "archive": "Only previous versions in git; no dated archive",
+   "commercialClass": "internal_or_display_only",
+   "permissionsChecked": "2026-12-14 (repo catalog-v1.json)",
+   "permissions": {
+    "internal_research": {
+     "status": "allowed_with_conditions",
+     "conditions": "provider permits public use"
+    },
+    "permanent_retention": {
+     "status": "not_allowed"
+    },
+    "public_display": {
+     "status": "allowed_with_conditions",
+     "conditions": "provider permits public use"
+    },
+    "commercial_redistribution": {
+     "status": "not_allowed"
+    },
+    "derived_analytics": {
+     "status": "unknown"
+    },
+    "api_delivery": {
+     "status": "not_allowed"
+    },
+    "broadcast": {
+     "status": "unknown"
+    }
+   }
+  },
+  {
+   "id": "EN-FINGRID",
+   "name": "Fingrid Finland grid observations (8 feeds: production, consumption, nuclear, wind, net import, etc.)",
+   "source": "Fingrid Open Data API (data.fingrid.fi)",
+   "termsUrl": "https://data.fingrid.fi/en/instructions",
+   "frequency": "hourly collector (15-min/3-min source)",
+   "archive": "Not stated",
+   "commercialClass": "eligible",
+   "permissionsChecked": "2026-12-14 (repo licence string only; provider page not re-read)",
+   "permissions": {
+    "internal_research": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (CC BY 4.0)"
+    },
+    "permanent_retention": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (CC BY 4.0)"
+    },
+    "public_display": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (CC BY 4.0)"
+    },
+    "commercial_redistribution": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (CC BY 4.0)"
+    },
+    "derived_analytics": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (CC BY 4.0)"
+    },
+    "api_delivery": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (CC BY 4.0)"
+    },
+    "broadcast": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (CC BY 4.0)"
+    }
+   }
+  },
+  {
+   "id": "EN-GIE-AGSI",
+   "name": "GIE AGSI+ EU gas storage",
+   "source": "GIE AGSI+",
+   "termsUrl": "https://agsi.gie.eu/data-usage",
+   "frequency": "30 min",
+   "archive": "Kept history in git (appended)",
+   "commercialClass": "derived_intelligence_only",
+   "permissionsChecked": "2026-11-17 (repo note 'redistribution permitted with attribution'); commercial terms not re-verified",
+   "permissions": {
+    "internal_research": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution GIE AGSI"
+    },
+    "permanent_retention": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution GIE AGSI"
+    },
+    "public_display": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution GIE AGSI"
+    },
+    "commercial_redistribution": {
+     "status": "unknown"
+    },
+    "derived_analytics": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution GIE AGSI"
+    },
+    "api_delivery": {
+     "status": "unknown"
+    },
+    "broadcast": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution GIE AGSI"
+    }
+   }
+  },
+  {
+   "id": "EN-NVE-RESERVOIR",
+   "name": "NVE weekly reservoir statistics (magasinstatistikk)",
+   "source": "NVE biapi magasinstatistikk",
+   "termsUrl": "https://data.norge.no/nlod/",
+   "frequency": "weekly source, polled 30 min",
+   "archive": "Kept history in git (appended)",
+   "commercialClass": "needs_enrichment",
+   "permissionsChecked": "2026-12-14 (repo licence string only; provider page not re-read)",
+   "permissions": {
+    "internal_research": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (NLOD 2.0)"
+    },
+    "permanent_retention": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (NLOD 2.0)"
+    },
+    "public_display": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (NLOD 2.0)"
+    },
+    "commercial_redistribution": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (NLOD 2.0)"
+    },
+    "derived_analytics": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (NLOD 2.0)"
+    },
+    "api_delivery": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (NLOD 2.0)"
+    },
+    "broadcast": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (NLOD 2.0)"
+    }
+   }
+  },
+  {
+   "id": "SW-OFFICIAL-MACRO",
+   "name": "Official FX and macro (ECB, Norges Bank, Riksbank, Eurostat HICP, World Bank, SSB, FRED/EIA)",
+   "source": "ECB, Norges Bank, Riksbank, Eurostat, World Bank, SSB, FRED, EIA",
+   "termsUrl": "https://data-api.ecb.europa.eu/",
+   "frequency": "weekdays 04:40",
+   "archive": "Permanent dated archive (Cloudflare R2)",
+   "commercialClass": "eligible",
+   "permissionsChecked": "2026-12-14 (repo licence string only; provider page not re-read)",
+   "permissions": {
+    "internal_research": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (per series: CC BY 4.0 / NLOD 2.0 / ECB reuse / Eurostat reuse / US public domain); third-party exceptions per series"
+    },
+    "permanent_retention": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (per series: CC BY 4.0 / NLOD 2.0 / ECB reuse / Eurostat reuse / US public domain); third-party exceptions per series"
+    },
+    "public_display": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (per series: CC BY 4.0 / NLOD 2.0 / ECB reuse / Eurostat reuse / US public domain); third-party exceptions per series"
+    },
+    "commercial_redistribution": {
+     "status": "allowed_with_conditions",
+     "conditions": "per-series attribution; FRED series need per-series check"
+    },
+    "derived_analytics": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (per series: CC BY 4.0 / NLOD 2.0 / ECB reuse / Eurostat reuse / US public domain); third-party exceptions per series"
+    },
+    "api_delivery": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (per series: CC BY 4.0 / NLOD 2.0 / ECB reuse / Eurostat reuse / US public domain); third-party exceptions per series"
+    },
+    "broadcast": {
+     "status": "allowed_with_conditions",
+     "conditions": "attribution (per series: CC BY 4.0 / NLOD 2.0 / ECB reuse / Eurostat reuse / US public domain); third-party exceptions per series"
+    }
+   }
+  }
+ ]
+}
