@@ -15,6 +15,9 @@ on:
       - 'index.html'
       - 'home-v3.css'
       - 'kit/**'
+      - 'showcase/**'
+      - 'scripts/build_kit_sources.py'
+      - 'scripts/test_build_kit_sources.py'
       - 'scripts/build_home_pulse.py'
       - 'scripts/test_build_home_pulse.py'
       - '.github/workflows/pages.yml'
@@ -82,6 +85,8 @@ jobs:
       - name: Render homepage live figures from published platform data
         # Each slot keeps its committed "unavailable" fallback when its source fails; never fails the deploy.
         run: python scripts/build_home_pulse.py --site "$RUNNER_TEMP/nordl-public"
+      - name: Test the data-card register projection (kit v2)
+        run: python -m unittest discover -s scripts -p 'test_build_kit_sources.py' -v
       - name: Test the intelligence engine (what changed since the last edition)
         run: python -m unittest discover -s scripts -p 'test_intelligence_findings.py' -v
       - name: Generate latest source-linked briefing
