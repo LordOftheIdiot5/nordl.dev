@@ -19,10 +19,27 @@ available). It continues B01 rather than replacing it, and keeps its URL control
 
 - `?scene=earth|energy|markets|commodities` pins one scene (rotation paused)
 - `?dwell=20` seconds per scene (8–300)
-- `?obs=1` clean output for OBS Browser Source (no controls)
+- `?obs=1` clean output for OBS Browser Source (no controls): the fixed 1920x1080 stage, scaled to fit, full quality
+- `?layout=fixed` the same fixed stage with controls (to preview the broadcast layout in a browser)
 - `?motion=0` no globe rotation, crawl or pulsing (also follows the system reduced-motion setting)
+- `?quality=high|medium|low` overrides the GPU-aware quality tier; `?globe=2d` forces the light 2D globe
 
-Keyboard: ← → change scene, space pauses.
+Keyboard: ← → change scene, space pauses. Touch: tap a scene bar, swipe sideways, or use the controls; a manual
+change pauses the rotation (ordinary pages only, never in OBS output).
+
+## Layout and performance (14 Dec 2026)
+
+- Ordinary `/live/` is fluid (`html[data-layout=fluid]` in `live.css`): the page scrolls and reflows for phones,
+  tablets and desktops in either orientation; wide charts scroll sideways inside their cards on phones.
+- Each feed renders as soon as it arrives; a slow or failed feed holds up nothing else and its card says "Loading…"
+  until then.
+- `earth.js` picks a quality tier from the WebGL renderer, memory, cores and data-saver (software renderers get
+  low): pixel ratio, antialiasing, frame rate and satellite recalculation follow it, and an ordinary page steps
+  down a tier if frames get slow. No WebGL, a shader that fails, or a lost context that does not come back within
+  4 s switches to a light 2D canvas globe with the same projection, so layers and exchange marks still draw.
+- The globe stops drawing while the page is hidden or the globe is off screen; feeds refresh only while visible.
+- Night lights are one same-origin file (`night.webp`, the same NASA GIBS VIIRS Black Marble 2016 composite as the
+  Intelligence map basemap) instead of 15 GIBS tile requests.
 
 ## Rules kept
 

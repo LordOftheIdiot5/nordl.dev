@@ -3,7 +3,11 @@
    its last good values and says so; nothing is invented to fill a gap.
    The Earth scene also draws the Nordl Live feeds (layers.js: USGS, NOAA SWPC, NASA EONET, CelesTrak).
    URL options: ?scene=earth|energy|markets|commodities (pin one scene), ?dwell=20 (seconds per scene),
-   ?obs=1 (clean output for OBS: no controls), ?motion=0 (no rotation or crawl). */
+   ?obs=1 (clean output for OBS: no controls), ?motion=0 (no rotation or crawl).
+   Layout (Phase 2, 14 Dec 2026): ?obs=1 (or ?layout=fixed) keeps the fixed 1920x1080 broadcast stage, scaled to
+   fit. Ordinary /live/ is fluid: the page reflows for phones, tablets and desktops (live.css, body[data-layout]),
+   scrolls, and takes touch (tap the scene bars, swipe, the controls). ?quality=high|medium|low overrides the
+   GPU-aware tier from earth.js. Feeds render as each arrives; the globe pauses while hidden or off screen. */
 (function () {
   "use strict";
   const $ = id => document.getElementById(id);
@@ -17,7 +21,9 @@
   const DWELL = Math.max(8, Math.min(300, Number(P.get("dwell")) || 20)) * 1000;
   const STILL = P.get("motion") === "0" || matchMedia("(prefers-reduced-motion: reduce)").matches;
   const PIN = SCENES.findIndex(s => s.id === P.get("scene"));
-  if (P.get("obs") === "1") document.body.classList.add("obs");
+  const OBS = P.get("obs") === "1", FIXED = OBS || P.get("layout") === "fixed";
+  if (OBS) document.body.classList.add("obs");
+  document.body.dataset.layout = document.documentElement.dataset.layout = FIXED ? "fixed" : "fluid";
   if (STILL) document.body.classList.add("still");
   const E = "https://energy.nordl.dev/data/", S = "https://stocks.nordl.dev/data/";
   const FEEDS = {energy: E + "energy.json", fingrid: E + "fingrid-v1.json", fingrid2: E + "fingrid-v2.json", econ: S + "economic-feeds.json", signals: S + "signals.json"};
@@ -56,10 +62,23 @@
     } catch (e) { meta[k] = Object.assign({}, meta[k], {ok: false, error: String(e && e.message || e)}); }
     finally { clearTimeout(timer); }
   }
-  async function refresh() {
-    await Promise.all(Object.keys(FEEDS).map(load).concat(window.NordlLayers ? [NordlLayers.refresh()] : []));
-    for (const f of [renderEnergy, renderMarkets, renderCommodities, renderEarthPanel, renderCrawl]) { try { f(); } catch (e) { console.error(e); } }
+  // Each feed renders as soon as it arrives; a slow or failed feed holds up nothing else.
+  const RENDERS = {energy: () => [renderEnergy], fingrid: () => [renderFinland], fingrid2: () => [renderFinland],
+    econ: () => [renderCommodities], signals: () => [renderMarkets, renderEarthPanel]};
+  let crawlTimer = 0, lastRefresh = 0;
+  function crawlSoon() { clearTimeout(crawlTimer); crawlTimer = setTimeout(() => { try { renderCrawl(); } catch (e) { console.error(e); } }, 400); }
+  function run(fs) { for (const f of fs) { try { f(); } catch (e) { console.error(e); } } }
+  function refresh() {
+    lastRefresh = Date.now();
+    const jobs = Object.keys(FEEDS).map(k => load(k).then(() => { run(RENDERS[k]()); crawlSoon(); }));
+    if (window.NordlLayers) jobs.push(NordlLayers.refresh(crawlSoon));
+    return Promise.all(jobs);
   }
+  // Until a feed arrives its card says it is loading (never an empty box, never a guessed value).
+  function loading(id, title) { const n = $(id); if (n && !n.innerHTML.trim()) n.innerHTML = "<h2>" + esc(title) + '</h2><p class="muted">Loading…</p>'; }
+  [["gRenew", "Renewable share"], ["gRes", "Norway reservoirs"], ["gFin", "Finland self-supply"], ["gPrice", "Oslo price now"],
+    ["mHero", "European companies"], ["mBreadth", "Breadth"]].forEach(a => loading(a[0], a[1]));
+  if ($("commod") && !$("commod").innerHTML.trim()) $("commod").innerHTML = '<div class="card"><h2>EIA prices</h2><p class="muted">Loading…</p></div>';
 
   /* ---------- stars ---------- */
   (function stars() {
@@ -81,8 +100,29 @@
     "HKSE": [22.28, 114.16], "KSE": [37.52, 126.93], "NSE": [19.06, 72.86], "Tokyo": [35.68, 139.77]
   };
   const NAMES = {LSE: "London", MCE: "Madrid", Irish: "Dublin", XETRA: "Frankfurt", NasdaqGS: "New York (Nasdaq)", NYSE: "New York (NYSE)", HKSE: "Hong Kong", KSE: "Seoul", NSE: "Mumbai"};
-  const earth = window.NordlEarth && NordlEarth.create($("earth"), {day: "day.webp", lon: 8, lat: 24, scale: 0.43, x: 0.38, y: 0.54});
-  let exchangeMarks = [];
+  // OBS keeps the broadcast settings (full quality, 1920x1080 canvas); ordinary pages get the GPU-aware tier.
+  let tier = window.NordlEarth ? (OBS ? NordlEarth.tiers[P.get("quality")] || NordlEarth.tiers.high : NordlEarth.quality(P.get("quality"))) : null;
+  let earth = null, exchangeMarks = [];
+  try {
+    earth = window.NordlEarth && NordlEarth.create($("earth"), Object.assign({day: "day.webp", night: "night.webp", tier, lon: 8, lat: 24, force2d: P.get("globe") === "2d"},
+      FIXED ? {scale: 0.43, x: 0.38, y: 0.54} : {scale: 0.45, x: 0.5, y: 0.5}));
+  } catch (e) { console.error(e); earth = null; }   // the scene still shows its panels without a globe
+  if (window.NordlLayers && NordlLayers.setQuality) NordlLayers.setQuality(tier);
+  const globeBox = $("globeBox");
+  let globeVisible = true;
+  function sizeGlobe() {
+    if (FIXED || !earth || !globeBox) return;
+    const r = globeBox.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return;
+    const ratio = Math.min(window.devicePixelRatio || 1, tier.maxRatio);
+    earth.resize(r.width, r.height, ratio);
+    const fx = $("earthFx"); if (fx) { fx.width = earth.canvas.width; fx.height = earth.canvas.height; }
+    for (const m of exchangeMarks) m.w = 0;
+  }
+  if (!FIXED && globeBox) {
+    if (window.ResizeObserver) new ResizeObserver(sizeGlobe).observe(globeBox); else addEventListener("resize", sizeGlobe);
+    if (window.IntersectionObserver) new IntersectionObserver(es => { globeVisible = es[es.length - 1].isIntersecting; }).observe(globeBox);
+    sizeGlobe();
+  }
   function exchangeMoves() {
     const by = {};
     for (const c of (data.signals && data.signals.companies) || []) {
@@ -104,7 +144,7 @@
     const date = data.signals && data.signals.marketComparisonDate;
     $("exNote").textContent = list.length ? "Average close-to-close move of tracked companies · session " + (date || "unknown") + "." : "Exchange moves unavailable right now.";
     $("exList").innerHTML = list.slice(0, 6).map(m => "<li><span>" + esc(m.name) + '</span><span class="' + cls(m.avg) + '">' + sign(m.avg) + '%</span><span class="n">' + m.n + "</span></li>").join("");
-    if (earth && earth.night === "unavailable") $("earthSrc").textContent = "Imagery: NASA Blue Marble (day). Night lights did not load; the night side is shown dimmed. Historical imagery, not a live picture.";
+    if (earth && earth.night === "unavailable" && earth.kind !== "none") $("earthSrc").textContent = "Imagery: NASA Blue Marble (day). Night lights did not load; the night side is shown dimmed. Historical imagery, not a live picture.";
   }
   function sunText(now) {
     const s = NordlEarth.subsolar(now), la = s.lat * 180 / Math.PI, lo = s.lon * 180 / Math.PI;
@@ -116,15 +156,17 @@
     if (!earth) return;
     if (!STILL) earth.lon += dt * 0.004;   // 4° per second
     earth.draw(now);
+    const k = earth.pxScale || 1;
     if (window.NordlLayers) { try { NordlLayers.draw(earth, now); } catch (e) { console.error(e); } }
     const kept = [];
     for (const m of exchangeMarks) {
       const p = earth.project(m.at[0], m.at[1]);
       if (!p) { m.d.style.opacity = 0; continue; }
       m.d.style.opacity = Math.min(1, (p.z - 0.08) * 4).toFixed(2);
-      m.d.style.left = p.x + "px"; m.d.style.top = p.y + "px";
+      const x = p.x / k, y = p.y / k;
+      m.d.style.left = x + "px"; m.d.style.top = y + "px";
       if (!m.w) m.w = m.d.offsetWidth || 160;
-      const box = [p.x - 8, p.y - 13, p.x + m.w, p.y + 13];
+      const box = [x - 8, y - 13, x + m.w, y + 13];
       const hit = kept.some(k => box[0] < k[2] && k[0] < box[2] && box[1] < k[3] && k[1] < box[3]);
       m.d.classList.toggle("dot-only", hit);
       if (!hit) kept.push(box);
@@ -345,7 +387,17 @@
   /* ---------- rotation ---------- */
   let idx = PIN >= 0 ? PIN : 0, paused = PIN >= 0, started = performance.now(), pausedAt = 0;
   const dots = $("dots");
-  dots.innerHTML = SCENES.map(s => '<li title="' + s.title + '"><i></i></li>').join("");
+  dots.innerHTML = SCENES.map((s, k) => '<li title="' + s.title + '" data-k="' + k + '"><i></i></li>').join("");
+  // Ordinary pages: a tap on a scene bar, a swipe or the controls changes scene and pauses the rotation, so a
+  // reader is not moved on mid-scroll. OBS output has no controls and keeps rotating.
+  function manual(i) { show(i); if (!FIXED && !paused) $("pause").click(); }
+  dots.addEventListener("click", e => { const li = e.target.closest("li"); if (li) manual(+li.dataset.k); });
+  let touch = null;
+  $("stage").addEventListener("touchstart", e => { const t = e.touches[0]; touch = e.touches.length === 1 ? {x: t.clientX, y: t.clientY} : null; }, {passive: true});
+  $("stage").addEventListener("touchend", e => {
+    if (!touch || FIXED) return; const t = e.changedTouches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y; touch = null;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > 1.6 * Math.abs(dy)) manual(idx + (dx < 0 ? 1 : -1));
+  }, {passive: true});
   function show(i) {
     idx = (i + SCENES.length) % SCENES.length; started = performance.now();
     const s = SCENES[idx];
@@ -354,25 +406,44 @@
     [...dots.children].forEach((d, k) => { d.className = k < idx ? "done" : ""; d.firstChild.style.width = "0"; });
     if (s.id === "markets") { try { renderMarkets(); } catch (e) { console.error(e); } }
   }
-  $("prev").onclick = () => show(idx - 1);
-  $("next").onclick = () => show(idx + 1);
+  $("prev").onclick = () => manual(idx - 1);
+  $("next").onclick = () => manual(idx + 1);
   $("pause").onclick = () => { paused = !paused; if (paused) pausedAt = performance.now(); else started += performance.now() - pausedAt; $("pause").textContent = paused ? "▶︎" : "❚❚"; $("pause").setAttribute("aria-label", paused ? "Resume rotation" : "Pause rotation"); };
-  addEventListener("keydown", e => { if (e.key === "ArrowRight") show(idx + 1); else if (e.key === "ArrowLeft") show(idx - 1); else if (e.key === " ") { e.preventDefault(); $("pause").click(); } });
-  function fit() { const s = Math.min(innerWidth / 1920, innerHeight / 1080); $("stage").style.transform = "scale(" + s + ")"; }
-  addEventListener("resize", fit); fit();
+  addEventListener("keydown", e => { if (e.key === "ArrowRight") manual(idx + 1); else if (e.key === "ArrowLeft") manual(idx - 1); else if (e.key === " ") { e.preventDefault(); $("pause").click(); } });
+  // Ordinary pages: the scene controls sit in the sticky footer beside the ticker, so they never cover content.
+  if (!FIXED) { const c = document.querySelector(".controls"), f = document.querySelector(".crawl"); if (c && f) f.insertBefore(c, f.firstChild); }
+  let scale = 1;
+  function fit() {
+    if (!FIXED) { $("stage").style.transform = ""; scale = 1; return; }
+    scale = Math.min(innerWidth / 1920, innerHeight / 1080); $("stage").style.transform = "scale(" + scale + ")";
+  }
+  addEventListener("resize", fit); addEventListener("orientationchange", () => { fit(); sizeGlobe(); }); fit();
 
-  let last = performance.now(), lastSec = -1;
+  let last = performance.now(), lastSec = -1, lastEarth = 0, cost = 0, slowFrames = 0;
+  // Ordinary pages step down a tier when the globe costs too much (never in OBS output).
+  function adapt(ms) {
+    if (FIXED || !tier || tier.name === "low" || P.get("quality")) return;
+    cost = cost ? cost * 0.9 + ms * 0.1 : ms;
+    slowFrames = cost > (tier.name === "high" ? 14 : 22) ? slowFrames + 1 : 0;
+    if (slowFrames > 45) { tier = tier.name === "high" ? NordlEarth.tiers.medium : NordlEarth.tiers.low; earth.tier = tier; slowFrames = 0; cost = 0;
+      if (window.NordlLayers && NordlLayers.setQuality) NordlLayers.setQuality(tier); sizeGlobe(); }
+  }
   function frame(t) {
     const now = new Date(), dt = Math.min(100, t - last); last = t;
     const sec = Math.floor(now.getTime() / 1000);
     if (sec !== lastSec) { lastSec = sec; $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth") sunText(now); }
     if (!paused) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1) show(idx + 1); }
-    if (SCENES[idx].id === "earth") drawEarth(now, dt);
+    if (SCENES[idx].id === "earth" && globeVisible && (!tier || t - lastEarth >= 1000 / tier.fps - 4)) {
+      const a = performance.now(); drawEarth(now, Math.min(250, t - (lastEarth || t))); lastEarth = t; adapt(performance.now() - a);
+    }
     requestAnimationFrame(frame);
   }
   show(idx);
   refresh();
-  setInterval(refresh, 5 * 60e3);
+  // Refresh every 5 minutes while the page is visible; a page that comes back after longer refreshes at once.
+  setInterval(() => { if (!document.hidden) refresh(); }, 5 * 60e3);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastRefresh > 5 * 60e3) refresh(); });
   requestAnimationFrame(frame);
-  window.NordlLive = {data, meta, show, scenes: SCENES};
+  window.NordlLive = {data, meta, show, scenes: SCENES, quality: () => tier && tier.name, earthKind: () => earth ? earth.kind : "none",
+    layout: () => document.body.dataset.layout, get scale() { return scale; }};
 })();
