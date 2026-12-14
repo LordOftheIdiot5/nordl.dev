@@ -1,0 +1,54 @@
+/* nordl.dev menu on every nordl.dev page (scripts/apply_site_menu.py writes the markup from the homepage menu).
+   Same look as the homepage side menu (home-v3.css .hp-side / .hp-mtop); self-contained so it works on pages
+   that do not load nordl-kit.css. */
+.nsm-side,.nsm-top,.nsm-live{--nsm-side:#0b1320;--nsm-line:#1d2a40;--nsm-line-2:#2a3a57;--nsm-text:#eef3fa;
+  --nsm-body:#cfd9e7;--nsm-faint:#8494ad;--nsm-accent:#3ee0c5;
+  --nsm-head:"Sora",system-ui,-apple-system,"Segoe UI",sans-serif;--nsm-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  box-sizing:border-box;font:400 15px/1.5 var(--nsm-head);text-align:left}
+.nsm-side *,.nsm-top *,.nsm-live *{box-sizing:border-box}
+.nsm-logo{display:flex;align-items:center;min-height:56px;padding:0 6px;text-decoration:none}
+.nsm-logo-svg{display:block;width:216px;height:auto}
+.nsm-nav{display:flex;flex-direction:column;flex-wrap:nowrap;gap:18px;margin:0;padding:0}
+.nsm-nav .nk-side-group{display:flex;flex-direction:column;gap:2px}
+.nsm-nav .nk-side-title{font:600 11px/1.2 var(--nsm-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--nsm-faint);padding:0 12px 6px;margin:0}
+.nsm-nav a{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:10px;color:var(--nsm-body);font:500 14px var(--nsm-head);text-decoration:none;background:none}
+.nsm-nav a:hover{background:#132037;color:var(--nsm-text)}
+.nsm-nav a[aria-current]{background:#132a2d;color:var(--nsm-text);box-shadow:inset 3px 0 0 var(--nsm-accent)}
+.nsm-nav .nk-dot{width:8px;height:8px;border-radius:50%;flex:none}
+.nsm-nav a:focus-visible,.nsm-menu summary:focus-visible,.nsm-logo:focus-visible{outline:2px solid var(--nsm-accent);outline-offset:3px}
+:root{--nk-stocks:#6ca8ff;--nk-energy:#f5b544;--nk-leivro:#7ddba3;--nk-sentinel:#b39dfa;--nk-crypto:#ffa45c}
+
+/* Ordinary pages: fixed side menu on wide screens, the page shifts right. */
+.nsm-side{position:fixed;left:0;top:0;bottom:0;width:272px;z-index:40;overflow-y:auto;display:flex;flex-direction:column;
+  gap:20px;padding:22px 16px 20px;background:var(--nsm-side);border-right:1px solid var(--nsm-line)}
+body[data-nsm],body:has(>.nsm-side){padding-left:272px}
+.nsm-top{display:none}
+.nsm-menu summary{list-style:none;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;
+  border:1px solid var(--nsm-line-2);color:var(--nsm-text);font:600 14px var(--nsm-head);cursor:pointer;background:var(--nsm-side)}
+.nsm-menu summary::-webkit-details-marker{display:none}
+.nsm-menu[open] summary{background:#132037}
+.nsm-panel{padding:16px;background:var(--nsm-side);border:1px solid var(--nsm-line);overflow-y:auto}
+
+@media (max-width:1023px){
+  body[data-nsm],body:has(>.nsm-side){padding-left:0}
+  .nsm-side{display:none}
+  .nsm-top{display:flex;position:sticky;top:0;z-index:40;align-items:center;justify-content:space-between;gap:12px;
+    min-height:68px;padding:6px 16px;background:rgba(11,19,32,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--nsm-line)}
+  .nsm-top .nsm-logo-svg{width:172px}
+  .nsm-top .nsm-panel{position:absolute;left:0;right:0;top:100%;max-height:calc(100vh - 68px);border-width:0 0 1px}
+}
+@media (max-width:620px){.nsm-top .nsm-logo-svg{width:150px}}
+
+/* Nordl Live: one Menu button outside the scaled stage; never in OBS output (?obs=1). */
+/* Top centre: empty bar space at 16:9, the letterbox above the scaled stage on phones. */
+.nsm-live{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:60}
+.nsm-live .nsm-panel{position:absolute;left:50%;transform:translateX(-50%);top:calc(100% + 6px);width:290px;max-width:calc(100vw - 24px);max-height:calc(100vh - 80px);border-radius:12px}
+.nsm-live:not([open]) summary{opacity:.55}
+.nsm-live summary:hover,.nsm-live summary:focus-visible{opacity:1}
+body.obs .nsm-live{display:none}
+
+/* Intelligence map: the nordl.dev menu inside the map's own side panel. */
+.nsm-map .nsm-logo{margin:0 0 14px}
+.nsm-map .nsm-logo-svg{width:190px}
+
+@media print{.nsm-side,.nsm-top,.nsm-live{display:none!important}body[data-nsm],body:has(>.nsm-side){padding-left:0}}

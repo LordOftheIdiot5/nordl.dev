@@ -28,6 +28,8 @@ on:
       - 'home-pulse.js'
       - 'scripts/home-tiles-browser.cjs'
       - 'scripts/live_feeds.py'
+      - 'scripts/apply_site_menu.py'
+      - 'scripts/test_apply_site_menu.py'
   schedule:
     - cron: '45 6 * * *'
   workflow_dispatch:
@@ -98,6 +100,11 @@ jobs:
         run: |
           python -m unittest discover -s scripts -p test_link_latest_pdf.py -v
           python scripts/link_latest_pdf.py --site "$RUNNER_TEMP/nordl-public"
+      - name: Keep the nordl.dev menu on every nordl.dev page (fails the build if a page lost it)
+        # The homepage menu is the source; the generated briefing gets it here too. Nordl links open in the same tab.
+        run: |
+          python -m unittest discover -s scripts -p 'test_apply_site_menu.py' -v
+          python scripts/apply_site_menu.py --site "$RUNNER_TEMP/nordl-public"
       - name: Validate structured coverage and research data contracts
         run: python -m unittest discover -s scripts -p 'test_intelligence_command_center.py' -v
       - name: Validate staged responsive report
