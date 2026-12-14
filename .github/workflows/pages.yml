@@ -7,6 +7,7 @@ on:
     paths:
       - 'intelligence/**'
       - 'scripts/build_intelligence_report.py'
+      - 'scripts/link_latest_pdf.py'
       - 'scripts/intelligence_command_center.py'
       - 'scripts/test_intelligence_command_center.py'
       - 'index.html'
@@ -82,6 +83,10 @@ jobs:
           else
             echo "::warning::Briefing unavailable; preserve homepage deployment with explicit unavailable state."
           fi
+      - name: Link the newest archived PDF from the briefing page
+        run: |
+          python -m unittest discover -s scripts -p test_link_latest_pdf.py -v
+          python scripts/link_latest_pdf.py --site "$RUNNER_TEMP/nordl-public"
       - name: Validate structured coverage and research data contracts
         run: python -m unittest discover -s scripts -p 'test_intelligence_command_center.py' -v
       - name: Validate staged responsive report

@@ -20,7 +20,7 @@ try{for(const width of [320,390,768,1440,1920]){
  assert.equal(side,width>=1024);assert.equal(menuBtn,width<1024);
  const nav=page.locator(width>=1024?".hp-side .hp-nav":".hp-menu-panel .hp-nav");
  assert.deepEqual(await nav.locator(".nk-side-title").allTextContents(),["Overview","Platforms","Data","About"]);
- assert.equal(await nav.locator("a").count(),16);
+ assert.equal(await nav.locator("a").count(),17); // +Briefing archive & PDFs (14 Dec 2026)
  assert.equal(await nav.locator('a[href="/intelligence-map/"]').textContent(),"Intelligence map");
  assert.equal(await page.locator(".nk-fresh:not(.hp-legend .nk-fresh)").count(),0,"freshness dots in an unbuilt page");
  if(width<1024){assert.ok((await page.locator(".hp-mtop summary").boundingBox()).height>=44,"menu button under 44px");}
