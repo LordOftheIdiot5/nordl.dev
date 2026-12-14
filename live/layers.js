@@ -119,7 +119,7 @@
 
   /* ---------- satellites (computed in the browser) ---------- */
   const sat = window.satellite;
-  let recs = null, lastSatCalc = 0, satDots = [], tracks = [];
+  let recs = null, lastSatCalc = 0, satDots = [], tracks = [], satEveryMs = 1000;
   function satRecords() {
     if (recs || !sat) return recs;
     const out = [];
@@ -150,6 +150,7 @@
 
   /* ---------- drawing ---------- */
   function projector(e) {
+    const k = e.pxScale || 1, ecx = e.cx / k, ecy = e.cy / k, er = e.radius / k;
     const a = e.lon * Math.PI / 180, b = e.lat * Math.PI / 180, ca = Math.cos(-a), sa = Math.sin(-a), cb = Math.cos(b), sb = Math.sin(b);
     return function (lat, lon, altKm) {
       const k = 1 + (altKm || 0) / 6371, la = lat * Math.PI / 180, lo = lon * Math.PI / 180;
@@ -157,15 +158,16 @@
       [x, z] = [ca * x + sa * z, -sa * x + ca * z];                       // rotY(-lon0), as earth.js
       [y, z] = [cb * y - sb * z, sb * y + cb * z];                        // rotX(+lat0)
       const behind = z < 0 && x * x + y * y < 1;
-      return {x: e.cx + x * e.radius, y: e.cy - y * e.radius, z, behind, front: z >= 0.08};
+      return {x: ecx + x * er, y: ecy - y * er, z, behind, front: z >= 0.08};
     };
   }
   const STYLE = {visual: "rgba(234,242,255,.8)", station: "#ffd34d"};
   let ctx = null;
   function draw(earth, now) {
     const cv = $("earthFx"); if (!cv || !earth || !earth.ready) return;
-    ctx = ctx || cv.getContext("2d");
-    ctx.clearRect(0, 0, cv.width, cv.height);
+    if (!ctx || ctx.canvas !== cv) ctx = cv.getContext("2d");
+    const k = earth.pxScale || 1;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.setTransform(k, 0, 0, k, 0, 0);
     const P = projector(earth), t = now.getTime(), pulse = (t % 2000) / 2000, still = document.body.classList.contains("still");
     // natural events: tracks first, then glyphs
     for (const e of events().list) {
@@ -204,7 +206,7 @@
       ctx.globalAlpha = Math.min(1, (p.z - 0.08) * 4); ctx.fillStyle = "#000a"; ctx.fillText(s, p.x + 13, p.y + 1); ctx.fillStyle = "#eaf2ff"; ctx.fillText(s, p.x + 12, p.y); ctx.globalAlpha = 1;
     }
     // satellites, computed from elements once a second
-    if (sat && t - lastSatCalc > 1000) { lastSatCalc = t; try { updateSatellites(now); } catch (e) { console.error(e); } }
+    if (sat && t - lastSatCalc > (satEveryMs || 1000)) { lastSatCalc = t; try { updateSatellites(now); } catch (e) { console.error(e); } }
     for (const d of satDots) {
       if (d.style === "station") continue;
       const p = P(d.lat, d.lon, d.alt); if (p.behind) continue;
@@ -252,10 +254,15 @@
     return out;
   }
 
-  async function refresh() {
-    await Promise.all(NAMES.map(load));
-    recs = null;   // new elements (daily): rebuild the SGP4 records
-    for (const f of [renderSpace, renderQuakes, renderEvents, renderKey]) { try { f(); } catch (e) { console.error(e); } }
+  // Each feed renders as soon as it arrives (no waiting on the slowest); onFeed(name) lets b01.js update the crawl.
+  const RENDER = {"space-weather": [renderSpace], "earthquakes": [renderQuakes], "natural-events": [renderEvents], "satellites": []};
+  function refresh(onFeed) {
+    return Promise.all(NAMES.map(name => load(name).then(() => {
+      if (name === "satellites") recs = null;   // new elements (daily): rebuild the SGP4 records
+      for (const f of RENDER[name].concat([renderKey])) { try { f(); } catch (e) { console.error(e); } }
+      if (onFeed) try { onFeed(name); } catch (e) { console.error(e); }
+    })));
   }
-  window.NordlLayers = {refresh, draw, crawl, feeds, meta};
+  function setQuality(tier) { satEveryMs = (tier && tier.satEveryMs) || 1000; }
+  window.NordlLayers = {refresh, draw, crawl, feeds, meta, setQuality};
 })();

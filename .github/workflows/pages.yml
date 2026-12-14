@@ -28,6 +28,7 @@ on:
       - 'home-pulse.js'
       - 'scripts/home-tiles-browser.cjs'
       - 'scripts/live_feeds.py'
+      - 'live/**'
       - 'scripts/apply_site_menu.py'
       - 'scripts/test_apply_site_menu.py'
   schedule:
