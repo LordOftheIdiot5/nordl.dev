@@ -10,6 +10,9 @@ Outputs in intelligence-map/:
 Renderer and data files are copied separately and must match the package's SHA256SUMS, except for the
 documented registry hook in map.js (see scripts/build_map_registry.py).
 
+The package's side panel is Stockwatch's menu; run scripts/apply_site_menu.py --site . afterwards so the page
+keeps the nordl.dev menu (the Pages build also runs it on every deploy).
+
 Usage: python scripts/prepare_intelligence_map.py /path/to/extracted-v13 [--site .]
 """
 import argparse
