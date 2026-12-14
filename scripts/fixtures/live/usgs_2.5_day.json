@@ -1,0 +1,141 @@
+{
+ "type": "FeatureCollection",
+ "metadata": {
+  "generated": 1797199095000,
+  "url": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson",
+  "title": "USGS Magnitude 2.5+ Earthquakes, Past Day",
+  "status": 200,
+  "api": "2.8.2",
+  "count": 3
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "mag": 5.4,
+    "place": "72 km ENE of Dingxi, China",
+    "time": 1797196401268,
+    "updated": 1797198524422,
+    "tz": null,
+    "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u61t",
+    "detail": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/us7000u61t.geojson",
+    "felt": 2,
+    "cdi": 2,
+    "mmi": 6.507,
+    "alert": "yellow",
+    "status": "reviewed",
+    "tsunami": 0,
+    "sig": 650,
+    "net": "us",
+    "code": "7000u61t",
+    "ids": ",us7000u61t,",
+    "sources": ",us,",
+    "types": ",dyfi,ground-failure,losspager,moment-tensor,origin,phase-data,shakemap,",
+    "nst": 106,
+    "dmin": 1.303,
+    "rms": 0.91,
+    "gap": 28,
+    "magType": "mww",
+    "type": "earthquake",
+    "title": "M 5.4 - 72 km ENE of Dingxi, China"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     105.3053,
+     35.9115,
+     10
+    ]
+   },
+   "id": "us7000u61t"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "mag": 4.3,
+    "place": "52 km NW of Tom\u00e9, Chile",
+    "time": 1797193895879,
+    "updated": 1797195809040,
+    "tz": null,
+    "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u61p",
+    "detail": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/us7000u61p.geojson",
+    "felt": null,
+    "cdi": null,
+    "mmi": null,
+    "alert": null,
+    "status": "reviewed",
+    "tsunami": 0,
+    "sig": 284,
+    "net": "us",
+    "code": "7000u61p",
+    "ids": ",us7000u61p,",
+    "sources": ",us,",
+    "types": ",origin,phase-data,",
+    "nst": 38,
+    "dmin": 1.657,
+    "rms": 0.64,
+    "gap": 147,
+    "magType": "mb",
+    "type": "earthquake",
+    "title": "M 4.3 - 52 km NW of Tom\u00e9, Chile"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -73.3616,
+     -36.2784,
+     35.597
+    ]
+   },
+   "id": "us7000u61p"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "mag": 3.1,
+    "place": "93 km NNE of Dawson City, Canada",
+    "time": 1797193879517,
+    "updated": 1797194340234,
+    "tz": null,
+    "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026yqqqgy",
+    "detail": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/aka2026yqqqgy.geojson",
+    "felt": null,
+    "cdi": null,
+    "mmi": null,
+    "alert": null,
+    "status": "reviewed",
+    "tsunami": 0,
+    "sig": 148,
+    "net": "ak",
+    "code": "a2026yqqqgy",
+    "ids": ",aka2026yqqqgy,",
+    "sources": ",ak,",
+    "types": ",origin,phase-data,",
+    "nst": 52,
+    "dmin": 0.8,
+    "rms": 1,
+    "gap": 177,
+    "magType": "ml",
+    "type": "earthquake",
+    "title": "M 3.1 - 93 km NNE of Dawson City, Canada"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -138.494,
+     64.792,
+     5
+    ]
+   },
+   "id": "aka2026yqqqgy"
+  }
+ ],
+ "bbox": [
+  -179.977,
+  -36.2784,
+  1.1,
+  179.9984,
+  64.792,
+  304.53
+ ]
+}

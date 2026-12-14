@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Nordl Live · global intelligence observatory (pilot)</title>
-<meta name="description" content="Nordl Live B01 pilot: Earth, energy, markets and commodities from Nordl's published data, with source, time and freshness on every number.">
-<link rel="stylesheet" href="live.css?v=b01a">
+<meta name="description" content="Nordl Live B01 pilot: Earth (earthquakes, natural events, space weather, station orbits), energy, markets and commodities from Nordl's published data, with source, time and freshness on every number.">
+<link rel="stylesheet" href="live.css?v=b01b">
 </head>
 <body>
 <div id="viewport">
@@ -21,11 +21,16 @@
 
   <section class="scene" id="scene-earth" aria-label="Earth now">
     <canvas id="earth" width="1920" height="1080" aria-hidden="true"></canvas>
+    <canvas id="earthFx" width="1920" height="1080" aria-hidden="true"></canvas>
     <div id="earthMarks" class="marks" aria-hidden="true"></div>
+    <ul class="layer-key" id="layerKey" aria-label="Globe layers"></ul>
     <aside class="panel earth-side">
       <h2>Day and night, now</h2>
       <div class="big" id="sunLine">—</div>
       <p class="muted" id="sunNote">Sub-solar point calculated from the clock.</p>
+      <section class="lv" id="swPanel" aria-label="Space weather"></section>
+      <section class="lv" id="eqPanel" aria-label="Earthquakes"></section>
+      <section class="lv" id="evPanel" aria-label="Natural events"></section>
       <h2>Exchanges on the globe</h2>
       <p class="muted" id="exNote">Average close-to-close move of tracked companies per exchange.</p>
       <ol class="ex-list" id="exList"></ol>
@@ -72,7 +77,9 @@
   </nav>
 </div>
 </div>
+<script src="vendor/satellite-7.2.0.min.js"></script>
 <script src="earth.js?v=b01a"></script>
-<script src="b01.js?v=b01a"></script>
+<script src="layers.js?v=b01b"></script>
+<script src="b01.js?v=b01b"></script>
 </body>
 </html>

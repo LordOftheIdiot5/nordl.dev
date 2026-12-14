@@ -1,6 +1,7 @@
 /* Nordl Live B01 pilot: scene rotation over data Nordl already publishes.
    Rules: every number shows its source and time; daily data is never called live; a feed that fails keeps
    its last good values and says so; nothing is invented to fill a gap.
+   The Earth scene also draws the Nordl Live feeds (layers.js: USGS, NOAA SWPC, NASA EONET, CelesTrak).
    URL options: ?scene=earth|energy|markets|commodities (pin one scene), ?dwell=20 (seconds per scene),
    ?obs=1 (clean output for OBS: no controls), ?motion=0 (no rotation or crawl). */
 (function () {
@@ -56,7 +57,7 @@
     finally { clearTimeout(timer); }
   }
   async function refresh() {
-    await Promise.all(Object.keys(FEEDS).map(load));
+    await Promise.all(Object.keys(FEEDS).map(load).concat(window.NordlLayers ? [NordlLayers.refresh()] : []));
     for (const f of [renderEnergy, renderMarkets, renderCommodities, renderEarthPanel, renderCrawl]) { try { f(); } catch (e) { console.error(e); } }
   }
 
@@ -101,8 +102,8 @@
       host.appendChild(d); exchangeMarks.push({d, at: m.at});
     }
     const date = data.signals && data.signals.marketComparisonDate;
-    $("exNote").textContent = list.length ? "Average close-to-close move of tracked companies per exchange · session " + (date || "unknown") + "." : "Exchange moves unavailable right now.";
-    $("exList").innerHTML = list.slice(0, 12).map(m => "<li><span>" + esc(m.name) + '</span><span class="' + cls(m.avg) + '">' + sign(m.avg) + '%</span><span class="n">' + m.n + "</span></li>").join("");
+    $("exNote").textContent = list.length ? "Average close-to-close move of tracked companies · session " + (date || "unknown") + "." : "Exchange moves unavailable right now.";
+    $("exList").innerHTML = list.slice(0, 6).map(m => "<li><span>" + esc(m.name) + '</span><span class="' + cls(m.avg) + '">' + sign(m.avg) + '%</span><span class="n">' + m.n + "</span></li>").join("");
     if (earth && earth.night === "unavailable") $("earthSrc").textContent = "Imagery: NASA Blue Marble (day). Night lights did not load; the night side is shown dimmed. Historical imagery, not a live picture.";
   }
   function sunText(now) {
@@ -115,6 +116,7 @@
     if (!earth) return;
     if (!STILL) earth.lon += dt * 0.004;   // 4° per second
     earth.draw(now);
+    if (window.NordlLayers) { try { NordlLayers.draw(earth, now); } catch (e) { console.error(e); } }
     const kept = [];
     for (const m of exchangeMarks) {
       const p = earth.project(m.at[0], m.at[1]);
@@ -304,7 +306,7 @@
 
   /* ---------- crawl ---------- */
   function renderCrawl() {
-    const items = [];
+    const items = window.NordlLayers ? NordlLayers.crawl() : [];
     const ec = data.econ;
     for (const [key, name] of COMMOD) { const s = ec && (ec.series || []).find(x => x.key === key); if (s && fin(s.value)) items.push("<span><b>" + esc(name) + "</b>" + fmt(s.value, 2) + " " + esc(String(s.unit).replace("USD/", "$/")) + "<em>EIA " + esc(s.period) + "</em></span>"); }
     const e = data.energy;

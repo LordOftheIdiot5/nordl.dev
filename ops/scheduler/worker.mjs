@@ -141,6 +141,7 @@ export const CHECKS = [
   { name: "stockwatch-scan", url: "https://stocks.nordl.dev/data/signals.json", field: "generated", maxHours: 3, weekdaysOnly: true },
   { name: "stockwatch-news", url: "https://stocks.nordl.dev/data/news-universe/index.json", field: "generated", maxHours: 6, weekdaysOnly: true },
   { name: "energy", url: "https://energy.nordl.dev/data/energy.json", field: "generated", maxHours: 3 },
+  { name: "nordl-live-feeds", url: "https://nordl.dev/data/live/index.json", field: "generatedAt", maxHours: 2 },
   { name: "crypto-daily", url: "https://crypto.nordl.dev/api/daily-prices", field: "generatedAt", maxHours: 30 },
 ];
 export async function freshness(now, fetcher = fetch, checks = CHECKS) {

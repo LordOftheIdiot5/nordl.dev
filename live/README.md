@@ -1,15 +1,16 @@
 # Nordl Live · B01 pilot
 
-A 1920×1080 broadcast page (`/live/`) that rotates four scenes over data Nordl already publishes. It adds no
-collector, schedule, provider or key: every number is read at page load (and every 5 minutes) from the public
-JSON of energy.nordl.dev and stocks.nordl.dev.
+A 1920×1080 broadcast page (`/live/`) that rotates four scenes over data Nordl already publishes. Every number is
+read at page load (and every 5 minutes) from public JSON: energy.nordl.dev, stocks.nordl.dev and, since the Nordl
+Live feeds (approved 13 Dec 2026), `nordl.dev/data/live/` (USGS, NOAA SWPC, NASA EONET, CelesTrak; no keys;
+`docs/NORDL-LIVE-FEEDS.md`).
 
 Rebuilt in this repository from the B01 description on stockwatch#534 (the original offline zip was not
 available). It continues B01 rather than replacing it, and keeps its URL controls.
 
 | Scene | Data (published file) | Cadence and label |
 |---|---|---|
-| Earth now | Sun position from the clock; exchange moves from `stocks.nordl.dev/data/signals.json` | Day/night is computed live; imagery is historical (NASA Blue Marble day, NASA GIBS VIIRS Black Marble 2016 night lights) |
+| Earth now | Sun position from the clock; exchange moves from `stocks.nordl.dev/data/signals.json`; `layers.js`: earthquakes (USGS), open natural events (NASA EONET), space weather panel (NOAA SWPC: Kp, solar wind, X-ray), ISS/Tiangong orbits and brightest satellites computed in the browser from CelesTrak elements (satellite.js 7.2.0, `vendor/`) | Day/night is computed live; imagery is historical. "Live" only within 60 min (USGS feed) or 30 min (SWPC 1-minute values); 3-hour Kp and daily EONET events are labelled as such; a last-good copy says so |
 | Nordic power system | `energy.nordl.dev/data/energy.json` (Statnett driftsdata, NVE reservoirs, Hva koster strømmen NO1 day-ahead), `fingrid-v1.json` (Fingrid, CC BY 4.0) | "Live" only for sub-90-minute operational data; weekly and day-ahead are labelled as such |
 | European companies | `signals.json` (Stockwatch daily scan) | Daily, close-to-close, dated session |
 | Oil, gas and fuels | `stocks.nordl.dev/data/economic-feeds.json` (U.S. EIA, public domain) | Daily, dated trading day; EIA publishes with a delay |
@@ -36,4 +37,5 @@ Keyboard: ← → change scene, space pauses.
 - 24-hour endurance and recovery run.
 - Video/broadcast redistribution rights per source (web display only so far). Nordic day-ahead prices and Statnett
   data are cleared for the Energy site's own display; YouTube or other monetised video needs a separate check.
-- Space scene (orbits, launches) needs new collectors (CelesTrak, Launch Library 2): held for owner approval.
+- Launches (Launch Library 2) stay held; see the terms table in `docs/NORDL-LIVE-FEEDS.md`. The four live feeds
+  are public domain except CelesTrak (freely available, no formal licence; owner to confirm before video).
