@@ -20,7 +20,7 @@
   if (P.get("obs") === "1") document.body.classList.add("obs");
   if (STILL) document.body.classList.add("still");
   const E = "https://energy.nordl.dev/data/", S = "https://stocks.nordl.dev/data/";
-  const FEEDS = {energy: E + "energy.json", fingrid: E + "fingrid-v1.json", econ: S + "economic-feeds.json", signals: S + "signals.json"};
+  const FEEDS = {energy: E + "energy.json", fingrid: E + "fingrid-v1.json", fingrid2: E + "fingrid-v2.json", econ: S + "economic-feeds.json", signals: S + "signals.json"};
   const data = {}, meta = {};
   const NS = "http://www.w3.org/2000/svg";
 
@@ -210,13 +210,23 @@
     $("flowSrc").textContent = "Statnett driftsdata (Nordic and Baltic system overview) · " + (checked ? "checked " + hhmm(checked) + " UTC" : "time unknown") + " · line width ∝ MW.";
     freshness($("flowFresh"), "live", checked, 90);
   }
+  /* C09: the eight-feed projection (fingrid-v2.json, public since 14 Dec 2026); fingrid-v1.json is the fallback. */
+  function finData() {
+    const v2 = data.fingrid2;
+    if (v2 && v2.schema_version === 2 && v2.publicAuthorized === true && Array.isArray(v2.feeds))
+      return {v2: true, rows: v2.feeds.flatMap(f => (f.points || []).filter(p => fin(p.value)).map(p => ({id: String(f.datasetId), time: p.time, value: p.value})))};
+    const f = data.fingrid;
+    return {v2: false, rows: (f && f.rows) || []};
+  }
+  const FIN_SRC = "Fingrid open data, CC BY 4.0 · 3-minute source observations · MW";
   function renderFinland() {
-    const f = data.fingrid, svg = $("finSvg"); svg.innerHTML = "";
-    const rows = (f && f.rows) || [];
+    const svg = $("finSvg"); svg.innerHTML = "";
+    const {v2, rows} = finData();
+    $("finSrc").textContent = FIN_SRC;
     if (!rows.length) { svg.innerHTML = '<text x="20" y="40" fill="#8ea3c7" font-size="18">Fingrid data unavailable right now.</text>'; unavailable($("gFin"), "Finland self-supply"); freshness($("finFresh"), "live", null); return; }
     const latest = new Date(Math.max(...rows.map(r => Date.parse(r.time))));
     const from = latest.getTime() - 24 * 3600e3;
-    const series = [["193", "Consumption", "var(--cyan)"], ["192", "Production", "var(--green)"], ["181", "Wind", "var(--wind)"], ["191", "Hydro", "var(--hydro)"]].map(([id, name, color]) => ({id, name, color,
+    const series = [["193", "Consumption", "var(--cyan)"], ["192", "Production", "var(--green)"], ["181", "Wind", "var(--wind)"], ["191", "Hydro", "var(--hydro)"]].concat(v2 ? [["188", "Nuclear", "var(--nuclear)"]] : []).map(([id, name, color]) => ({id, name, color,
       pts: rows.filter(r => r.id === id && fin(r.value) && Date.parse(r.time) >= from).map(r => [Date.parse(r.time), r.value]).sort((a, b) => a[0] - b[0])}));
     const maxV = Math.max(1, ...series.flatMap(s => s.pts.map(p => p[1]))) * 1.08;
     const X = t => 56 + (t - from) / (24 * 3600e3) * 790, Y = v => 360 - v / maxV * 320;
@@ -229,13 +239,24 @@
       el("path", {d, fill: "none", stroke: s.color, "stroke-width": s.id === "193" ? 3 : 2, "stroke-linejoin": "round"}, svg);
     }
     const lg = el("g", {class: "legend"}, svg);
-    series.forEach((s, i) => { el("rect", {x: 70 + i * 160, y: 12, width: 14, height: 4, rx: 2, fill: s.color}, lg); const t = el("text", {x: 92 + i * 160, y: 19}, lg); const last = s.pts[s.pts.length - 1]; t.textContent = s.name + (last ? " " + fmt(last[1] / 1000, 1) + " GW" : ""); });
+    const step = Math.min(160, 790 / series.length);
+    series.forEach((s, i) => { el("rect", {x: 66 + i * step, y: 12, width: 14, height: 4, rx: 2, fill: s.color}, lg); const t = el("text", {x: 88 + i * step, y: 19}, lg); const last = s.pts[s.pts.length - 1]; t.textContent = s.name + (last ? " " + fmt(last[1] / 1000, 1) + " GW" : ""); });
     freshness($("finFresh"), "live", latest, 90);
     const last = id => { const s = series.find(x => x.id === id); const p = s && s.pts[s.pts.length - 1]; return p ? p[1] : null; };
     const prod = last("192"), use = last("193");
+    // Extra feeds: only a value from the newest slot (never an older value standing in for now).
+    const now = id => { const r = rows.filter(x => x.id === id && fin(x.value) && Date.parse(x.time) === latest.getTime()); return r.length ? r[r.length - 1].value : null; };
+    // 194: Fingrid does not state the sign; checked against production minus consumption, negative = net import.
+    const net = v2 ? now("194") : null, nor = v2 ? now("187") : null, peak = v2 ? now("183") : null;
+    if (v2) {
+      const extra = [];
+      if (fin(nor)) extra.push("Finland–Norway line " + fmt(Math.abs(nor), 0) + " MW " + (nor < 0 ? "Norway → Finland" : nor > 0 ? "Finland → Norway" : ""));
+      if (fin(peak) && peak >= 1) extra.push("Peak-load reserve activated " + fmt(peak, 0) + " MW (includes winter trial runs)");
+      $("finSrc").textContent = FIN_SRC + (extra.length ? " · " + extra.join(" · ") : "");
+    }
     if (fin(prod) && fin(use) && use > 0) {
       const fr = gauge($("gFin"), {title: "Finland self-supply", value: fmt(prod / use * 100, 0), unit: "%", frac: Math.min(1, prod / use), color: "var(--cyan)",
-        sub: [["Production", fmt(prod / 1000, 1) + " GW"], ["Use", fmt(use / 1000, 1) + " GW"]], note: "Fingrid 3-minute observation · " + hhmm(latest) + " UTC · rest is imported"});
+        sub: [["Production", fmt(prod / 1000, 1) + " GW"], ["Use", fmt(use / 1000, 1) + " GW"]], note: "Fingrid 3-minute observation · " + hhmm(latest) + " UTC · " + (fin(net) ? "measured net " + (net < 0 ? "import " : "export ") + fmt(Math.abs(net) / 1000, 1) + " GW" : "rest is imported")});
       freshness(fr, "live", latest, 90);
     } else unavailable($("gFin"), "Finland self-supply");
   }
