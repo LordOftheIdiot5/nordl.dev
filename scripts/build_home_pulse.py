@@ -17,6 +17,8 @@ import io
 import json
 import re
 import sys
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -37,13 +39,30 @@ UA = "nordl-home-build/1 (+https://nordl.dev/)"
 e = html.escape
 
 
-def fetch(url, timeout=25):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
+RETRY_WAITS = (2, 6)  # seconds between attempts: a slow or briefly failing source gets three tries
+
+
+def fetch_once(url, timeout=20):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*", "Cache-Control": "no-cache"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         body = r.read(MAX_BYTES + 1)
     if len(body) > MAX_BYTES:
         raise ValueError("response too large")
     return body.decode("utf-8")
+
+
+def fetch(url, timeout=20, waits=RETRY_WAITS, sleep=time.sleep):
+    """GET with a per-attempt timeout and retries on network errors and 5xx/429 answers."""
+    for attempt in range(len(waits) + 1):
+        try:
+            return fetch_once(url, timeout)
+        except urllib.error.HTTPError as ex:
+            if ex.code < 500 and ex.code != 429 or attempt == len(waits):
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
+            if attempt == len(waits):
+                raise
+        sleep(waits[attempt])
 
 
 def site_check(url, timeout=25):
@@ -164,11 +183,40 @@ def map_html(en):
             f'<p class="nk-source">Day-ahead mean · NOK/kWh (NO), SEK/kWh (SE) · Nord Pool via hvakosterstrommen.no</p>')
 
 
+def session_date(data, reported):
+    """The session the figures describe. Stockwatch's `marketComparisonDate` is used when at least 20 reported
+    rows carry it; otherwise (14 Dec 2026: it said 11 Dec while 155 rows were dated 14 Dec) the date most of the
+    reported rows carry. Every figure is then computed only from rows of that one session."""
+    stated = data.get("marketComparisonDate")
+    if stated and sum(1 for c in reported if c.get("date") == stated) >= 20:
+        return stated
+    counts = collections.Counter(c.get("date") for c in reported if c.get("date"))
+    if not counts:
+        raise ValueError("no dated closes")
+    return counts.most_common(1)[0][0]
+
+
+# European venues have all closed by 17:00 UTC; a same-day scan before that describes a session still trading.
+CLOSE_UTC_HOUR = 17
+
+
+def session_label(session, generated):
+    """'4 Dec 2026 close', or '14 Dec 2026 session, 10:07 UTC' when the scan ran before the close that day."""
+    try:
+        g = dt.datetime.fromisoformat(str(generated).replace("Z", "+00:00")).astimezone(dt.timezone.utc)
+    except (TypeError, ValueError):
+        return f"{day(session)} close"
+    if g.date().isoformat() == str(session)[:10] and g.hour < CLOSE_UTC_HOUR:
+        return f"{day(session)} session, {g:%H:%M} UTC"
+    return f"{day(session)} close"
+
+
 def stocks_facts(data):
-    cmp_date = data["marketComparisonDate"]
-    rows = [c for c in data["companies"]
-            if c.get("date") == cmp_date and c.get("priceStatus") == "reported"
-            and isinstance(c.get("changePct"), (int, float)) and not isinstance(c.get("changePct"), bool)]
+    reported = [c for c in data["companies"]
+                if c.get("priceStatus") == "reported"
+                and isinstance(c.get("changePct"), (int, float)) and not isinstance(c.get("changePct"), bool)]
+    cmp_date = session_date(data, reported)
+    rows = [c for c in reported if c.get("date") == cmp_date]
     if len(rows) < 20:
         raise ValueError("too few dated closes")
     up = sum(1 for c in rows if c["changePct"] > 0)
@@ -188,6 +236,7 @@ def stocks_facts(data):
     for c in rows:
         venues.setdefault(c.get("exchange") or "Unknown", []).append(c["changePct"])
     return {"date": cmp_date, "updated": data.get("generated") or cmp_date, "n": len(rows), "up": up,
+            "label": session_label(cmp_date, data.get("generated")),
             "down": down, "flat": flat, "vol": vol, "best": best, "worst": worst,
             "big": sum(1 for c in rows if abs(c["changePct"]) >= 2),
             "avg": sum(c["changePct"] for c in rows) / len(rows),
@@ -315,14 +364,18 @@ def metric(big, small):
     return f'<span class="nk-big">{e(big)}</span><span class="nk-source">{e(small)}</span>'
 
 
-def freshness(iso, today, archive=False):
-    """Menu dot: fresh = newest data within 3 days, old = older (still dated), archive = not a live feed."""
+def freshness(iso, today, archive=False, daily_close=False):
+    """Menu dot: fresh = newest data within 3 days, old = older (still dated), archive = not a live feed.
+    daily_close: a close for yesterday (UTC) is the newest complete day, so it reads "latest close", not a date
+    that looks a day old (finding F5); the tile itself still names the exact day."""
     if archive:
         return '<span class="nk-fresh" data-fresh="archive"><span class="nk-dot"></span>archive</span>'
     d = dt.date.fromisoformat(str(iso)[:10])
     age = (today - d).days
     state = "fresh" if age <= 3 else "old"
     label = "today" if age <= 0 else f"{d.day} {d.strftime('%b')}"
+    if daily_close and 0 <= age <= 1:
+        label = "latest close"
     return f'<span class="nk-fresh" data-fresh="{state}"><span class="nk-dot"></span>{e(label)}</span>'
 
 
@@ -356,7 +409,7 @@ def render(f, today=None, now=None):
                f'<span style="flex:{st["down"]}" class="down"></span></div>')
         cards.append(kpi("European market breadth", f'{st["up"]} ▲ <small>·</small> {st["down"]} ▼',
                          f'of {st["n"]} listings with a dated close; {st["flat"]} unchanged.',
-                         f'Stockwatch observations · {day(st["date"])} close', bar))
+                         f'Stockwatch observations · {st["label"]}', bar))
     if bt:
         cards.append(kpi("Bitcoin, one year", f'{arrow(bt["yoy"])} {abs(bt["yoy"]):.0f}%',
                          f'${bt["close"]:,.0f} on {day(bt["date"])}; {abs(bt["from_peak"]):.0f}% below its '
@@ -384,7 +437,7 @@ def render(f, today=None, now=None):
                       f"{c['name']} moved {c['changePct']:+.2f}% on {c['rvol']:.1f}× usual volume",
                       f"{c['ticker']} on {c['exchange']}. The largest volume spike among moves of 2% or more.",
                       "Whether an issuer filing or news explains it.",
-                      f"Stockwatch · {day(st['date'])} close",
+                      f"Stockwatch · {st['label']}",
                       "https://stocks.nordl.dev/"))
     if se:
         r = se["latest"]
@@ -404,7 +457,7 @@ def render(f, today=None, now=None):
             for a, b, c, d, x, src, url in leads)
 
     if st:
-        s["plat-stocks"] = metric(f'{st["up"]} ▲ {st["down"]} ▼', f'{st["n"]} listings · {day(st["date"])} close')
+        s["plat-stocks"] = metric(f'{st["up"]} ▲ {st["down"]} ▼', f'{st["n"]} listings · {st["label"]}')
         s["fresh-stocks"] = freshness(st["updated"], today)
     if en and len(en.get("all", {})) >= 5:
         s["map"] = map_html(en)
@@ -420,7 +473,7 @@ def render(f, today=None, now=None):
         s["fresh-sentinel"] = freshness(se["latest"]["date"], today, archive=True)
     if bt:
         s["plat-crypto"] = metric(f'${bt["close"]:,.0f}', f'Bitcoin · {day(bt["date"])} close · {bt["yoy"]:+.0f}% in a year')
-        s["fresh-crypto"] = freshness(bt["date"], today)
+        s["fresh-crypto"] = freshness(bt["date"], today, daily_close=True)
 
     ds = []
     if en:
@@ -430,7 +483,7 @@ def render(f, today=None, now=None):
     if st:
         ds.append(("Markets", "European listing observations",
                    f"{st['n']} dated closes on the latest session · sector and venue tags",
-                   f"{day(st['date'])} close", "https://stocks.nordl.dev/stocks.html"))
+                   st["label"], "https://stocks.nordl.dev/stocks.html"))
     if nw:
         ds.append(("Markets", "Issuer news and filings archive",
                    f"{fmt_int(nw['articles'])} articles with issuer, date and original link",
@@ -567,20 +620,22 @@ def energy_tile(en, now, today):
 
 def render_tiles(f, today, now):
     out = {}
+    last_good = {k: v for k, v in (f.get("_last_good") or {}).items() if k not in f}
+    f = dict(f, **{k: v["facts"] for k, v in last_good.items()})
     st, en, bt, se, le, rg, tr, ww = (f.get(k) for k in ("stocks", "energy", "btc", "sentinel", "leivro",
                                                           "registry", "trader", "wickerwood"))
     if st:
         out["stocks"] = tile(freshness(st["updated"], today), fmt_int(st["big"]), "listings moved 2% or more",
                              g_venues(st["venues"]),
-                             f"Average move {st['avg']:+.2f}% across {st['n']} listings at the {day(st['date'])} "
-                             f"close: {st['up']} up, {st['down']} down.",
-                             f"Stockwatch hourly scan · {day(st['date'])} close")
+                             f"Average move {st['avg']:+.2f}% across {st['n']} listings at the {st['label']}: "
+                             f"{st['up']} up, {st['down']} down.",
+                             f"Stockwatch hourly scan · {st['label']}")
     if en and en.get("hourly"):
         out["energy"] = energy_tile(en, now, today)
     if bt and len(bt.get("month") or []) >= 5:
         m = bt["month"]
         chg = (m[-1][1] / m[0][1] - 1) * 100
-        out["crypto"] = tile(freshness(bt["date"], today), f"${bt['close']:,.0f}",
+        out["crypto"] = tile(freshness(bt["date"], today, daily_close=True), f"${bt['close']:,.0f}",
                              f"Bitcoin daily close, {day(bt['date'])}",
                              g_line([p[1] for p in m], "Bitcoin daily closes over the last 30 days"),
                              f"{arrow(chg)} {abs(chg):.1f}% since {day(m[0][0].isoformat())}; {abs(bt['from_peak']):.0f}% below the "
@@ -624,7 +679,61 @@ def render_tiles(f, today, now):
                                  "Folk-horror village defence game by Loti Studios"
                                  + (f"; site last changed {day(ww['changed'])}." if ww["changed"] else "."),
                                  f"loti.nordl.dev · checked {day(today.isoformat())}", state="status")
+    for key, lg in last_good.items():  # honest last-good: the tile says the figure is from an earlier read
+        k = FACT_TILE.get(key)
+        if out.get(k):
+            out[k] = out[k].replace('<span class="hp-tile-line">', '<span class="hp-tile-line">'
+                                    f'Last good read {e(day(lg["read_at"]))}; the source could not be read at this '
+                                    'build. ', 1).replace('data-state="live"', 'data-state="last-good"', 1)
     return {f"tile-{k}": out.get(k) or tile_unavailable(k, today) for k in TILES}
+
+
+# ------------------------------------------------------------- last good read
+# Facts that were read successfully are published with the site (data/home-pulse-last-good.json). When a source
+# cannot be read at a later build, its tile may show the previous facts for up to LAST_GOOD_DAYS, saying so, and
+# with the figure's own date; after that the tile is "Unavailable".
+
+LAST_GOOD_URL = "https://nordl.dev/data/home-pulse-last-good.json"
+LAST_GOOD_PATH = "data/home-pulse-last-good.json"
+LAST_GOOD_DAYS = 3
+FACT_TILE = {"stocks": "stocks", "energy": "energy", "btc": "crypto", "sentinel": "sentinel", "leivro": "leivro",
+             "registry": "map", "trader": "trader"}
+
+
+def _jsonable(x):
+    if isinstance(x, (dt.date, dt.datetime)):
+        return x.isoformat()
+    raise TypeError(type(x).__name__)
+
+
+def last_good_doc(facts, previous, now):
+    """Merge this build's facts over the previous file: {schema, sources: {key: {read_at, facts}}}."""
+    sources = dict((previous or {}).get("sources") or {})
+    for key in FACT_TILE:
+        if key in facts:
+            sources[key] = {"read_at": now.isoformat(timespec="seconds"), "facts": facts[key]}
+    return {"schema": 1, "generated": now.isoformat(timespec="seconds"), "sources": sources}
+
+
+def load_last_good(doc, now):
+    """{key: {read_at, facts}} for entries read within LAST_GOOD_DAYS; bad entries are ignored."""
+    out = {}
+    if not isinstance(doc, dict) or doc.get("schema") != 1:
+        return out
+    for key, v in (doc.get("sources") or {}).items():
+        try:
+            if key not in FACT_TILE or not isinstance(v.get("facts"), dict):
+                continue
+            read_at = dt.datetime.fromisoformat(v["read_at"])
+            if not dt.timedelta(0) <= now - read_at <= dt.timedelta(days=LAST_GOOD_DAYS):
+                continue
+            facts = dict(v["facts"])
+            if key == "btc":
+                facts["month"] = [(dt.date.fromisoformat(d), num(c)) for d, c in facts.get("month") or []]
+            out[key] = {"read_at": v["read_at"], "facts": facts}
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    return out
 
 
 def apply(page, slots, stamp):
@@ -676,15 +785,29 @@ def main(argv=None):
     p.add_argument("--site", type=Path, required=True, help="staged site folder containing index.html")
     a = p.parse_args(argv)
     facts, errors = collect()
+    now = dt.datetime.now(dt.timezone.utc)
+    try:
+        previous = json.loads(fetch(LAST_GOOD_URL))
+    except Exception:
+        previous = None
+    last_good = load_last_good(previous, now)
+    used = sorted(k for k in last_good if k in errors)
     index = a.site / "index.html"
     try:
-        slots = render(facts)
+        out = a.site / LAST_GOOD_PATH
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(last_good_doc(facts, previous, now), default=_jsonable, separators=(",", ":")),
+                       encoding="utf-8")
+    except Exception as ex:
+        print(f"::warning::Last-good file not written ({type(ex).__name__}).")
+    try:
+        slots = render(dict(facts, _last_good=last_good), now=now)
         stamp = day(dt.datetime.now(dt.timezone.utc).isoformat()) + " (UTC)"
         index.write_text(apply(index.read_text(encoding="utf-8"), slots, stamp), encoding="utf-8")
     except Exception as ex:  # keep the committed fallbacks rather than block the deploy
         print(f"::warning::Homepage figures not rendered ({type(ex).__name__}); fallbacks kept.")
         return 0
-    print(json.dumps({"rendered": sorted(slots), "failedSources": errors}))
+    print(json.dumps({"rendered": sorted(slots), "failedSources": errors, "lastGoodUsed": used}))
     return 0
 
 
