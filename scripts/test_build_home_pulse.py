@@ -266,6 +266,72 @@ class Tiles(unittest.TestCase):
         with self.assertRaises(ValueError):
             hp.registry_facts(dict(REGISTRY, schema=2))
 
+    def test_stated_session_that_disagrees_with_the_rows_uses_the_rows_session(self):
+        # 14 Dec 2026: signals.json said marketComparisonDate 11 Dec while 155 reported rows were dated 14 Dec.
+        rows = [dict(company(i, 1.0 if i % 2 else -1.0), date="2026-12-14") for i in range(30)]
+        rows += [dict(company(90 + i, 3.0), date="2026-12-11") for i in range(4)]
+        st = hp.stocks_facts({"marketComparisonDate": "2026-12-11", "generated": "2026-12-14T17:07:00+00:00",
+                              "companies": rows})
+        self.assertEqual((st["date"], st["n"]), ("2026-12-14", 30))
+        self.assertEqual(st["label"], "14 Dec 2026 close")
+
+    def test_same_day_scan_before_the_close_is_labelled_a_session(self):
+        self.assertEqual(hp.session_label("2026-12-14", "2026-12-14T10:07:00+00:00"), "14 Dec 2026 session, 10:07 UTC")
+        self.assertEqual(hp.session_label("2026-12-11", "2026-12-14T10:07:00+00:00"), "11 Dec 2026 close")
+        self.assertEqual(hp.session_label("2026-12-11", None), "11 Dec 2026 close")
+
+    def test_fetch_retries_network_errors_and_5xx_then_gives_up(self):
+        calls, waits = [], []
+        def once(url, timeout):
+            calls.append(url)
+            if len(calls) < 3:
+                raise hp.urllib.error.URLError("timed out")
+            return "ok"
+        orig = hp.fetch_once
+        hp.fetch_once = once
+        try:
+            self.assertEqual(hp.fetch("u", sleep=waits.append), "ok")
+            self.assertEqual(waits, [2, 6])
+            calls.clear()
+            def not_found(url, timeout):
+                calls.append(url)
+                raise hp.urllib.error.HTTPError(url, 404, "nf", None, None)
+            hp.fetch_once = not_found
+            with self.assertRaises(hp.urllib.error.HTTPError):
+                hp.fetch("u", sleep=waits.append)
+            self.assertEqual(len(calls), 1)  # a 404 is not retried
+        finally:
+            hp.fetch_once = orig
+
+    def test_daily_close_for_yesterday_reads_latest_close(self):
+        today = hp.dt.date(2026, 12, 14)
+        self.assertIn(">latest close<", hp.freshness("2026-12-13", today, daily_close=True))
+        self.assertIn(">12 Dec<", hp.freshness("2026-12-12", today, daily_close=True))
+        self.assertIn(">13 Dec<", hp.freshness("2026-12-13", today))
+
+    def test_failed_source_shows_its_last_good_read_marked_as_such(self):
+        good, _ = hp.collect(lambda url: FIXTURES[url], lambda url: SITE_UP)
+        read = hp.dt.datetime(2026, 12, 6, 6, 0, tzinfo=hp.dt.timezone.utc)
+        doc = json.loads(json.dumps(hp.last_good_doc(good, None, read), default=hp._jsonable))
+        def getter(url):
+            if url in (hp.SOURCES["signals"], hp.SOURCES["btc"]):
+                raise OSError("down")
+            return FIXTURES[url]
+        facts, errors = hp.collect(getter, lambda url: SITE_UP)
+        self.assertIn("stocks", errors)
+        slots = hp.render(dict(facts, _last_good=hp.load_last_good(doc, NOW)), NOW.date(), NOW)
+        stocks = slots["tile-stocks"]
+        self.assertIn('data-state="last-good">1</span>', stocks)
+        self.assertIn("Last good read 6 Dec 2026; the source could not be read at this build.", stocks)
+        month = hp.load_last_good(doc, NOW)["btc"]["facts"]["month"]  # dates survive the JSON round trip
+        self.assertIsInstance(month[0][0], hp.dt.date)
+        self.assertIn('data-state="live"', slots["tile-energy"])   # a source read now is not marked
+        self.assertNotIn("Last good", slots["tile-energy"])
+        # older than LAST_GOOD_DAYS: the tile is unavailable, never an old figure
+        late = NOW + hp.dt.timedelta(days=hp.LAST_GOOD_DAYS + 1)
+        self.assertEqual(hp.load_last_good(doc, late), {})
+        self.assertEqual(hp.load_last_good({"schema": 2}, NOW), {})
+
     def test_tile_text_is_escaped(self):
         bad = dict(SENTINEL, records=[dict(SENTINEL["records"][0], name="<script>x</script>")])
         t = hp.render({"sentinel": hp.sentinel_facts(bad)}, hp.dt.date(2026, 12, 13))["tile-sentinel"]
