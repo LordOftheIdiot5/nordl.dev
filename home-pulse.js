@@ -173,10 +173,15 @@
         const el=tile.querySelector(".hp-tile-"+k);
         if(el)el.textContent=v;
       }
-      const badge=tile.querySelector(".hp-tile-fresh");
-      if(badge){
+      let badge=tile.querySelector(".hp-tile-fresh");
+      if(!badge){
+        badge=tag("span","","hp-tile-fresh");
+        tile.querySelector(".hp-tile-name").after(badge);
+      }
+      {
         const mark=tag("span",day(r.date),"nk-fresh");
         mark.dataset.fresh=Date.now()-Date.parse(r.date)<48*36e5?"fresh":"old";
+        mark.prepend(tag("span","","nk-dot"));
         badge.replaceChildren(mark);
       }
       const amount=tile.querySelector(".hp-tile-value");
