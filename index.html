@@ -18,7 +18,7 @@
   <meta name="robots" content="index,follow">
   <meta name="theme-color" content="#0a101b">
   <link rel="stylesheet" href="kit/v1/nordl-kit.css?v=1.0">
-  <link rel="stylesheet" href="home-v3.css?v=h04">
+  <link rel="stylesheet" href="home-v3.css?v=h06">
   <meta name="google-adsense-account" content="ca-pub-8277014667878301">
 </head>
 <body class="hp">
@@ -66,37 +66,56 @@
         <div class="hp-bar-actions">
           <a class="nk-button nk-button--ghost hp-desktop-only" href="#datasets">Datasets</a>
           <a class="nk-button hp-work-btn" href="#work">Work with Nordl</a>
-          <a class="nk-button nk-button--ghost hp-mobile-only" href="/intelligence/">Daily intelligence</a>
         </div>
       </div>
 
       <section class="hp-hero" aria-labelledby="main-title">
-        <h1 id="main-title">Independent intelligence on markets, energy, products and&nbsp;risk.</h1>
-        <p class="hp-lede">Five specialist research platforms and the datasets behind them. Every figure carries its source and date, and anything we can't verify is shown as missing, never guessed.</p>
+        <h1 id="main-title">Today at Nordl</h1>
+        <div class="hp-quick">
+          <a class="nk-button" href="/live/"><span class="nk-dot" aria-hidden="true"></span>Nordl Live</a>
+          <a class="nk-button nk-button--ghost" href="/intelligence/"><span class="hp-mobile-only">Daily intelligence</span><span class="hp-desktop-only">Daily briefing</span> <span aria-hidden="true">↗</span></a>
+        </div>
+        <article class="hp-story" aria-label="In focus"><!--P:story--><div class="hp-story-copy">
+          <p class="nk-label">In focus</p><h2>Latest briefing</h2>
+          <p>No new market or power summary is available for today. Check the dates on the latest readings below.</p>
+        </div><div class="hp-story-data"><a href="/intelligence/">Read the briefing ↗</a></div><!--/P:story--></article>
         <figure class="hp-map" aria-labelledby="map-title"><!--P:map--><figcaption id="map-title" class="nk-label">Nordic power map</figcaption><p class="nk-source">Today's zone prices appear here when the site is built from Nordl Energy's published data.</p><!--/P:map--></figure>
-        <nav class="hp-start" aria-label="Start a research task">
+        <nav class="hp-start" aria-label="Key figures and research tools">
           <div class="hp-start-main">
-            <a href="https://stocks.nordl.dev/"><strong>Research companies and markets</strong><small>Stockwatch</small><span aria-hidden="true">↗</span></a>
-            <a href="https://energy.nordl.dev/"><strong>Follow power, hydro and gas</strong><small>Energy</small><span aria-hidden="true">↗</span></a>
-            <a href="https://leivro.com/"><strong>Find and compare products</strong><small>Leivro</small><span aria-hidden="true">↗</span></a>
+            <div class="hp-signal" data-topic="stocks">
+              <a href="https://stocks.nordl.dev/"><strong>Average market move</strong><small><!--P:start-stocks-->Unavailable · Open Stockwatch<!--/P:start-stocks--></small></a>
+              <a class="hp-origin" href="https://stocks.nordl.dev/data/signals.json">Stockwatch data ↗</a>
+            </div>
+            <div class="hp-signal" data-topic="energy">
+              <a href="https://energy.nordl.dev/"><strong>Norwegian power</strong><small><!--P:start-energy-->Unavailable · Open Energy<!--/P:start-energy--></small></a>
+              <a class="hp-origin" href="https://energy.nordl.dev/data/energy.json">Energy data ↗</a>
+            </div>
+            <div class="hp-signal" data-topic="btc">
+              <a href="https://crypto.nordl.dev/"><strong>Bitcoin</strong><small><!--P:start-btc-->Unavailable · Open Crypto<!--/P:start-btc--></small></a>
+              <!--P:btc-source--><a class="hp-origin" href="https://crypto.nordl.dev/">Crypto sources ↗</a><!--/P:btc-source-->
+            </div>
           </div>
           <div class="hp-start-more">
-            <a href="https://sentinel.nordl.dev/"><strong>Legal &amp; risk</strong><small>Sentinel</small></a>
-            <a href="https://crypto.nordl.dev/"><strong>Digital assets</strong><small>Crypto</small></a>
+            <a href="#overview">All platforms ↓</a>
+            <a href="#today">Key figures ↓</a>
+            <a href="#leads">Research leads ↓</a>
+            <a href="#globe-title">Map ↓</a>
+            <a href="https://sentinel.nordl.dev/">Legal &amp; risk ↗</a>
+            <a href="https://leivro.com/"><span>Products ↗</span><small><!--P:start-leivro-->Leivro<!--/P:start-leivro--></small></a>
           </div>
         </nav>
       </section>
 
       <section class="hp-section hp-globe" aria-labelledby="globe-title">
-        <div class="hp-head"><div><p class="nk-label">Intelligence map</p><h2 id="globe-title">Companies, supply links and resources on one globe</h2></div><a class="nk-button nk-button--ghost" href="/intelligence-map/">Open the full map</a></div>
+        <div class="hp-head"><div><p class="nk-label">Intelligence map</p><h2 id="globe-title">Companies and supply links</h2></div><a class="nk-button nk-button--ghost" href="/intelligence-map/">Open the full map</a></div>
         <iframe id="hp-globe-frame" class="hp-globe-frame" src="/intelligence-map/globe.html" title="Nordl intelligence globe: companies by exchange, documented supply links and mineral geography"></iframe>
         <p class="nk-source">Companies tracked by Stockwatch, placed by exchange (unlisted companies are listed, not placed); documented supply relationships; USGS mineral geography. Sources and coverage are listed under the map.</p>
       </section>
 
       <section class="hp-section hp-pulse" aria-labelledby="pulse-title">
-        <div class="hp-head">
-          <div><p class="nk-label">Live across Nordl</p><h2 id="pulse-title">Everything we build, as it moves</h2></div>
-          <p class="hp-note">One number per site, read from what that site publishes, with its source, its date and a freshness dot. A feed that can't be read says so; nothing is filled in.</p>
+        <div id="overview" class="hp-head">
+          <div><p class="nk-label">Across Nordl</p><h2 id="pulse-title">Latest figures by platform</h2></div>
+          <p class="hp-note">Select a figure to open its source. Check the date on each card for the latest available reading.</p>
         </div>
         <div class="hp-tiles">
           <a class="hp-tile" data-tile="stocks" href="https://stocks.nordl.dev/"><span class="hp-tile-name"><span class="nk-dot"></span>Stockwatch<small>Markets</small></span><!--P:tile-stocks--><span class="hp-tile-value" data-state="unbuilt">Unavailable</span><span class="hp-tile-unit">not yet built</span><span class="hp-tile-graph is-empty" aria-hidden="true"></span><span class="hp-tile-line">This figure is added when the site is built from Stockwatch's signals file.</span><span class="hp-tile-src">Open the page for its own dated figures</span><!--/P:tile-stocks--></a>

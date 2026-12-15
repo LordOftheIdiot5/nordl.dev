@@ -169,13 +169,13 @@ def map_html(en):
             lo, hi = min(by_cur[cur]), max(by_cur[cur])
             t = 0 if hi == lo else (v - lo) / (hi - lo)
             colour = MAP_RAMP[min(len(MAP_RAMP) - 1, int(t * (len(MAP_RAMP) - 1) + 0.5))]
-            cls = "hp-zone" + (" is-light" if t < 0.45 else "") + (" is-peak" if k == peak else "")
+            cls = "hp-zone" + (" is-light" if colour in MAP_RAMP[:3] else "") + (" is-peak" if k == peak else "")
             cells.append(f'<span class="{cls}" style="background:{colour}" title="{e(label)}">'
                          f'<b>{e(k)}</b><span>{v:.2f}</span></span>')
     rows = "".join(f"<tr><th scope=\"row\">{e(k)} {e(zones[k][0])}</th><td>{zones[k][2]:.2f} {e(zones[k][1])}/kWh</td></tr>"
                    for k in sorted(zones))
-    return (f'<div class="hp-map-head"><figcaption id="map-title" class="nk-label">Nordic power today</figcaption>'
-            f'<span class="nk-fresh" data-fresh="fresh"><span class="nk-dot"></span>{e(day(en["date"]))}</span></div>'
+    return (f'<div class="hp-map-head"><figcaption id="map-title" class="nk-label">Nordic power</figcaption>'
+            f'<span class="nk-source">{e(day(en["date"]))}</span></div>'
             f'<div class="hp-map-grid" role="img" aria-label="Day-ahead mean price by bidding zone; '
             f'{e(peak)} is the most expensive Norwegian zone">{"".join(cells)}</div>'
             f'<div class="hp-map-scale"><span class="nk-source">cheap</span><i></i><span class="nk-source">expensive</span></div>'
@@ -383,6 +383,88 @@ def arrow(x):
     return "▲" if x > 0 else ("▼" if x < 0 else "•")
 
 
+def overview(f, today):
+    """Summarize the same observations as the platform tiles, even without JavaScript."""
+    slots = {}
+    cached = f.get("_last_good") or {}
+
+    def signal(key, format_reading):
+        retained = cached.get(key) if key not in f else None
+        row = retained["facts"] if retained else f.get(key)
+        if not row:
+            return
+        value, note, date, chart = format_reading(row)
+        warning = (f'<span class="hp-retained">Last good read {e(day(retained["read_at"]))} · source unavailable</span>'
+                   if retained else "")
+        slots["start-" + key] = (f'<b>{e(value)}</b><span class="hp-description">{e(note)}</span>'
+                                f'<span class="hp-asof">{e(date)}</span>{warning}{chart}')
+
+    def markets(st):
+        note = f'{st["up"]} up · {st["down"]} down · {st["flat"]} flat'
+        chart = ""
+        if st.get("best") and st.get("worst") and st["best"][0] != st["worst"][0]:
+            chart = '<span class="hp-range">' + "".join(
+                f'<span>{e(name)} <em>{change:+.2f}%</em></span>'
+                for name, change in (st["best"], st["worst"])) + "</span>"
+        return f'{st["avg"]:+.2f}%', note, st["label"], chart
+
+    def power(en):
+        zone, label, price, date = en["hi"]
+        prices = [v[1] for v in en["zones"].values()]
+        return (f'{price:.2f} NOK/kWh', f'Highest average · {label.split(" & ")[0]} ({zone})',
+                day(date), g_bars(prices, "Daily mean prices from NO1 to NO5", prices.index(max(prices)),
+                                  signed=min(prices) < 0))
+
+    def bitcoin(bt):
+        series = bt.get("month") or []
+        url = SOURCES["btc_daily" if bt["source"] == "Alchemy daily close" else "btc"]
+        slots["btc-source"] = f'<a class="hp-origin" href="{e(url)}">Bitcoin data ↗</a>'
+        note = "Daily close in USD"
+        graph = ""
+        if len(series) > 1 and series[0][1] > 0:
+            note = f'{(bt["close"] / series[0][1] - 1) * 100:+.1f}% since {day(series[0][0].isoformat())}'
+            graph = g_line([v for _, v in series], "Bitcoin daily closes in US dollars")
+        return f'${bt["close"]:,.0f}', note, day(bt["date"]) + " close", graph
+
+    signal("stocks", markets)
+    signal("energy", power)
+    signal("btc", bitcoin)
+    le = f.get("leivro")
+    if le:
+        slots["start-leivro"] = f'{fmt_int(le["total"])} source records · {e(day(le["date"]))}'
+
+    # A fresh retrieval of an old session must never become today's lead.
+    st, en = f.get("stocks"), f.get("energy")
+    if st and st["date"] == today.isoformat():
+        up, down, flat = st["up"], st["down"], st["flat"]
+        if up == down:
+            title = f'Equal numbers of listings rose and fell across {st["n"]} tracked listings'
+        else:
+            title = f'{max(up, down)} of {st["n"]} tracked listings {"rose" if up > down else "fell"}'
+        body = f'{st["big"]} moved at least 2% in either direction.'
+        mover = st.get("vol")
+        if mover and mover.get("name") and mover["rvol"] > 1:
+            body += (f' {mover["name"]} moved {mover["changePct"]:+.2f}% on '
+                     f'{mover["rvol"]:.1f}× its usual trading volume. The cause is unconfirmed.')
+        caption, source = "Stockwatch · " + st["label"], SOURCES["signals"]
+        chart = (f'<div class="hp-breadth" aria-hidden="true"><span class="up" style="flex:{up}"></span>'
+                 f'<span class="flat" style="flex:{flat}"></span><span class="down" style="flex:{down}"></span></div>'
+                 f'<div class="hp-key"><span>{up} up</span><span>{flat} flat</span><span>{down} down</span></div>')
+    elif en and en["hi"][3] == en["lo"][3] == today.isoformat():
+        high, low = en["hi"], en["lo"]
+        title = f'Norway’s power price gap reached {high[2]-low[2]:.2f} NOK/kWh'
+        body = (f'Daily averages ranged from {low[2]:.2f} in {low[0]} to {high[2]:.2f} in {high[0]}. '
+                'These are day-ahead prices. Household bills also depend on grid fees and taxes.')
+        caption, source = "Nord Pool via Nordl Energy · " + day(high[3]), SOURCES["energy"]
+        chart = ""
+    else:
+        return slots
+    slots["story"] = (f'<div class="hp-story-copy"><p class="nk-label">{e(caption)}</p>'
+                      f'<h2>{e(title)}</h2><p>{e(body)}</p></div>'
+                      f'<div class="hp-story-data">{chart}<a href="{e(source)}">View source data ↗</a></div>')
+    return slots
+
+
 def render(f, today=None, now=None):
     """f: dict of computed facts (missing keys = failed source). Returns {slot: html}."""
     now = now or dt.datetime.now(dt.timezone.utc)
@@ -390,11 +472,13 @@ def render(f, today=None, now=None):
     s = {}
     en, st, bt, se, le, nw = (f.get(k) for k in ("energy", "stocks", "btc", "sentinel", "leivro", "news"))
 
+    s.update(overview(f, today))
+
     cards = []
     if en and en["ratio"]:
         cards.append(kpi("Nordic power, south vs north",
                          f'{en["hi"][2]:.2f} <small>vs</small> {en["lo"][2]:.2f}',
-                         f'NOK/kWh today in {en["hi"][0]} ({en["hi"][1]}) and {en["lo"][0]} ({en["lo"][1]}): '
+                         f'NOK/kWh on {day(en["date"])} in {en["hi"][0]} ({en["hi"][1]}) and {en["lo"][0]} ({en["lo"][1]}): '
                          f'about {en["ratio"]:.0f}× apart.',
                          f'Day-ahead mean · Nord Pool via hvakosterstrommen.no · {day(en["date"])}'))
     if en:
@@ -426,7 +510,7 @@ def render(f, today=None, now=None):
         leads.append(("Energy", "Observed",
                       f"{k} reservoirs are {abs(vs) * 100:.0f} points below normal",
                       f"{k} is {fill * 100:.1f}% full against a {normal * 100:.1f}% normal; {b[0]} is "
-                      f"{b[3] * 100:+.0f} points. Today's highest Norwegian price is {en['hi'][2]:.2f} NOK/kWh "
+                      f"{b[3] * 100:+.0f} points. The highest Norwegian daily mean was {en['hi'][2]:.2f} NOK/kWh "
                       f"in {en['hi'][0]}.",
                       "Inflow outlook and transmission limits between zones.",
                       f"NVE week {en['res_week']} · Nord Pool {day(en['date'])}",
@@ -802,7 +886,7 @@ def main(argv=None):
         print(f"::warning::Last-good file not written ({type(ex).__name__}).")
     try:
         slots = render(dict(facts, _last_good=last_good), now=now)
-        stamp = day(dt.datetime.now(dt.timezone.utc).isoformat()) + " (UTC)"
+        stamp = day(now.isoformat()) + now.strftime(" · %H:%M UTC")
         index.write_text(apply(index.read_text(encoding="utf-8"), slots, stamp), encoding="utf-8")
     except Exception as ex:  # keep the committed fallbacks rather than block the deploy
         print(f"::warning::Homepage figures not rendered ({type(ex).__name__}); fallbacks kept.")

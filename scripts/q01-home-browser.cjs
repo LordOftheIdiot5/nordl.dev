@@ -20,13 +20,15 @@ try{for(const width of [320,390,768,1440,1920]){
  assert.equal(side,width>=1024);assert.equal(menuBtn,width<1024);
  const nav=page.locator(width>=1024?".hp-side .hp-nav":".hp-menu-panel .hp-nav");
  assert.deepEqual(await nav.locator(".nk-side-title").allTextContents(),["Overview","Platforms","Data","About"]);
- assert.equal(await nav.locator("a").count(),17); // +Briefing archive & PDFs (14 Dec 2026)
+ assert.equal(await nav.locator("a").count(),17);
+ assert.deepEqual(await page.locator(".hp-quick a").evaluateAll(xs=>xs.map(x=>x.getAttribute("href"))),["/live/","/intelligence/"]);
  assert.equal(await nav.locator('a[href="/intelligence-map/"]').textContent(),"Intelligence map");
  assert.equal(await page.locator(".nk-fresh:not(.hp-legend .nk-fresh)").count(),0,"freshness dots in an unbuilt page");
  if(width<1024){assert.ok((await page.locator(".hp-mtop summary").boundingBox()).height>=44,"menu button under 44px");}
- // Start panel: three primary tasks, then the two specialist platforms.
- assert.deepEqual(await page.locator(".hp-start-main a").evaluateAll(xs=>xs.map(x=>x.getAttribute("href"))),["https://stocks.nordl.dev/","https://energy.nordl.dev/","https://leivro.com/"]);
- assert.deepEqual(await page.locator(".hp-start-more a").evaluateAll(xs=>xs.map(x=>x.getAttribute("href"))),["https://sentinel.nordl.dev/","https://crypto.nordl.dev/"]);
+ // Every signal links to its platform and underlying data.
+ assert.deepEqual(await page.locator(".hp-signal>a:first-child").evaluateAll(xs=>xs.map(x=>x.getAttribute("href"))),["https://stocks.nordl.dev/","https://energy.nordl.dev/","https://crypto.nordl.dev/"]);
+ assert.equal(await page.locator(".hp-signal .hp-origin").count(),3);
+ assert.deepEqual(await page.locator(".hp-start-more a").evaluateAll(xs=>xs.map(x=>x.getAttribute("href"))),["#overview","#today","#leads","#globe-title","https://sentinel.nordl.dev/","https://leivro.com/"]);
  // Exactly one link named "Daily intelligence" (the Pages workflow clicks it), and the briefing card.
  assert.equal(await page.getByRole("link",{name:"Daily intelligence",exact:true}).count(),1);
  assert.equal(await page.locator(".hp-brief").getAttribute("href"),"/intelligence/");
