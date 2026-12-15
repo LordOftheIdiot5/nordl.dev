@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import apply_site_menu as menu
 import archive_briefing as ab
 
 PAGE = ('<!doctype html><html><head><meta name="robots" content="noindex"></head><body><main>'
@@ -65,6 +66,24 @@ class ArchiveTests(unittest.TestCase):
             catalog = json.loads((base / "editions.json").read_text(encoding="utf-8"))
             self.assertEqual([(r["edition"], bool(r["pdf"])) for r in catalog["daily"]],
                              [("2026-12-07", False), ("2026-12-06", True)])
+
+    def test_archive_and_pdf_refresh_keep_one_current_menu(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "intelligence/archive"
+            ab.archive(page(), root)
+            path = base / "index.html"
+            first = path.read_text(encoding="utf-8")
+            (base / "2026-12-06/briefing.pdf").write_bytes(b"%PDF-1.7")
+            ab.refresh_lists(base)
+            ab.archive(page("2026-12-07"), root)
+            self.assertFalse(ab.refresh_lists(base)["index"])
+            logo, nav = menu.source_menu((ab.ROOT / "index.html").read_text(encoding="utf-8"))
+            for html in (first, path.read_text(encoding="utf-8")):
+                self.assertEqual(html.count(menu.START), 1)
+                self.assertEqual(html.count(menu.HEAD_START), 1)
+                self.assertIn('href="/intelligence/archive/" aria-current="page"', html)
+                self.assertEqual(menu.apply_page(html, "intelligence/archive/index.html", logo, nav), html)
 
     def test_index_matches_pdf_exporter_link_format(self):
         import export_briefing_pdf as pdf
