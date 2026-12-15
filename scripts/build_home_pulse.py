@@ -748,11 +748,15 @@ def render_tiles(f, today, now):
                              f"{le['fresh']} of {le['sources']} sources fresh or reviewed; largest: "
                              f"{top[0]['title'].split(' — ')[0]}.", f"Leivro data health · {day(le['date'])}")
     if rg:
-        out["map"] = (
-            f'<span class="hp-tile-value" data-state="live">{fmt_int(rg["total"])}</span>'
-            '<span class="hp-tile-unit">Listed and unlisted companies worldwide</span>'
-            '<span class="hp-tile-line">Explore the intelligence map →</span>'
-            '<span class="hp-tile-src">Source · Stockwatch company directory</span>')
+        # The registry has a reconciled count but no time series or source timestamp.
+        # Label the observation date, not an invented source publication date.
+        observed = last_good.get("registry", {}).get("read_at", today.isoformat())
+        observed_day = dt.date.fromisoformat(str(observed)[:10])
+        marker = (f'<span class="nk-fresh" data-fresh="archive"><span class="nk-dot"></span>'
+                  f'Read {e(day(observed_day.isoformat()))}</span>')
+        out["map"] = tile(marker, fmt_int(rg["total"]), "Listed and unlisted companies worldwide",
+                          '<span class="hp-tile-graph is-empty" aria-hidden="true"></span>',
+                          "Explore the intelligence map →", "Source · Stockwatch company directory")
     if tr:
         out["trader"] = tile(freshness(tr["date"], today), _pct(tr["strategy"]), "paper strategy return",
                              g_bars([tr["strategy"], tr["basket"]], f"Strategy {_pct(tr['strategy'])}, "
