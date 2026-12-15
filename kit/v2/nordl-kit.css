@@ -110,3 +110,6 @@
 .nkc-values{margin-top:8px}
 @media (prefers-reduced-motion:no-preference){.nkc-drawer[open]{animation:nkc-in .18s ease-out}@keyframes nkc-in{from{transform:translateX(24px);opacity:.4}}}
 @media (forced-colors:active){.nkc-line{stroke:CanvasText}.nkc-range-fill{background:Highlight}}
+/* v2.1: light pages (body[data-theme=light]) get a light drawer */
+body[data-theme=light] :is(.nkc-drawer,.nk-fresh,.nkc-data){--nk-ground:#f7f9fc;--nk-surface:#fff;--nk-line:#d8e0ea;--nk-line-2:#c3cedb;--nk-text:#0e1a2b;--nk-body:#25364d;--nk-muted:#4d5f78;--nk-faint:#5b6c83;--nk-accent:#007a68}
+body[data-theme=light] .nkc-drawer::backdrop{background:rgba(20,30,45,.35)}

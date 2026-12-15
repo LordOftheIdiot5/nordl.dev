@@ -50,6 +50,13 @@
       node.textContent = (ok ? "Live · " : "Stale · ") + ago(time);
     } else { node.classList.add("daily"); node.textContent = label; }
   }
+  // Data card (kit v2): every top card gets a Data button that opens the shared data drawer with source,
+  // terms, the seven register permissions, archive and lineage. Hidden in ?obs=1 so the broadcast stays clean.
+  function addData(node, spec) {
+    if (node && window.NordlCards) node.appendChild(NordlCards.dataButton(spec, {sourcesUrl: "/kit/v2/sources.json", className: "lv-data"}));
+  }
+  function isoWeekEnd(year, week) { const j = new Date(Date.UTC(year, 0, 4)), d = (j.getUTCDay() + 6) % 7; j.setUTCDate(j.getUTCDate() - d + (week - 1) * 7 + 6); j.setUTCHours(12); return j.toISOString(); }
+  const ENERGY_PIPE = "Nordl Energy collector every 30 minutes, energy.json snapshot";
   function unavailable(node, what) { node.innerHTML = '<h2>' + esc(what) + '</h2><p class="muted">Unavailable right now. The source did not load; nothing is shown in its place.</p>'; }
 
   /* ---------- data ---------- */
@@ -206,6 +213,10 @@
         const f = gauge($("gRenew"), {title: "Renewable share", value: fmt(g.renewableShare, 1), unit: "%", frac: g.renewableShare / 100, color: "var(--green)",
           sub: [["Generation", fmt(g.generation / 1000, 1) + " GW"], ["Use", fmt(mix.consumption / 1000, 1) + " GW"]], note: "Nordic and Baltic · Statnett driftsdata · " + (checked ? hhmm(checked) + " UTC" : "time unknown")});
         freshness(f, "live", checked, 90);
+        addData($("gRenew"), {label: "Renewable share (Nordic and Baltic)", value: g.renewableShare, unit: "%", digits: 1, observedAt: g.checkedAt, collectedAt: e.generated,
+          fresh: {freshHours: 1.5, oldHours: 6}, data: {sourceId: "EN-STATNETT", source: "Statnett driftsdata", sourceUrl: "https://www.statnett.no/en/for-stakeholders-in-the-power-industry/data-from-the-power-system/",
+            object: {type: "power system", name: "Nordic and Baltic"}, note: "Share of current generation from hydro, wind and other renewables, computed by Nordl from Statnett's generation mix.",
+            lineage: ["Statnett driftsdata: generation by type per country", ENERGY_PIPE, "Renewable share computed from the mix", "This card"]}});
       } else unavailable($("gRenew"), "Renewable share");
       const res = e.reservoirs || {}, zs = Object.values(res.zones || {}).filter(z => fin(z.normal) && fin(z.capacityTwh));
       const normal = zs.length ? zs.reduce((a, z) => a + z.normal * z.capacityTwh, 0) / zs.reduce((a, z) => a + z.capacityTwh, 0) : null;
@@ -214,12 +225,20 @@
           sub: [["Stored", fmt(res.national.twh, 1) + " TWh"], ["vs normal", fin(normal) ? sign((res.national.fill - normal) * 100, 1) + " pts" : "—"]],
           note: "NVE · week " + res.week + " " + res.year + " · white tick = capacity-weighted normal"});
         freshness(f, "daily", true, 0, "Weekly · W" + res.week);
+        addData($("gRes"), {label: "Norway reservoirs, week " + res.week, value: res.national.fill * 100, unit: "% full", digits: 1, observedAt: isoWeekEnd(res.year, res.week), collectedAt: e.generated,
+          fresh: {freshHours: 24 * 8, oldHours: 24 * 15}, data: {sourceId: "EN-NVE-RESERVOIR", source: "NVE reservoir statistics (magasinstatistikk)", sourceUrl: "https://www.nve.no/energi/analyser-og-statistikk/magasinstatistikk/",
+            termsUrl: "https://data.norge.no/nlod/", object: {type: "country", name: "Norway"}, note: "Normal = capacity-weighted median of past years per area (the white tick).",
+            lineage: ["Producers report reservoir levels weekly to NVE", "NVE weekly statistic with historical median", ENERGY_PIPE, "This card"]}});
       } else unavailable($("gRes"), "Norway reservoirs");
       const no1 = (e.zones || []).find(z => z.zone === "NO1"), p = priceNow(no1, now);
       if (p) {
         const f = gauge($("gPrice"), {title: "Oslo price now", value: fmt(p.v, 2), unit: "NOK/kWh", unitBelow: true, frac: p.max > p.min ? (p.v - p.min) / (p.max - p.min) : 0.5, color: "var(--amber)",
           sub: [["Today low", fmt(p.min, 2)], ["high", fmt(p.max, 2)]], note: "NO1 · " + hhmm(p.from) + "–" + hhmm(p.to) + " UTC · day-ahead, before grid fees and taxes · " + (no1.displaySource || "")});
         freshness(f, "daily", true, 0, "Day-ahead · " + no1.today.date);
+        addData($("gPrice"), {label: "Oslo (NO1) power price now", value: p.v, unit: no1.currency + "/kWh", digits: 2, observedAt: no1.today.retrievedAt, collectedAt: no1.today.retrievedAt,
+          fresh: {freshHours: 2, oldHours: 26}, data: {sourceId: "EN-DA-NO-HKS", source: no1.displaySource || "hvakosterstrommen.no", sourceUrl: no1.today.sourceUrl, termsUrl: "https://www.hvakosterstrommen.no/strompris-api",
+            object: {type: "bidding zone", name: "NO1"}, note: "Hour " + hhmm(p.from) + "–" + hhmm(p.to) + " UTC of the day-ahead auction; before grid fees and taxes.",
+            lineage: ["Nord Pool day-ahead auction", (no1.displaySource || "hvakosterstrommen.no") + " API", ENERGY_PIPE, "Current hour picked by the clock", "This card"]}});
       } else unavailable($("gPrice"), "Oslo price now");
       renderFlow(g, checked);
     }
@@ -300,6 +319,10 @@
       const fr = gauge($("gFin"), {title: "Finland self-supply", value: fmt(prod / use * 100, 0), unit: "%", frac: Math.min(1, prod / use), color: "var(--cyan)",
         sub: [["Production", fmt(prod / 1000, 1) + " GW"], ["Use", fmt(use / 1000, 1) + " GW"]], note: "Fingrid 3-minute observation · " + hhmm(latest) + " UTC · " + (fin(net) ? "measured net " + (net < 0 ? "import " : "export ") + fmt(Math.abs(net) / 1000, 1) + " GW" : "rest is imported")});
       freshness(fr, "live", latest, 90);
+      addData($("gFin"), {label: "Finland self-supply", value: prod / use * 100, unit: "%", digits: 0, observedAt: latest.toISOString(), collectedAt: (data.fingrid2 || data.fingrid || {}).knownAt,
+        fresh: {freshHours: 1.5, oldHours: 6}, data: {sourceId: "EN-FINGRID", source: "Fingrid open data (production 192, consumption 193)", sourceUrl: "https://data.fingrid.fi/en/datasets/192",
+          termsUrl: "https://data.fingrid.fi/en/instructions", object: {type: "country grid", name: "Finland"}, note: "Production divided by consumption at the same 3-minute observation.",
+          lineage: ["Fingrid open-data API, 3-minute values", "Nordl collector hourly, every revision kept; monthly archive in Cloudflare R2/D1", "fingrid-v2 projection (last 24 h)", "Ratio computed in this page", "This card"]}});
     } else unavailable($("gFin"), "Finland self-supply");
   }
 
@@ -316,10 +339,16 @@
     const cs = (sg.companies || []).filter(c => c.priceStatus === "reported" && fin(c.changePct));
     const date = sg.marketComparisonDate || "unknown", gen = sg.generated ? new Date(sg.generated) : null;
     $("mHero").innerHTML = '<h2>Average move <span class="fresh daily">Daily · ' + esc(date) + '</span></h2><div class="big ' + cls(sg.marketPct) + '">' + sign(sg.marketPct) + '%</div><div class="lbl">' + (sg.marketSampleSize || cs.length) + " tracked European companies, close-to-close to the session of " + esc(date) + ".</div>";
+    const mkt = {sourceId: "SW-SCAN-YAHOO", source: "Stockwatch hourly scan (end-of-session prices)", sourceUrl: "https://stocks.nordl.dev/", object: {type: "company set", name: (sg.marketSampleSize || cs.length) + " tracked European companies"},
+      lineage: ["Exchange closing prices via the Stockwatch hourly scan", "Close-to-close change per company", "signals.json (Stockwatch)", "This card"]};
+    addData($("mHero"), {label: "Average move, European companies", value: sg.marketPct, unit: "%", digits: 2, observedAt: sg.generated, collectedAt: sg.generated, fresh: {freshHours: 26, oldHours: 80},
+      data: Object.assign({note: "Mean close-to-close change to the session of " + date + "."}, mkt)});
     const up = cs.filter(c => c.changePct > 0).length, down = cs.filter(c => c.changePct < 0).length, flat = cs.length - up - down;
     $("mBreadth").innerHTML = "<h2>Breadth</h2>" + '<div class="breadth-bar"><i style="width:' + (up / cs.length * 100) + '%;background:var(--green)"></i><i style="width:' + (flat / cs.length * 100) + '%;background:#ffffff33"></i><i style="width:' + (down / cs.length * 100) + '%;background:var(--red)"></i></div>' +
       '<div class="breadth"><div><b class="up">' + up + '</b><span>rising</span></div><div><b class="muted">' + flat + '</b><span>flat</span></div><div><b class="down">' + down + "</b><span>falling</span></div></div>" +
       '<p class="src">Companies with a reported close for ' + esc(date) + ".</p>";
+    addData($("mBreadth"), {label: "Breadth: rising vs falling", value: up, unit: "rising of " + cs.length, digits: 0, observedAt: sg.generated, collectedAt: sg.generated, fresh: {freshHours: 26, oldHours: 80},
+      data: Object.assign({note: up + " rising, " + flat + " flat, " + down + " falling to the session of " + date + "."}, mkt)});
     const by = {};
     for (const c of cs) (by[c.sector] = by[c.sector] || []).push(c.changePct);
     const sec = Object.entries(by).filter(([, v]) => v.length >= 3).map(([s, v]) => [s, v.reduce((a, b) => a + b, 0) / v.length, v.length]).sort((a, b) => b[1] - a[1]);

@@ -10,6 +10,8 @@
      NordlCards.mount(container, specs, {sources})  -> renders cards into container
      NordlCards.card(spec, {sources})               -> one card element
      NordlCards.loadSources(url)                    -> Promise of the register projection (sources.json)
+     NordlCards.freshChip(spec)                     -> freshness chip only (for a site's own card design)
+     NordlCards.dataButton(spec, {sourcesUrl})      -> Data button only; loads sources.json on first click
    Spec
      {type:"stat"|"range"|"spark"|"feed"|"table", label, value, unit, digits, change:{value, unit, text},
       meaning, observedAt, collectedAt, fresh:{freshHours, oldHours}, state:"ok"|"watch"|"alert",
@@ -93,7 +95,18 @@
     }
     update();
     s._nkUpdate = update;
+    tick();
     return s;
+  }
+  // One timer for every freshness chip on the page; paused while the tab is hidden.
+  var ticking = false;
+  function tick() {
+    if (ticking) return;
+    ticking = true;
+    setInterval(function () {
+      if (document.hidden) return;
+      document.querySelectorAll(".nk-fresh").forEach(function (f) { if (f._nkUpdate) f._nkUpdate(); });
+    }, 60000);
   }
 
   function spark(history, unit, digits) {
@@ -330,13 +343,24 @@
     var frag = document.createDocumentFragment();
     (specs || []).forEach(function (s) { frag.append(card(s, opts)); });
     container.replaceChildren(frag);
-    if (!container._nkTimer) {
-      container._nkTimer = setInterval(function () {
-        if (document.hidden) return;
-        container.querySelectorAll(".nk-fresh").forEach(function (f) { if (f._nkUpdate) f._nkUpdate(); });
-      }, 60000);
-    }
     return container;
+  }
+
+  // For sites that keep their own card design: a Data button that loads the register projection on first click.
+  var sourceCache = {};
+  function dataButton(spec, opts) {
+    opts = opts || {};
+    var b = el("button", "nkc-data" + (opts.className ? " " + opts.className : ""), "Data");
+    b.type = "button";
+    b.setAttribute("aria-haspopup", "dialog");
+    b.setAttribute("aria-label", "Data behind " + (spec.label || "this value"));
+    b.addEventListener("click", function () {
+      var url = opts.sourcesUrl;
+      var p = !url ? Promise.resolve(opts.sources || {}) :
+        (sourceCache[url] || (sourceCache[url] = loadSources(url).catch(function () { delete sourceCache[url]; return {}; })));
+      p.then(function (src) { openData(spec, { sources: src }); });
+    });
+    return b;
   }
 
   function loadSources(url) {
@@ -350,5 +374,6 @@
     });
   }
 
-  window.NordlCards = { mount: mount, card: card, openData: openData, loadSources: loadSources, version: "2.0" };
+  window.NordlCards = { mount: mount, card: card, openData: openData, loadSources: loadSources,
+    freshChip: freshChip, dataButton: dataButton, version: "2.1" };
 })();
