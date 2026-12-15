@@ -226,7 +226,7 @@
   "repo": "nordl-crypto",
   "workflow": "daily-prices-ping.yml",
   "crons": [
-   "30 0 * * *"
+   "30 1 * * *"
   ]
  },
  {
