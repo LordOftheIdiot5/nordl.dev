@@ -140,6 +140,29 @@ class Rendering(unittest.TestCase):
         self.assertIn("30 Nov", hp.freshness("2026-11-30", today))
         self.assertIn('data-fresh="archive"', hp.freshness("2024-10-10", today, archive=True))
 
+    def test_overview_only_highlights_current_observations(self):
+        facts, _ = hp.collect(lambda url: FIXTURES[url], lambda url: SITE_UP)
+        slots = hp.render(facts, NOW.date(), NOW)
+        self.assertIn("Norway", slots["story"])
+        self.assertIn("6 Dec 2026", slots["story"])
+        self.assertIn("4 Dec 2026 close", slots["start-stocks"])
+        self.assertIn("start-btc", slots)
+        self.assertNotIn("story", hp.render(facts, NOW.date() + hp.dt.timedelta(days=4), NOW))
+        market = hp.render(facts, hp.dt.date(2026, 12, 4), NOW)["story"]
+        self.assertIn("13 up", market)
+        self.assertIn("10 down", market)
+        self.assertIn(hp.SOURCES["signals"], market)
+
+    def test_overview_marks_retained_figures_without_promoting_them(self):
+        facts, _ = hp.collect(lambda url: FIXTURES[url], lambda url: SITE_UP)
+        doc = json.loads(json.dumps(hp.last_good_doc(facts, None, NOW), default=hp._jsonable))
+        cached = hp.load_last_good(doc, NOW)
+        slots = hp.render({"_last_good": cached}, NOW.date(), NOW)
+        self.assertNotIn("story", slots)
+        for key in ("stocks", "energy", "btc"):
+            self.assertIn("Last good read 6 Dec 2026", slots["start-"+key])
+        self.assertNotIn("start-stocks", hp.render({}, NOW.date(), NOW))
+
     def test_hero_links_share_the_published_figures_and_fail_independently(self):
         facts, _ = hp.collect(lambda url: FIXTURES[url], lambda url: SITE_UP)
         out = hp.apply(self.page, hp.render(facts, NOW.date(), NOW), "6 Dec 2026 (UTC)")

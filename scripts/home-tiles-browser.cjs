@@ -28,6 +28,18 @@ const TILES = ["stocks", "energy", "crypto", "sentinel", "leivro", "map", "trade
         await page.goto(base + "/", {waitUntil: "load"});
         await page.waitForTimeout(1500);  // let home-pulse.js read Energy's file (or fail) before measuring
 
+        // The first screen stays useful if an individual feed is missing or retained.
+        const signals = page.locator(".hp-signal");
+        assert.deepEqual(await signals.evaluateAll(xs=>xs.map(x=>x.dataset.topic)), ["stocks","energy","btc"]);
+        for (const card of await signals.all()) {
+          assert.match(await card.locator(".hp-origin").getAttribute("href"), /^https:\/\//);
+          if (await card.locator("b").count()) {
+            assert.match(await card.locator(".hp-asof").textContent(), /\d{1,2} [A-Z][a-z]{2} \d{4}/);
+          } else {
+            assert.match(await card.innerText(), /Unavailable/);
+          }
+        }
+        assert.equal(await page.locator(".hp-quick a[href='/live/']").isVisible(),true);
         const tiles = page.locator(".hp-tiles > a.hp-tile");
         assert.deepEqual(await tiles.evaluateAll(xs => xs.map(x => x.dataset.tile)), TILES, "one tile per platform, in order");
         const pos = await page.evaluate(() => {
