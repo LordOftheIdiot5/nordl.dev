@@ -1,6 +1,6 @@
 // Browser check for the live tiles under the homepage globe (run against a local static server).
 // Usage: node scripts/home-tiles-browser.cjs http://127.0.0.1:8767 [screenshot-dir]
-// Works on the committed page (every tile "not yet built") and on the built page (live figures or an explicit,
+// Works on the committed page (every tile "not yet built") and on the built page (live figures, dated last-good figures or an explicit,
 // dated "Unavailable"). At 1440 and 390 px: tiles sit between the globe and today's figures, no horizontal overflow,
 // no page or console errors, every tile has a value or an explicit unavailable state, and every link resolves.
 // TILES_SKIP_EXTERNAL=1 skips requesting the external tile links (offline runs).
@@ -54,6 +54,11 @@ const TILES = ["stocks", "energy", "crypto", "sentinel", "leivro", "map", "trade
           if (t.state === "live") {
             assert.match(t.value, /\d/, `${t.tile}: live tile without a number`);
             assert.ok(t.fresh, `${t.tile}: live tile without a freshness dot`);
+          } else if (t.state === "last-good") {
+            assert.match(t.value, /\d/, `${t.tile}: retained tile without a number`);
+            assert.ok(t.fresh && !t.live, `${t.tile}: invalid retained freshness or live flag`);
+            assert.match(t.line, /^Last good read \d{1,2} [A-Z][a-z]{2} \d{4}; the source could not be read at this build\. /,
+                         `${t.tile}: missing last-good date or outage notice`);
           } else if (t.state === "status") {
             assert.ok(t.fresh, `${t.tile}: status tile without a freshness dot`);
           } else if (t.state === "unavailable") {
