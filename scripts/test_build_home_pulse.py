@@ -75,6 +75,13 @@ class Facts(unittest.TestCase):
         self.assertEqual((f["n"], f["up"], f["down"], f["flat"]), (24, 13, 10, 1))
         self.assertEqual(f["vol"]["ticker"], "T41.OL")
 
+    def test_new_session_and_retention(self):
+        rows = [company(i,1) for i in range(40)]
+        rows += [dict(company(100+i,-1),date="2026-12-07",priceStatus="retained" if i==0 else "reported") for i in range(22)]
+        rows += [dict(company(200,4),date="2026-12-07",priceStatus="unavailable")]
+        facts = hp.stocks_facts({"marketComparisonDate":"2026-12-04","companies":rows})
+        self.assertEqual((facts["date"],facts["n"],facts["retained"],facts["down"]), ("2026-12-07",22,1,22))
+
     def test_stocks_rejects_thin_sample(self):
         with self.assertRaises(ValueError):
             hp.stocks_facts({"marketComparisonDate": "2026-12-04", "companies": [company(1, 1.0)]})

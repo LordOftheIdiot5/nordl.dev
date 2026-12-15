@@ -184,16 +184,10 @@ def map_html(en):
 
 
 def session_date(data, reported):
-    """The session the figures describe. Stockwatch's `marketComparisonDate` is used when at least 20 reported
-    rows carry it; otherwise (14 Dec 2026: it said 11 Dec while 155 rows were dated 14 Dec) the date most of the
-    reported rows carry. Every figure is then computed only from rows of that one session."""
-    stated = data.get("marketComparisonDate")
-    if stated and sum(1 for c in reported if c.get("date") == stated) >= 20:
-        return stated
+    """Use the newest substantial session, as on Stockwatch, with a homepage minimum of 20."""
     counts = collections.Counter(c.get("date") for c in reported if c.get("date"))
-    if not counts:
-        raise ValueError("no dated closes")
-    return counts.most_common(1)[0][0]
+    threshold = max(20, sum(counts.values()) * .3)
+    return max((d for d, n in counts.items() if n >= threshold), default=None)
 
 
 # European venues have all closed by 17:00 UTC; a same-day scan before that describes a session still trading.
@@ -213,11 +207,11 @@ def session_label(session, generated):
 
 def stocks_facts(data):
     reported = [c for c in data["companies"]
-                if c.get("priceStatus") == "reported"
+                if c.get("priceStatus") in ("reported", "retained") and c.get("date")
                 and isinstance(c.get("changePct"), (int, float)) and not isinstance(c.get("changePct"), bool)]
     cmp_date = session_date(data, reported)
     rows = [c for c in reported if c.get("date") == cmp_date]
-    if len(rows) < 20:
+    if not cmp_date or len(rows) < 20:
         raise ValueError("too few dated closes")
     up = sum(1 for c in rows if c["changePct"] > 0)
     down = sum(1 for c in rows if c["changePct"] < 0)
@@ -235,7 +229,8 @@ def stocks_facts(data):
     venues = {}
     for c in rows:
         venues.setdefault(c.get("exchange") or "Unknown", []).append(c["changePct"])
-    return {"date": cmp_date, "updated": data.get("generated") or cmp_date, "n": len(rows), "up": up,
+    retained = sum(c.get("priceStatus") == "retained" for c in rows)
+    return {"retained": retained, "date": cmp_date, "updated": data.get("generated") or cmp_date, "n": len(rows), "up": up,
             "label": session_label(cmp_date, data.get("generated")),
             "down": down, "flat": flat, "vol": vol, "best": best, "worst": worst,
             "big": sum(1 for c in rows if abs(c["changePct"]) >= 2),
@@ -396,11 +391,22 @@ def overview(f, today):
         value, note, date, chart = format_reading(row)
         warning = (f'<span class="hp-retained">Last good read {e(day(retained["read_at"]))} · source unavailable</span>'
                    if retained else "")
-        slots["start-" + key] = (f'<b>{e(value)}</b><span class="hp-description">{e(note)}</span>'
+        dated = ""
+        if key in ("stocks", "btc"):
+            stamp = row.get("updated") or row["date"]
+            try:
+                source_time = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+                ms = int(source_time.astimezone(dt.timezone.utc).timestamp()*1000) if source_time.tzinfo else 0
+            except (TypeError, ValueError):
+                ms = 0
+            dated = f' data-session="{e(row["date"])}" data-stamp="{ms}"'
+        slots["start-" + key] = (f'<b{dated}>{e(value)}</b><span class="hp-description">{e(note)}</span>'
                                 f'<span class="hp-asof">{e(date)}</span>{warning}{chart}')
 
     def markets(st):
         note = f'{st["up"]} up · {st["down"]} down · {st["flat"]} flat'
+        if st.get("retained"):
+            note += f' · {st["retained"]} retained'
         chart = ""
         if st.get("best") and st.get("worst") and st["best"][0] != st["worst"][0]:
             chart = '<span class="hp-range">' + "".join(
@@ -435,13 +441,15 @@ def overview(f, today):
 
     # A fresh retrieval of an old session must never become today's lead.
     st, en = f.get("stocks"), f.get("energy")
-    if st and st["date"] == today.isoformat():
+    if st and st["date"] == today.isoformat() and st.get("retained",0) < st["n"]:
         up, down, flat = st["up"], st["down"], st["flat"]
         if up == down:
             title = f'Equal numbers of listings rose and fell across {st["n"]} tracked listings'
         else:
             title = f'{max(up, down)} of {st["n"]} tracked listings {"rose" if up > down else "fell"}'
         body = f'{st["big"]} moved at least 2% in either direction.'
+        if st.get("retained"):
+            body += f' Includes {st["retained"]} retained readings.'
         mover = st.get("vol")
         if mover and mover.get("name") and mover["rvol"] > 1:
             body += (f' {mover["name"]} moved {mover["changePct"]:+.2f}% on '
@@ -542,7 +550,7 @@ def render(f, today=None, now=None):
 
     if st:
         s["plat-stocks"] = metric(f'{st["up"]} ▲ {st["down"]} ▼', f'{st["n"]} listings · {st["label"]}')
-        s["fresh-stocks"] = freshness(st["updated"], today)
+        s["fresh-stocks"] = freshness(st["date"], today)
     if en and len(en.get("all", {})) >= 5:
         s["map"] = map_html(en)
     if en:
@@ -709,7 +717,7 @@ def render_tiles(f, today, now):
     st, en, bt, se, le, rg, tr, ww = (f.get(k) for k in ("stocks", "energy", "btc", "sentinel", "leivro",
                                                           "registry", "trader", "wickerwood"))
     if st:
-        out["stocks"] = tile(freshness(st["updated"], today), fmt_int(st["big"]), "listings moved 2% or more",
+        out["stocks"] = tile(freshness(st["date"], today), fmt_int(st["big"]), "listings moved 2% or more",
                              g_venues(st["venues"]),
                              f"Average move {st['avg']:+.2f}% across {st['n']} listings at the {st['label']}: "
                              f"{st['up']} up, {st['down']} down.",
