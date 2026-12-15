@@ -47,10 +47,8 @@ LEIVRO = {"generated_at_utc": "2026-12-05T16:59:44Z", "sources": [
     {"title": "Zigbee2MQTT — documented models", "records": 6034, "status": "fresh"},
     {"title": "Matter — certificates", "records": 4020, "status": "fresh"}]}
 NEWS = {"status": "ok", "storage": "d1", "articles": 4188}
-REGISTRY = {"schema": 1, "generation": 4, "baseline": {"count": 521, "digest": "x"}, "added": [
-    {"id": "entity:NO:1", "name": "Consto AS", "status": "enabled", "admittedGeneration": 4},
-    {"id": "entity:CH:2", "name": "ANYbotics AG", "status": "enabled", "admittedGeneration": 1},
-    {"id": "entity:DE:3", "name": "Held GmbH", "status": "held", "admittedGeneration": 3}]}
+REGISTRY = {"schema": 1, "generation": 4,
+            "companyCoverage": {"schema": 1, "generation": 4, "listed": 500, "unlisted": 23, "total": 523}}
 TRADER = {"generated_at": "2026-11-06T03:28:08+00:00", "risk": {"halted": False},
           "benchmark": {"available": True, "strategy_return_pct": 0.0, "buy_and_hold_return_pct": -7.71,
                         "days_running": 71.51}}
@@ -259,8 +257,9 @@ class Tiles(unittest.TestCase):
         self.assertIn("61.6% full (NVE week 48)", energy)
         self.assertIn("hp-tile-pulse", energy)
         self.assertIn('data-state="live">523</span>', slot(out, "tile-map"))
-        self.assertIn("2 admitted through Stockwatch onboarding since the 521-company baseline; newest: Consto AS",
-                      slot(out, "tile-map"))
+        self.assertIn("Listed and unlisted companies worldwide", slot(out, "tile-map"))
+        self.assertNotIn("baseline", slot(out, "tile-map"))
+        self.assertNotIn("<svg", slot(out, "tile-map"))
         trader = slot(out, "tile-trader")
         self.assertIn('data-state="live">0.0%</span>', trader)
         self.assertIn("Buy-and-hold basket -7.7% over the same 72 days", trader)
@@ -305,11 +304,16 @@ class Tiles(unittest.TestCase):
             hp.site_facts((503, None))
         self.assertEqual(hp.site_facts((200, None)), {"status": 200, "changed": None})
 
-    def test_registry_counts_only_enabled_admissions(self):
-        f = hp.registry_facts(REGISTRY)
-        self.assertEqual((f["total"], f["added"], f["gens"]), (523, 2, [1, 4]))
-        with self.assertRaises(ValueError):
-            hp.registry_facts(dict(REGISTRY, schema=2))
+    def test_only_reconciled_company_totals(self):
+        self.assertEqual(hp.registry_facts(REGISTRY)["total"], 523)
+        for bad in ({}, {"generation": 1}, {"unlisted": 0}, {"total": 521}, {"listed": True}):
+            with self.assertRaises(ValueError):
+                hp.registry_facts(dict(REGISTRY, companyCoverage=dict(REGISTRY["companyCoverage"], **bad)
+                                       if bad else {}))
+        legacy = hp.last_good_doc({"registry": {"total": 565, "base": 521}}, None, NOW)
+        self.assertNotIn("registry", hp.load_last_good(legacy, NOW))
+        current = hp.last_good_doc({"registry": hp.registry_facts(REGISTRY)}, None, NOW)
+        self.assertIn("registry", hp.load_last_good(current, NOW))
 
     def test_stated_session_that_disagrees_with_the_rows_uses_the_rows_session(self):
         # 14 Dec 2026: signals.json said marketComparisonDate 11 Dec while 155 reported rows were dated 14 Dec.

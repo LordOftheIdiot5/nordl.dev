@@ -303,16 +303,15 @@ def leivro_facts(data):
 
 
 def registry_facts(data):
-    """Stockwatch onboarding registry: companies tracked = pinned baseline + enabled admissions."""
-    if data.get("schema") != 1:
-        raise ValueError("registry schema")
-    base = data["baseline"]["count"]
-    added = [a for a in data["added"] if a.get("status") == "enabled"]
-    if not isinstance(base, int) or base <= 0:
-        raise ValueError("registry baseline")
-    gens = sorted(a["admittedGeneration"] for a in added if isinstance(a.get("admittedGeneration"), int))
-    return {"total": base + len(added), "base": base, "added": len(added), "generation": data.get("generation"),
-            "gens": gens, "latest": [a["name"] for a in sorted(added, key=lambda a: -(a.get("admittedGeneration") or 0))[:2]]}
+    """Accept only a reconciled, same-generation company count from Stockwatch."""
+    counts = data.get("companyCoverage") or {}
+    if (data.get("schema") != 1 or counts.get("schema") != 1
+            or type(data.get("generation")) is not int or counts.get("generation") != data["generation"]
+            or any(type(counts.get(key)) is not int or counts[key] < 0 for key in ("listed", "unlisted", "total"))
+            or not counts["listed"] or not counts["unlisted"]
+            or counts["total"] != counts["listed"] + counts["unlisted"]):
+        raise ValueError("invalid company coverage")
+    return {"total": counts["total"], "metric": "companies-v1"}
 
 
 def trader_facts(data):
@@ -608,7 +607,7 @@ def render(f, today=None, now=None):
 TILES = ["stocks", "energy", "crypto", "sentinel", "leivro", "map", "trader", "wickerwood"]
 TILE_NAMES = {"stocks": "Stockwatch's signals file", "energy": "Nordl Energy's data file",
               "crypto": "Nordl Crypto's Bitcoin history", "sentinel": "Sentinel's case archive",
-              "leivro": "Leivro's data-health file", "map": "the Stockwatch onboarding registry",
+              "leivro": "Leivro's data-health file", "map": "the Stockwatch company directory",
               "trader": "Trader's published state", "wickerwood": "the Wickerwood site"}
 # European exchange cities (lon, lat) for the Stockwatch mini map; venues elsewhere are counted, not drawn.
 VENUES = {"Oslo": (10.75, 59.91), "Stockholm": (18.07, 59.33), "Copenhagen": (12.57, 55.68),
@@ -749,14 +748,11 @@ def render_tiles(f, today, now):
                              f"{le['fresh']} of {le['sources']} sources fresh or reviewed; largest: "
                              f"{top[0]['title'].split(' — ')[0]}.", f"Leivro data health · {day(le['date'])}")
     if rg:
-        gens = rg["gens"]
-        last = max([rg["generation"] or 0] + gens) or 1
-        steps = [sum(1 for g in gens if g <= x) for x in range(0, last + 1)]
-        newest = f"; newest: {rg['latest'][0].rstrip('.')}" if rg["latest"] else ""
-        out["map"] = tile(freshness(today.isoformat(), today), fmt_int(rg["total"]), "companies on the Intelligence map",
-                          g_line(steps if len(steps) > 1 else [0, 0], "Companies admitted, by registry generation"),
-                          f"{rg['added']} admitted through Stockwatch onboarding since the {rg['base']}-company "
-                          f"baseline{newest}.", f"Stockwatch onboarding registry · generation {rg['generation']}")
+        out["map"] = (
+            f'<span class="hp-tile-value" data-state="live">{fmt_int(rg["total"])}</span>'
+            '<span class="hp-tile-unit">Listed and unlisted companies worldwide</span>'
+            '<span class="hp-tile-line">Explore the intelligence map →</span>'
+            '<span class="hp-tile-src">Source · Stockwatch company directory</span>')
     if tr:
         out["trader"] = tile(freshness(tr["date"], today), _pct(tr["strategy"]), "paper strategy return",
                              g_bars([tr["strategy"], tr["basket"]], f"Strategy {_pct(tr['strategy'])}, "
@@ -820,6 +816,9 @@ def load_last_good(doc, now):
             if not dt.timedelta(0) <= now - read_at <= dt.timedelta(days=LAST_GOOD_DAYS):
                 continue
             facts = dict(v["facts"])
+            if key == "registry" and (facts.get("metric") != "companies-v1"
+                                      or type(facts.get("total")) is not int or facts["total"] <= 0):
+                continue  # Never fall back to the old listing/admission count.
             if key == "btc":
                 facts["month"] = [(dt.date.fromisoformat(d), num(c)) for d, c in facts.get("month") or []]
             out[key] = {"read_at": v["read_at"], "facts": facts}
