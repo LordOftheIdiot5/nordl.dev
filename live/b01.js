@@ -26,7 +26,7 @@
   document.body.dataset.layout = document.documentElement.dataset.layout = FIXED ? "fixed" : "fluid";
   if (STILL) document.body.classList.add("still");
   const E = "https://energy.nordl.dev/data/", S = "https://stocks.nordl.dev/data/";
-  const FEEDS = {energy: E + "energy.json", fingrid: E + "fingrid-v1.json", fingrid2: E + "fingrid-v2.json", econ: S + "economic-feeds.json", signals: S + "signals.json"};
+  const FEEDS = {energy: E + "energy.json", fingrid: E + "fingrid-v1.json", fingrid2: E + "fingrid-v2.json", econ: S + "economic-feeds.json", cboe: S + "cboe-eod-closes-v1.json", listings: S + "listing-coverage-v1.json"};
   const data = {}, meta = {};
   const NS = "http://www.w3.org/2000/svg";
 
@@ -71,7 +71,7 @@
   }
   // Each feed renders as soon as it arrives; a slow or failed feed holds up nothing else.
   const RENDERS = {energy: () => [renderEnergy], fingrid: () => [renderFinland], fingrid2: () => [renderFinland],
-    econ: () => [renderCommodities], signals: () => [renderMarkets, renderEarthPanel]};
+    econ: () => [renderCommodities], cboe: () => [renderMarkets, renderEarthPanel], listings: () => [renderMarkets, renderEarthPanel]};
   let crawlTimer = 0, lastRefresh = 0;
   function crawlSoon() { clearTimeout(crawlTimer); crawlTimer = setTimeout(() => { try { renderCrawl(); } catch (e) { console.error(e); } }, 400); }
   function run(fs) { for (const f of fs) { try { f(); } catch (e) { console.error(e); } } }
@@ -104,9 +104,10 @@
     "Amsterdam": [52.37, 4.90], "Brussels": [50.85, 4.35], "Paris": [48.86, 2.35], "LSE": [51.51, -0.09],
     "Milan": [45.46, 9.19], "MCE": [40.42, -3.70], "Irish": [53.35, -6.26], "Lisbon": [38.72, -9.14],
     "XETRA": [50.11, 8.68], "Frankfurt": [50.11, 8.68], "NasdaqGS": [40.76, -73.98], "NYSE": [40.71, -74.01],
-    "HKSE": [22.28, 114.16], "KSE": [37.52, 126.93], "NSE": [19.06, 72.86], "Tokyo": [35.68, 139.77]
+    "HKSE": [22.28, 114.16], "KSE": [37.52, 126.93], "NSE": [19.06, 72.86], "Tokyo": [35.68, 139.77],
+    "SIX Swiss": [47.37, 8.54], "Vienna": [48.21, 16.37]
   };
-  const NAMES = {LSE: "London", MCE: "Madrid", Irish: "Dublin", XETRA: "Frankfurt", NasdaqGS: "New York (Nasdaq)", NYSE: "New York (NYSE)", HKSE: "Hong Kong", KSE: "Seoul", NSE: "Mumbai"};
+  const NAMES = {"SIX Swiss": "Zurich", LSE: "London", MCE: "Madrid", Irish: "Dublin", XETRA: "Frankfurt", NasdaqGS: "New York (Nasdaq)", NYSE: "New York (NYSE)", HKSE: "Hong Kong", KSE: "Seoul", NSE: "Mumbai"};
   // OBS keeps the broadcast settings (full quality, 1920x1080 canvas); ordinary pages get the GPU-aware tier.
   let tier = window.NordlEarth ? (OBS ? NordlEarth.tiers[P.get("quality")] || NordlEarth.tiers.high : NordlEarth.quality(P.get("quality"))) : null;
   let earth = null, exchangeMarks = [];
@@ -130,10 +131,21 @@
     if (window.IntersectionObserver) new IntersectionObserver(es => { globeVisible = es[es.length - 1].isIntersecting; }).observe(globeBox);
     sizeGlobe();
   }
+  const VENUE_KEY = {London: "LSE"};
+  function market() {
+    const cb = data.cboe, reg = data.listings;
+    if (!cb || !Array.isArray(cb.rows) || !reg || !Array.isArray(reg.records)) return null;
+    const by = new Map(reg.records.map(r => [r.id, r]));
+    const companies = cb.rows.filter(r => fin(r.changePct) && fin(r.close) && by.has(r.listingId)).map(r => {
+      const l = by.get(r.listingId);
+      return {name: l.name, exchange: VENUE_KEY[l.venue] || l.venue, sector: l.sector || "Other", changePct: r.changePct, close: r.close, currency: r.currency, date: r.date};
+    });
+    const mean = companies.length ? companies.reduce((a, c) => a + c.changePct, 0) / companies.length : null;
+    return {companies, mean, date: cb.session, prevDate: (cb.rows.find(r => r.previous) || {previous: {}}).previous.date, generated: cb.generated, checkedAt: cb.checkedAt};
+  }
   function exchangeMoves() {
-    const by = {};
-    for (const c of (data.signals && data.signals.companies) || []) {
-      if (c.priceStatus !== "reported" || !fin(c.changePct)) continue;
+    const by = {}, mk = market();
+    for (const c of (mk && mk.companies) || []) {
       (by[c.exchange] = by[c.exchange] || []).push(c.changePct);
     }
     return Object.entries(by).map(([ex, v]) => ({ex, name: NAMES[ex] || ex, n: v.length, avg: v.reduce((a, b) => a + b, 0) / v.length, at: EXCHANGES[ex]}))
@@ -148,8 +160,8 @@
       d.innerHTML = "<i></i><b>" + esc(m.name) + "</b><span>" + sign(m.avg) + "%</span>";
       host.appendChild(d); exchangeMarks.push({d, at: m.at});
     }
-    const date = data.signals && data.signals.marketComparisonDate;
-    $("exNote").textContent = list.length ? "Average close-to-close move of tracked companies · session " + (date || "unknown") + "." : "Exchange moves unavailable right now.";
+    const mk = market(), date = mk && mk.date;
+    $("exNote").textContent = list.length ? "Average close-to-close move of tracked companies on Cboe Europe · end of day " + (date || "unknown") + "." : "Exchange moves unavailable right now.";
     $("exList").innerHTML = list.slice(0, 6).map(m => "<li><span>" + esc(m.name) + '</span><span class="' + cls(m.avg) + '">' + sign(m.avg) + '%</span><span class="n">' + m.n + "</span></li>").join("");
     if (earth && earth.night === "unavailable" && earth.kind !== "none") $("earthSrc").textContent = "Imagery: NASA Blue Marble (day). Night lights did not load; the night side is shown dimmed. Historical imagery, not a live picture.";
   }
@@ -334,20 +346,22 @@
     return '<svg width="150" height="36" viewBox="0 0 150 36" aria-hidden="true"><path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="2"/></svg>';
   }
   function renderMarkets() {
-    const sg = data.signals;
-    if (!sg) { unavailable($("mHero"), "European companies"); return; }
-    const cs = (sg.companies || []).filter(c => c.priceStatus === "reported" && fin(c.changePct));
-    const date = sg.marketComparisonDate || "unknown", gen = sg.generated ? new Date(sg.generated) : null;
-    $("mHero").innerHTML = '<h2>Average move <span class="fresh daily">Daily · ' + esc(date) + '</span></h2><div class="big ' + cls(sg.marketPct) + '">' + sign(sg.marketPct) + '%</div><div class="lbl">' + (sg.marketSampleSize || cs.length) + " tracked European companies, close-to-close to the session of " + esc(date) + ".</div>";
-    const mkt = {sourceId: "SW-SCAN-YAHOO", source: "Stockwatch hourly scan (end-of-session prices)", sourceUrl: "https://stocks.nordl.dev/", object: {type: "company set", name: (sg.marketSampleSize || cs.length) + " tracked European companies"},
-      lineage: ["Exchange closing prices via the Stockwatch hourly scan", "Close-to-close change per company", "signals.json (Stockwatch)", "This card"]};
-    addData($("mHero"), {label: "Average move, European companies", value: sg.marketPct, unit: "%", digits: 2, observedAt: sg.generated, collectedAt: sg.generated, fresh: {freshHours: 26, oldHours: 80},
+    const mk = market();
+    if (!mk || !mk.companies.length) { unavailable($("mHero"), "European companies"); unavailable($("mBreadth"), "Breadth"); return; }
+    const cs = mk.companies;
+    const date = mk.date || "unknown", gen = mk.generated ? new Date(mk.generated) : null;
+    $("mHero").innerHTML = '<h2>Average move <span class="fresh daily">End of day · ' + esc(date) + '</span></h2><div class="big ' + cls(mk.mean) + '">' + sign(mk.mean) + '%</div><div class="lbl">' + cs.length + " tracked European companies on Cboe Europe, close-to-close " + esc(mk.prevDate || "") + " → " + esc(date) + ".</div>";
+    const mkt = {sourceId: "SW-CBOE-EOD", source: "Cboe Europe end-of-day closes (CEUX order book)", sourceUrl: "https://www.cboe.com/markets/eu/equities/transparency-data/",
+      termsUrl: "https://cdn.cboe.com/resources/participant_resources/Cboe_Europe_Data_Policy_August_2026.pdf", object: {type: "company set", name: cs.length + " tracked European companies"},
+      note: "Cboe's close for each listing, not the primary exchange's official close. Not a live quote.",
+      lineage: ["Cboe Europe end-of-day file for the previous completed session", "Stockwatch Cboe collector (cboe-eod-closes-v1.json)", "Names, venues and sectors from the Stockwatch listing registry", "This card"]};
+    addData($("mHero"), {label: "Average move, European companies", value: mk.mean, unit: "%", digits: 2, observedAt: mk.generated, collectedAt: mk.checkedAt, fresh: {freshHours: 26, oldHours: 80},
       data: Object.assign({note: "Mean close-to-close change to the session of " + date + "."}, mkt)});
     const up = cs.filter(c => c.changePct > 0).length, down = cs.filter(c => c.changePct < 0).length, flat = cs.length - up - down;
     $("mBreadth").innerHTML = "<h2>Breadth</h2>" + '<div class="breadth-bar"><i style="width:' + (up / cs.length * 100) + '%;background:var(--green)"></i><i style="width:' + (flat / cs.length * 100) + '%;background:#ffffff33"></i><i style="width:' + (down / cs.length * 100) + '%;background:var(--red)"></i></div>' +
       '<div class="breadth"><div><b class="up">' + up + '</b><span>rising</span></div><div><b class="muted">' + flat + '</b><span>flat</span></div><div><b class="down">' + down + "</b><span>falling</span></div></div>" +
-      '<p class="src">Companies with a reported close for ' + esc(date) + ".</p>";
-    addData($("mBreadth"), {label: "Breadth: rising vs falling", value: up, unit: "rising of " + cs.length, digits: 0, observedAt: sg.generated, collectedAt: sg.generated, fresh: {freshHours: 26, oldHours: 80},
+      '<p class="src">Companies with a Cboe Europe close for ' + esc(date) + ".</p>";
+    addData($("mBreadth"), {label: "Breadth: rising vs falling", value: up, unit: "rising of " + cs.length, digits: 0, observedAt: mk.generated, collectedAt: mk.checkedAt, fresh: {freshHours: 26, oldHours: 80},
       data: Object.assign({note: up + " rising, " + flat + " flat, " + down + " falling to the session of " + date + "."}, mkt)});
     const by = {};
     for (const c of cs) (by[c.sector] = by[c.sector] || []).push(c.changePct);
@@ -365,7 +379,7 @@
     const sorted = cs.slice().sort((a, b) => b.changePct - a.changePct);
     $("upList").innerHTML = list(sorted.slice(0, 8).filter(c => c.changePct > 0), "var(--green)");
     $("downList").innerHTML = list(sorted.slice(-8).reverse().filter(c => c.changePct < 0), "var(--red)");
-    $("mSrc").textContent = "Stockwatch daily price scan · close-to-close change for the latest completed session, not live quotes · scan " + (gen ? gen.toISOString().slice(0, 16).replace("T", " ") + " UTC" : "time unknown") + " · sparkline = last 30 closes.";
+    $("mSrc").textContent = "Source: Cboe Europe end-of-day closes (CEUX order book), session " + date + " · Cboe's close for the listing, not the primary exchange's official close · not live quotes · file " + (gen ? gen.toISOString().slice(0, 16).replace("T", " ") + " UTC" : "time unknown") + ".";
   }
 
   /* ---------- commodities ---------- */
@@ -405,8 +419,9 @@
     if (e && e.grid && fin(e.grid.renewableShare)) items.push("<span><b>Nordic renewable share</b>" + fmt(e.grid.renewableShare, 1) + "%<em>Statnett " + hhmm(new Date(e.grid.checkedAt)) + " UTC</em></span>");
     if (e && e.reservoirs && e.reservoirs.national) items.push("<span><b>Norway reservoirs</b>" + fmt(e.reservoirs.national.fill * 100, 1) + "%<em>NVE W" + e.reservoirs.week + "</em></span>");
     for (const z of (e && e.zones) || []) { const p = priceNow(z, new Date()); if (p) items.push("<span><b>" + esc(z.zone) + " price now</b>" + fmt(p.v, 2) + " " + esc(z.currency) + "/kWh<em>day-ahead</em></span>"); }
-    const cs = ((data.signals && data.signals.companies) || []).filter(c => c.priceStatus === "reported" && fin(c.changePct)).sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct)).slice(0, 12);
-    for (const c of cs) items.push("<span><b>" + esc(c.name) + '</b><span class="' + cls(c.changePct) + '">' + sign(c.changePct) + "%</span><em>close " + esc(c.date) + "</em></span>");
+    const mk = market();
+    const cs = ((mk && mk.companies) || []).slice().sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct)).slice(0, 12);
+    for (const c of cs) items.push("<span><b>" + esc(c.name) + '</b><span class="' + cls(c.changePct) + '">' + sign(c.changePct) + "%</span><em>Cboe close " + esc(c.date) + "</em></span>");
     const track = $("crawl");
     const one = items.length ? items.join("") : "<span>Data unavailable right now.</span>";
     track.innerHTML = one + one;
