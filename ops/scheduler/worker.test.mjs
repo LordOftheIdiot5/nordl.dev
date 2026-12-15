@@ -117,3 +117,13 @@ test("every job in jobs.json has valid cron lines and a known dependency", async
   }
   assert.ok(jobs.length >= 39);
 });
+
+test("Crypto ping follows the 01:00 UTC collector gate, even across year boundaries", async () => {
+  const { default: jobs } = await import("./jobs.json", { with: { type: "json" } });
+  const prices = jobs.filter(j => j.repo === "nordl-crypto" && j.workflow === "daily-prices-ping.yml");
+  assert.equal(prices.length, 1);
+  const { crons } = prices[0];
+  assert.deepEqual(crons, ["30 1 * * *"]);
+  assert.equal(lastSlot(crons, at("2027-01-01T00:35:00Z")).toISOString(), "2026-12-31T01:30:00.000Z");
+  assert.equal(lastSlot(crons, at("2027-01-01T01:35:00Z")).toISOString(), "2027-01-01T01:30:00.000Z");
+});
