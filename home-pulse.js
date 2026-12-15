@@ -103,7 +103,19 @@
   const day = iso => new Date(iso).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
   const valid = s => typeof s==="string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s)) &&
     new Date(s).toISOString().slice(0,10)===s && Date.parse(s)<=Date.now();
-  const number = n => n.toLocaleString("en-GB",{maximumSignificantDigits:8});
+  // Some scan prices are binary32 values expanded to JavaScript doubles.
+  // Use the shortest decimal that converts back to the identical source value.
+  function displayPrice(n) {
+    if (Math.fround(n) === n) {
+      for (let digits = 1; digits <= 9; digits++) {
+        const candidate = Number(n.toPrecision(digits));
+        if (Math.fround(candidate) === n) return candidate;
+      }
+    }
+    return n;
+  }
+  const number = n => displayPrice(n).toLocaleString("en-GB",{maximumSignificantDigits:9});
+  const dollars = n => n.toLocaleString("en-US",{style:"currency",currency:"USD"});
   const signed = n => (n>0?"+":"")+n.toFixed(2)+"%";
   const positive = n => Number.isFinite(n) && n>0;
   const tag = (name, text, cls="") => {
@@ -144,8 +156,8 @@
     const ok=x=>x && positive(x.close) && valid(x.day) && Date.parse(x.asOf)===Date.parse(x.day)+864e5 && Date.parse(x.asOf)<=Date.now();
     if(!ok(q))return;
     const prev=asset.days.filter(x=>ok(x)&&Date.parse(x.asOf)===Date.parse(q.day));
-    const price="$"+number(q.close),label=day(q.day)+" close · UTC";
-    const note=prev.length===1?"Prev $"+number(prev[0].close)+" · "+day(prev[0].day)+" · "+signed(100*(q.close/prev[0].close-1)):"Previous close unavailable";
+    const price=dollars(q.close),label=day(q.day)+" close · UTC";
+    const note=prev.length===1?"Prev "+dollars(prev[0].close)+" · "+day(prev[0].day)+" · "+signed(100*(q.close/prev[0].close-1)):"Previous close unavailable";
     return {date:q.day,points:asset.days.filter(ok).slice(-30).map(x=>x.close),stamp:Date.parse(q.asOf),label,value:price,note,tile:price,unit:"Bitcoin · "+label,
       line:note,src:"Alchemy daily close · Nordl Crypto",metric:price,detail:"Bitcoin · "+label};
   }
