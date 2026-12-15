@@ -65,7 +65,16 @@
     try {
       const r = await fetch(FEEDS[k], {cache: "no-cache", signal: ctl.signal});
       if (!r.ok) throw new Error("HTTP " + r.status);
-      data[k] = await r.json(); meta[k] = {ok: true, at: new Date()};
+      const next = await r.json();
+      // Preserve the last complete price file on errors, regressions or an empty refresh.
+      if (k === "cboe" && (!closingRows(next).length || next.session < data.cboe?.session ||
+          (next.session === data.cboe?.session && Date.parse(next.generated) < Date.parse(data.cboe.generated))))
+        throw Error("Missing or regressed Cboe session");
+      if (k === "listings" && (!Array.isArray(next?.records) || !next.records.some(row => row?.id && row.name)))
+        throw Error("Missing listing identities");
+      if (k === "energy" && (!Array.isArray(next?.zones) || !Number.isFinite(Date.parse(next.generated)) ||
+          Date.parse(next.generated) < Date.parse(data.energy?.generated))) throw Error("Invalid energy snapshot");
+      data[k] = next; meta[k] = {ok: true, at: new Date()};
     } catch (e) { meta[k] = Object.assign({}, meta[k], {ok: false, error: String(e && e.message || e)}); }
     finally { clearTimeout(timer); }
   }
@@ -132,16 +141,39 @@
     sizeGlobe();
   }
   const VENUE_KEY = {London: "LSE"};
+  function dayKey(s) {
+    return typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s)) &&
+      new Date(s).toISOString().slice(0,10) === s && s <= new Date().toISOString().slice(0,10);
+  }
+  function closingRows(cb) {
+    if (cb?.source !== "Cboe Europe" || !dayKey(cb.session) || !Array.isArray(cb.rows) ||
+        !Number.isFinite(Date.parse(cb.generated)) || Date.parse(cb.generated) > Date.now()+60000) return [];
+    const seen = new Set();
+    const rows = cb.rows.filter(r => r && r.date === cb.session && r.listingId && /^[A-Z]{3}$/.test(r.currency) &&
+      fin(r.close) && r.close>0 && dayKey(r.previous?.date) && r.previous.date < r.date &&
+      fin(r.previous.close) && r.previous.close>0 && fin(r.changePct) &&
+      Math.abs((r.close/r.previous.close-1)*100-r.changePct)<0.011);
+    for(const row of rows){
+      if(seen.has(row.listingId))return [];
+      seen.add(row.listingId);
+    }
+    return rows;
+  }
   function market() {
     const cb = data.cboe, reg = data.listings;
-    if (!cb || !Array.isArray(cb.rows) || !reg || !Array.isArray(reg.records)) return null;
-    const by = new Map(reg.records.map(r => [r.id, r]));
-    const companies = cb.rows.filter(r => fin(r.changePct) && fin(r.close) && by.has(r.listingId)).map(r => {
+    if (!cb || !reg) return null;
+    const by = new Map(reg.records.filter(r=>r?.id && r.name).map(r => [r.id, r]));
+    const companies = [];
+    for (const r of closingRows(cb)) {
       const l = by.get(r.listingId);
-      return {name: l.name, exchange: VENUE_KEY[l.venue] || l.venue, sector: l.sector || "Other", changePct: r.changePct, close: r.close, currency: r.currency, date: r.date};
-    });
+      if (!l || (l.mic && l.mic !== r.mic)) continue;
+      companies.push({name: l.name, exchange: VENUE_KEY[l.venue] || l.venue, sector: l.sector || "Other",
+        changePct:r.changePct, close:r.close, previous:r.previous, currency:r.currency, date:r.date});
+    }
     const mean = companies.length ? companies.reduce((a, c) => a + c.changePct, 0) / companies.length : null;
-    return {companies, mean, date: cb.session, prevDate: (cb.rows.find(r => r.previous) || {previous: {}}).previous.date, generated: cb.generated, checkedAt: cb.checkedAt};
+    const dates = new Set(companies.map(c=>c.previous.date));
+    return {companies, mean, date: cb.session, prevDate: dates.size===1 ? [...dates][0] : "prior dates vary",
+      retained:!meta.cboe?.ok || !meta.listings?.ok, generated: cb.generated, checkedAt: cb.checkedAt};
   }
   function exchangeMoves() {
     const by = {}, mk = market();
@@ -209,12 +241,18 @@
     return node.querySelector(".fresh");
   }
   function priceNow(zone, now) {
-    const t = zone && zone.today; if (!t || !Array.isArray(t.hourStartsUtc)) return null;
-    for (let i = 0; i < t.hourStartsUtc.length; i++) {
-      const a = new Date(t.hourStartsUtc[i]), b = new Date(a.getTime() + 3600e3);
-      if (now >= a && now < b && fin(t.local[i])) return {v: t.local[i], from: a, to: b, min: t.min, max: t.max};
+    const hours = [];
+    for (const t of [zone?.today,zone?.tomorrow]) {
+      if (!Array.isArray(t?.hourStartsUtc) || !Array.isArray(t.local) || t.local.length!==t.hourStartsUtc.length) continue;
+      t.hourStartsUtc.forEach((s,i)=>{
+        const from = new Date(s);
+        if (fin(t.local[i]) && fin(from.getTime())) hours.push({v:t.local[i],from,to:new Date(+from+3600e3),min:t.min,max:t.max,day:t});
+      });
     }
-    return null;
+    const active=hours.filter(x=>now>=x.from && now<x.to);
+    if(active.length!==1)return null;
+    const p=active[0], prior=hours.filter(x=>+x.to===+p.from);
+    return {...p,previous:prior.length===1?prior[0].v:null};
   }
   function renderEnergy() {
     const e = data.energy, now = new Date();
@@ -245,10 +283,10 @@
       const no1 = (e.zones || []).find(z => z.zone === "NO1"), p = priceNow(no1, now);
       if (p) {
         const f = gauge($("gPrice"), {title: "Oslo price now", value: fmt(p.v, 2), unit: "NOK/kWh", unitBelow: true, frac: p.max > p.min ? (p.v - p.min) / (p.max - p.min) : 0.5, color: "var(--amber)",
-          sub: [["Today low", fmt(p.min, 2)], ["high", fmt(p.max, 2)]], note: "NO1 · " + hhmm(p.from) + "–" + hhmm(p.to) + " UTC · day-ahead, before grid fees and taxes · " + (no1.displaySource || "")});
-        freshness(f, "daily", true, 0, "Day-ahead · " + no1.today.date);
-        addData($("gPrice"), {label: "Oslo (NO1) power price now", value: p.v, unit: no1.currency + "/kWh", digits: 2, observedAt: no1.today.retrievedAt, collectedAt: no1.today.retrievedAt,
-          fresh: {freshHours: 2, oldHours: 26}, data: {sourceId: "EN-DA-NO-HKS", source: no1.displaySource || "hvakosterstrommen.no", sourceUrl: no1.today.sourceUrl, termsUrl: "https://www.hvakosterstrommen.no/strompris-api",
+          sub: [["Prev hour", fmt(p.previous, 2)], ["Day high", fmt(p.max, 2)]], note: "NO1 · " + hhmm(p.from) + "–" + hhmm(p.to) + " UTC · day-ahead, before grid fees and taxes · " + (no1.displaySource || "")});
+        freshness(f, "daily", true, 0, (meta.energy?.ok ? "Day-ahead · " : "Retained · ") + p.day.date);
+        addData($("gPrice"), {label: "Oslo (NO1) power price now", value: p.v, unit: no1.currency + "/kWh", digits: 2, observedAt: p.day.retrievedAt, collectedAt: p.day.retrievedAt,
+          fresh: {freshHours: 2, oldHours: 26}, data: {sourceId: "EN-DA-NO-HKS", source: no1.displaySource || "hvakosterstrommen.no", sourceUrl: p.day.sourceUrl, termsUrl: "https://www.hvakosterstrommen.no/strompris-api",
             object: {type: "bidding zone", name: "NO1"}, note: "Hour " + hhmm(p.from) + "–" + hhmm(p.to) + " UTC of the day-ahead auction; before grid fees and taxes.",
             lineage: ["Nord Pool day-ahead auction", (no1.displaySource || "hvakosterstrommen.no") + " API", ENERGY_PIPE, "Current hour picked by the clock", "This card"]}});
       } else unavailable($("gPrice"), "Oslo price now");
@@ -339,18 +377,12 @@
   }
 
   /* ---------- markets ---------- */
-  function spark(values, color) {
-    const v = (values || []).filter(fin); if (v.length < 2) return "";
-    const lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
-    const d = v.map((x, i) => (i ? "L" : "M") + (i / (v.length - 1) * 146 + 2).toFixed(1) + " " + (32 - (x - lo) / span * 28).toFixed(1)).join("");
-    return '<svg width="150" height="36" viewBox="0 0 150 36" aria-hidden="true"><path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="2"/></svg>';
-  }
   function renderMarkets() {
     const mk = market();
     if (!mk || !mk.companies.length) { unavailable($("mHero"), "European companies"); unavailable($("mBreadth"), "Breadth"); return; }
     const cs = mk.companies;
     const date = mk.date || "unknown", gen = mk.generated ? new Date(mk.generated) : null;
-    $("mHero").innerHTML = '<h2>Average move <span class="fresh daily">End of day · ' + esc(date) + '</span></h2><div class="big ' + cls(mk.mean) + '">' + sign(mk.mean) + '%</div><div class="lbl">' + cs.length + " tracked European companies on Cboe Europe, close-to-close " + esc(mk.prevDate || "") + " → " + esc(date) + ".</div>";
+    $("mHero").innerHTML = '<h2>Average move <span class="fresh daily">' + (mk.retained ? 'Retained' : Date.now()-Date.parse(date)>48*36e5 ? 'Last available' : 'End of day') + ' · ' + esc(date) + '</span></h2><div class="big ' + cls(mk.mean) + '">' + sign(mk.mean) + '%</div><div class="lbl">' + cs.length + " tracked European companies on Cboe Europe, close-to-close " + esc(mk.prevDate || "") + " → " + esc(date) + ".</div>";
     const mkt = {sourceId: "SW-CBOE-EOD", source: "Cboe Europe end-of-day closes (CEUX order book)", sourceUrl: "https://www.cboe.com/markets/eu/equities/transparency-data/",
       termsUrl: "https://cdn.cboe.com/resources/participant_resources/Cboe_Europe_Data_Policy_August_2026.pdf", object: {type: "company set", name: cs.length + " tracked European companies"},
       note: "Cboe's close for each listing, not the primary exchange's official close. Not a live quote.",
@@ -374,11 +406,12 @@
       const t = el("text", {x: 0, y: y + 16, fill: "#eaf2ff", "font-size": "15"}, svg); t.textContent = r[0] + " (" + r[2] + ")";
       el("rect", {x: r[1] >= 0 ? mid : mid - wd, y: y + 3, width: Math.max(2, wd), height: 18, rx: 4, fill: r[1] >= 0 ? "var(--green)" : "var(--red)", opacity: ".85"}, svg);
       const v = el("text", {x: r[1] >= 0 ? mid + wd + 8 : mid - wd - 8, y: y + 17, fill: "#8ea3c7", "font-size": "14", "text-anchor": r[1] >= 0 ? "start" : "end"}, svg); v.textContent = sign(r[1]) + "%"; });
-    const list = (arr, color) => arr.map((c, i) => '<li style="animation-delay:' + (i * 0.08).toFixed(2) + 's"><span>' + esc(c.name) + "<small>" + esc(c.exchange) + "</small></span>" + spark(c.spark, color) +
-      '<span class="val">' + fmt(c.close, c.close >= 1000 ? 0 : c.close < 1 ? 3 : 2) + " " + esc(c.currency) + '</span><span class="pct ' + cls(c.changePct) + '">' + sign(c.changePct) + "%</span></li>").join("");
+    const money = n => n.toLocaleString("en-GB",{maximumSignificantDigits:8});
+    const list = arr => arr.map((c, i) => '<li style="animation-delay:' + (i * 0.08).toFixed(2) + 's"><span>' + esc(c.name) + "<small>" + esc(c.exchange) + (mk.prevDate==="prior dates vary" ? " · prev "+esc(c.previous.date) : "") + "</small></span>" + '<span class="prior">Prev ' + money(c.previous.close) + '</span>' +
+      '<span class="val">' + money(c.close) + " " + esc(c.currency) + '</span><span class="pct ' + cls(c.changePct) + '">' + sign(c.changePct) + "%</span></li>").join("");
     const sorted = cs.slice().sort((a, b) => b.changePct - a.changePct);
-    $("upList").innerHTML = list(sorted.slice(0, 8).filter(c => c.changePct > 0), "var(--green)");
-    $("downList").innerHTML = list(sorted.slice(-8).reverse().filter(c => c.changePct < 0), "var(--red)");
+    $("upList").innerHTML = list(sorted.slice(0, 8).filter(c => c.changePct > 0));
+    $("downList").innerHTML = list(sorted.slice(-8).reverse().filter(c => c.changePct < 0));
     $("mSrc").textContent = "Source: Cboe Europe end-of-day closes (CEUX order book), session " + date + " · Cboe's close for the listing, not the primary exchange's official close · not live quotes · file " + (gen ? gen.toISOString().slice(0, 16).replace("T", " ") + " UTC" : "time unknown") + ".";
   }
 
@@ -398,13 +431,14 @@
     if (!ec) { host.innerHTML = ""; const d = document.createElement("div"); d.className = "card"; unavailable(d, "EIA prices"); host.appendChild(d); return; }
     host.innerHTML = COMMOD.map(([key, name], i) => {
       const s = (ec.series || []).find(x => x.key === key);
-      if (!s || !fin(s.value)) return '<div class="card"><h2>' + esc(name) + '</h2><p class="muted">Unavailable right now.</p></div>';
-      const hist = (s.history || []).filter(x => fin(x.value)).slice(-260), prev = hist.length > 1 ? hist[hist.length - 2].value : null;
-      const ch = fin(prev) ? s.value - prev : null, pct = fin(prev) && prev ? ch / prev * 100 : null;
+      if (!s || !fin(s.value) || !dayKey(s.period)) return '<div class="card"><h2>' + esc(name) + '</h2><p class="muted">Unavailable right now.</p></div>';
+      const hist = (s.history || []).filter(x => fin(x.value) && dayKey(x.date) && x.date<=s.period).sort((a,b)=>a.date.localeCompare(b.date)).slice(-260);
+      const previous=hist.filter(x=>x.date<s.period).at(-1), prev=previous?.value;
+      const ch = fin(prev) ? s.value - prev : null;
       const lo = Math.min(...hist.map(x => x.value)), hi = Math.max(...hist.map(x => x.value));
       const unit = String(s.unit || "").replace("USD/", "$/");
-      return '<div class="card"><h2>' + esc(name) + ' <span class="fresh daily">Trading day ' + esc(s.period) + '</span></h2><div class="cm-val">' + fmt(s.value, s.value < 10 ? 3 : 2) + '<span class="cm-unit">' + esc(unit) + "</span></div>" +
-        '<div class="cm-chg ' + cls(ch) + '">' + sign(ch, s.value < 10 ? 3 : 2) + " (" + sign(pct) + "%) vs previous trading day</div>" +
+      return '<div class="card"><h2>' + esc(name) + ' <span class="fresh daily">' + (Date.now()-Date.parse(s.period)>72*36e5?"Last available ":"Trading day ") + esc(s.period) + '</span></h2><div class="cm-val">' + fmt(s.value, s.value < 10 ? 3 : 2) + '<span class="cm-unit">' + esc(unit) + "</span></div>" +
+        '<div class="cm-chg ' + cls(ch) + '">' + sign(ch, s.value < 10 ? 3 : 2) + (previous ? " · prev " + fmt(prev, prev<10?3:2) + " (" + esc(previous.date) + ")" : " · prior unavailable") + "</div>" +
         '<div class="range"><i style="left:' + ((s.value - lo) / ((hi - lo) || 1) * 100).toFixed(1) + '%"></i></div><div class="range-lbl"><span>' + fmt(lo, 2) + "</span><span>12-month range</span><span>" + fmt(hi, 2) + "</span></div>" +
         '<div class="cm-chart">' + area(hist, i === 0) + "</div></div>";
     }).join("");
@@ -421,7 +455,7 @@
     for (const z of (e && e.zones) || []) { const p = priceNow(z, new Date()); if (p) items.push("<span><b>" + esc(z.zone) + " price now</b>" + fmt(p.v, 2) + " " + esc(z.currency) + "/kWh<em>day-ahead</em></span>"); }
     const mk = market();
     const cs = ((mk && mk.companies) || []).slice().sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct)).slice(0, 12);
-    for (const c of cs) items.push("<span><b>" + esc(c.name) + '</b><span class="' + cls(c.changePct) + '">' + sign(c.changePct) + "%</span><em>Cboe close " + esc(c.date) + "</em></span>");
+    for (const c of cs) items.push("<span><b>" + esc(c.name) + '</b><span class="' + cls(c.changePct) + '">' + sign(c.changePct) + "%</span><em>Cboe close " + esc(c.date) + " · " + esc(c.close) + " " + esc(c.currency) + " · prev " + esc(c.previous.close) + "</em></span>");
     const track = $("crawl");
     const one = items.length ? items.join("") : "<span>Data unavailable right now.</span>";
     track.innerHTML = one + one;

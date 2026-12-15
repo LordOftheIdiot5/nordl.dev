@@ -46,7 +46,11 @@
     var z = (data.zones || []).filter(function (x) { return x.zone === ZONE; })[0];
     if (!z) return;
     var hit = at(hourly(z), Date.now());
-    if (!hit) return;                       // no published hour covers now: keep the built tile
+    if (!hit) {
+      const badge=tile.querySelector(".nk-fresh");
+      if(badge){badge.dataset.fresh="old";badge.textContent="Last available";}
+      return;
+    }
     var key = hit.day.date + "#" + hit.i;
     if (key === shownKey) return;
     shownKey = key;
@@ -55,7 +59,9 @@
     var val = set(".hp-tile-value", v[hit.i].toFixed(2));
     if (val) val.setAttribute("data-state", "live");
     set(".hp-tile-unit", cur + "/kWh at " + hit.day.labels[hit.i] + ", " + day(hit.day.date));
-    set(".hp-tile-line", ZONE + " " + (z.label || "") + ": " + lo.toFixed(2) + "–" + hi.toFixed(2) + " today, cheapest at " +
+    const previous=at(hourly(z),Date.parse(hit.day.starts[hit.i])-3600e3);
+    const prior=previous?"Prev hour "+previous.day.local[previous.i].toFixed(2)+". ":"";
+    set(".hp-tile-line", prior + ZONE + " " + (z.label || "") + ": " + lo.toFixed(2) + "–" + hi.toFixed(2) + " today, cheapest at " +
       hit.day.labels[v.indexOf(lo)] + "." + (res && isNum(res.fill) ? " Norway's reservoirs are " + (res.fill * 100).toFixed(1) +
       "% full (NVE week " + data.reservoirs.week + ")." : ""));
     var old = tile.querySelector(".hp-tile-graph");
@@ -66,10 +72,158 @@
     set(".hp-tile-src", "Nord Pool day-ahead via hvakosterstrommen.no · NVE");
     tile.setAttribute("data-live", "1");
   }
-  fetch(SRC, {cache: "no-cache"}).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-    if (!d || !Array.isArray(d.zones)) return;
-    data = d;
-    render();
-    setInterval(render, 60e3);
-  }).catch(function () { /* keep the built tile */ });
+  async function updateEnergy() {
+    if (document.hidden) return;
+    try {
+      const response=await fetch(SRC,{cache:"no-cache",signal:AbortSignal.timeout(15000)});
+      if(!response.ok)throw Error();
+      const d=await response.json();
+      const z=d.zones?.find(x=>x.zone===ZONE);
+      if(!z || !at(hourly(z),Date.now()) || !Number.isFinite(Date.parse(d.generated)) ||
+         Date.parse(d.generated)<Date.parse(data?.generated))throw Error();
+      data=d;
+      shownKey="";
+      render();
+    } catch {
+      const badge=tile.querySelector(".nk-fresh");
+      if(badge){badge.dataset.fresh="old";badge.textContent="Last available";}
+    }
+  }
+  updateEnergy();
+  setInterval(updateEnergy,300000);
+  setInterval(()=>{if(data&&!document.hidden)render();},60000);
+  document.addEventListener("visibilitychange",updateEnergy);
+})();
+
+// Keep the dated morning build as a fallback. Replace a whole card only after
+// checking its observation date, including on tabs left open through the close.
+(function () {
+  "use strict";
+  const latest = {};
+  const day = iso => new Date(iso).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
+  const valid = s => typeof s==="string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s)) &&
+    new Date(s).toISOString().slice(0,10)===s && Date.parse(s)<=Date.now();
+  const number = n => n.toLocaleString("en-GB",{maximumSignificantDigits:8});
+  const signed = n => (n>0?"+":"")+n.toFixed(2)+"%";
+  const positive = n => Number.isFinite(n) && n>0;
+  const tag = (name, text, cls="") => {
+    const node=document.createElement(name);
+    node.className=cls; node.textContent=text; return node;
+  };
+  function stocks(d) {
+    const stamp=Date.parse(d.generated);
+    if(!Array.isArray(d.companies)||!Number.isFinite(stamp)||stamp>Date.now()+60000)return;
+    const rows=d.companies.filter(r=>r && valid(r.date) && r.date<=d.generated.slice(0,10) &&
+      ["reported","retained"].includes(r.priceStatus) && Number.isFinite(r.changePct) &&
+      positive(r.close) && /^[a-zA-Z]{3}$/.test(r.currency) && r.ticker);
+    const dates=new Map();
+    for(const r of rows) dates.set(r.date,(dates.get(r.date)||0)+1);
+    const date=[...dates.keys()].sort().reverse().find(day=>dates.get(day)>=Math.max(20,rows.length*.3));
+    if(!date)return;
+    const group=rows.filter(r=>r.date===date), n=group.length;
+    if(new Set(group.map(r=>r.ticker)).size!==n)return;
+    const up=group.filter(r=>r.changePct>0).length,down=group.filter(r=>r.changePct<0).length;
+    const saved=group.filter(r=>r.priceStatus==="retained").length;
+    const avg=group.reduce((a,r)=>a+r.changePct,0)/n;
+    const lead=group.filter(r=>r.previous && positive(r.previous.close) && valid(r.previous.date) &&
+      r.previous.date<date && (!r.previous.currency || r.previous.currency===r.currency))
+      .sort((a,b)=>Math.abs(b.changePct)-Math.abs(a.changePct))[0];
+    const sample=lead ? lead.ticker+" "+number(lead.close)+" "+lead.currency+(lead.priceStatus==="retained"?" retained":"")+
+      " · prev "+number(lead.previous.close)+" ("+day(lead.previous.date)+")" : "";
+    const counts=up+" up · "+down+" down · "+(n-up-down)+" flat"+(saved?" · "+saved+" retained":"");
+    const label=day(date)+" · scan "+new Date(stamp).toISOString().slice(11,16)+" UTC, "+day(stamp);
+    return {date,stamp,label,points:[down,n-up-down,up],value:signed(avg),note:counts,sample,
+      tile:group.filter(r=>Math.abs(r.changePct)>=2).length,unit:"listings moved 2% or more",
+      line:"Average "+signed(avg)+" across "+n+" listings. "+counts,src:"Stockwatch · "+label,
+      metric:up+" ▲ "+down+" ▼",detail:n+" listings · "+day(date)};
+  }
+  function bitcoin(d) {
+    const asset=d.assets?.bitcoin, q=asset?.latest;
+    if(d.schemaVersion!==1 || d.currency!=="USD" || d.interval!=="1d" || d.provider!=="Alchemy Prices API" ||
+       asset?.symbol!=="BTC" || !Array.isArray(asset.days))return;
+    const ok=x=>x && positive(x.close) && valid(x.day) && Date.parse(x.asOf)===Date.parse(x.day)+864e5 && Date.parse(x.asOf)<=Date.now();
+    if(!ok(q))return;
+    const prev=asset.days.filter(x=>ok(x)&&Date.parse(x.asOf)===Date.parse(q.day));
+    const price="$"+number(q.close),label=day(q.day)+" close · UTC";
+    const note=prev.length===1?"Prev $"+number(prev[0].close)+" · "+day(prev[0].day)+" · "+signed(100*(q.close/prev[0].close-1)):"Previous close unavailable";
+    return {date:q.day,points:asset.days.filter(ok).slice(-30).map(x=>x.close),stamp:Date.parse(q.asOf),label,value:price,note,tile:price,unit:"Bitcoin · "+label,
+      line:note,src:"Alchemy daily close · Nordl Crypto",metric:price,detail:"Bitcoin · "+label};
+  }
+  async function update(key,url,parse) {
+    const card=document.querySelector('.hp-signal[data-topic="'+key+'"]');
+    if(!card)return;
+    const slot=card.querySelector("small");
+    const platform=key==="btc"?"crypto":"stocks";
+    const tile=document.querySelector('.hp-tile[data-tile="'+platform+'"]');
+    try {
+      const response=await fetch(url,{cache:"no-cache",signal:AbortSignal.timeout(15000)});
+      if(!response.ok)throw Error();
+      const r=parse(await response.json());
+      const saved=latest[key],built=slot.querySelector("[data-session]");
+      if(!r || r.date<(saved?.date||built?.dataset.session||"") ||
+        r.stamp<(saved?.stamp||Number(built?.dataset.stamp)||0))throw Error();
+      latest[key]=r;
+      slot.replaceChildren(tag("b",r.value),tag("span",r.note,"hp-description"),tag("span",r.label,"hp-asof"));
+      if(r.sample)slot.append(tag("span",r.sample,"hp-description"));
+      if(key==="btc")card.querySelector(".hp-origin").href=url;
+      const metric=document.querySelector('.hp-platform[data-accent="'+platform+'"] .hp-live');
+      if(metric)metric.replaceChildren(tag("b",r.metric),tag("small",r.detail));
+      if(!tile)return;
+      for(const [k,v] of Object.entries({value:r.tile,unit:r.unit,line:r.line,src:r.src})){
+        const el=tile.querySelector(".hp-tile-"+k);
+        if(el)el.textContent=v;
+      }
+      const badge=tile.querySelector(".hp-tile-fresh");
+      if(badge){
+        const mark=tag("span",day(r.date),"nk-fresh");
+        mark.dataset.fresh=Date.now()-Date.parse(r.date)<48*36e5?"fresh":"old";
+        badge.replaceChildren(mark);
+      }
+      const amount=tile.querySelector(".hp-tile-value");
+      if(amount)amount.dataset.state="live";
+      const graph=tile.querySelector(".hp-tile-graph");
+      if(graph){
+        const chart=tag("span","","hp-tile-graph");
+        chart.setAttribute("role","img");
+        chart.setAttribute("aria-label",key==="stocks"?r.note:"Bitcoin daily closing prices · USD");
+        const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+        svg.setAttribute("viewBox","0 0 100 32");
+        svg.setAttribute("preserveAspectRatio","none");
+        const pts=r.points;
+        if(key==="stocks"){
+          let x=0;
+          pts.forEach((v,i)=>{
+            const rect=document.createElementNS(svg.namespaceURI,"rect");
+            const width=v*100/pts.reduce((a,b)=>a+b,0);
+            for(const [attr,value] of Object.entries({x,y:11,width,height:10,fill:["#d88350","#8996a8","#3490de"][i]}))rect.setAttribute(attr,value);
+            rect.style.fill=rect.getAttribute("fill");
+            rect.style.opacity=1;
+            svg.append(rect);x+=width;
+          });
+        }else if(pts.length>1){
+          const low=Math.min(...pts),span=Math.max(...pts)-low||1;
+          const line=document.createElementNS(svg.namespaceURI,"polyline");
+          line.setAttribute("points",pts.map((v,i)=>(100*i/(pts.length-1))+","+(30-28*(v-low)/span)).join(" "));
+          svg.append(line);
+        }
+        chart.append(svg);
+        graph.replaceWith(chart);
+      }
+    } catch {
+      if(!slot.querySelector(".hp-retained") && slot.querySelector("b"))
+        slot.append(tag("span","Refresh unavailable · last reading","hp-retained"));
+      const badge=tile?.querySelector(".nk-fresh");
+      if(badge){badge.dataset.fresh="old";badge.textContent="Last available";}
+    }
+  }
+  function refresh(){
+    if(document.hidden)return;
+    update("stocks","https://stocks.nordl.dev/data/signals.json",stocks);
+    // The archive allows the public Nordl origins only. Previews use the built daily figure.
+    if(["https://nordl.dev","https://www.nordl.dev"].includes(location.origin))
+      update("btc","https://crypto.nordl.dev/api/daily-prices",bitcoin);
+  }
+  refresh();
+  setInterval(refresh,300000);
+  document.addEventListener("visibilitychange",refresh);
 })();

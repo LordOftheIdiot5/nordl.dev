@@ -323,3 +323,13 @@ body:not(.obs) .gauge:has(.lv-data),body:not(.obs) .markets-top .card:has(.lv-da
 body:not(.obs) .gauges{height:auto}
 body.obs .lv-data{display:none}
 .nkc-drawer{font-size:15px}
+
+.movers li .prior{font-size:.88em;color:var(--dim);text-align:right;font-variant-numeric:tabular-nums}
+.movers li>span:first-child{min-width:0;overflow-wrap:anywhere}
+@media(max-width:800px){
+ html[data-layout=fluid] .movers li{grid-template-columns:minmax(0,1fr) auto auto;gap:2px 8px}
+ html[data-layout=fluid] .movers li>span:first-child{grid-row:1/3}
+ html[data-layout=fluid] .movers .prior{grid-area:2/2;font-size:12px}
+ html[data-layout=fluid] .movers .val{grid-area:1/2}
+ html[data-layout=fluid] .movers .pct{grid-area:1/3/3/4}
+}
