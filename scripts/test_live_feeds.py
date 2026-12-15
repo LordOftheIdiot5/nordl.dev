@@ -110,6 +110,21 @@ class Parsers(unittest.TestCase):
         with self.assertRaises(lf.FeedError):
             lf.parse_xray([r for r in fx("swpc_xrays.json") if r["energy"] != "0.1-0.8nm"])
 
+    def test_flare_unknown_optional_times_keep_reported_values(self):
+        row = fx("swpc_flare.json")[-1]
+        for key, field in (("begin_time", "begin"), ("max_time", "max"), ("end_time", "end")):
+            with self.subTest(key=key):
+                _, data = lf.parse_flare([{**row, key: "Unk"}])
+                self.assertIsNone(data[field])
+                self.assertEqual(data["time"], row["time_tag"])
+                self.assertEqual(data["maxClass"], row["max_class"])
+
+    def test_flare_rejects_bad_observation_and_malformed_optional_times(self):
+        row = fx("swpc_flare.json")[-1]
+        for key, value in (("time_tag", "Unk"), ("begin_time", "bad"), ("max_time", "bad"), ("end_time", "bad")):
+            with self.subTest(key=key), self.assertRaises(lf.FeedError):
+                lf.parse_flare([{**row, key: value}])
+
     def test_flare_scales_alerts(self):
         _, f = lf.parse_flare(fx("swpc_flare.json"))
         self.assertRegex(f["maxClass"], r"^[ABCMX]")

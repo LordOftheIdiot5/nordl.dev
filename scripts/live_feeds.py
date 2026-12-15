@@ -370,10 +370,11 @@ def parse_flare(doc):
     cls_re = re.compile(r"^[ABCMX]\d+(\.\d+)?$")
     def c(v):
         return v if isinstance(v, str) and cls_re.match(v) else None
-    def tt(v):
-        return iso(parse_time(v)) if v else None
-    return t, {"time": iso(t), "currentClass": c(r.get("current_class")), "begin": tt(r.get("begin_time")), "max": tt(r.get("max_time")),
-               "maxClass": c(r.get("max_class")), "end": tt(r.get("end_time")) if r.get("end_time") not in (None, "Unk") else None}
+    # SWPC can send "Unk" for any flare milestone. The observation time_tag above is mandatory.
+    def optional_time(v):
+        return None if v in (None, "", "Unk") else iso(parse_time(v))
+    return t, {"time": iso(t), "currentClass": c(r.get("current_class")), "begin": optional_time(r.get("begin_time")), "max": optional_time(r.get("max_time")),
+               "maxClass": c(r.get("max_class")), "end": optional_time(r.get("end_time"))}
 
 
 def parse_scales(doc):
