@@ -140,6 +140,21 @@ class Rendering(unittest.TestCase):
         self.assertIn("30 Nov", hp.freshness("2026-11-30", today))
         self.assertIn('data-fresh="archive"', hp.freshness("2024-10-10", today, archive=True))
 
+    def test_hero_links_share_the_published_figures_and_fail_independently(self):
+        facts, _ = hp.collect(lambda url: FIXTURES[url], lambda url: SITE_UP)
+        out = hp.apply(self.page, hp.render(facts, NOW.date(), NOW), "6 Dec 2026 (UTC)")
+        hero = out.split('class="hp-hero"')[1].split('</section>')[0]
+        self.assertIn("13 up", hero)
+        self.assertIn("10 down", hero)
+        self.assertIn("2.45 NOK/kWh", hero)
+        self.assertIn("source records", hero)
+        self.assertIn('href="/live/"', out)
+        self.assertIn('href="#today"', hero)
+        partial = hp.render({"energy": facts["energy"]}, NOW.date(), NOW)
+        self.assertIn("start-energy", partial)
+        self.assertNotIn("start-stocks", partial)
+        self.assertNotIn("start-leivro", partial)
+
     def test_full_build_fills_all_slots_and_escapes_source_text(self):
         facts, errors = hp.collect(lambda url: FIXTURES[url], lambda url: SITE_UP)
         self.assertEqual(errors, {})

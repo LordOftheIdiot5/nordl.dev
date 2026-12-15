@@ -390,6 +390,18 @@ def render(f, today=None, now=None):
     s = {}
     en, st, bt, se, le, nw = (f.get(k) for k in ("energy", "stocks", "btc", "sentinel", "leivro", "news"))
 
+    # Reuse the same validated facts as Today. Missing inputs leave the plain platform link intact.
+    def reading(value, detail):
+        return f'<b>{e(value)}</b><span class="hp-asof">{e(detail)}</span>'
+
+    if st:
+        s["start-stocks"] = reading(f'{st["up"]} up · {st["down"]} down · {st["n"]} listings', st["label"])
+    if en:
+        zone, _, price, price_date = en["hi"]
+        s["start-energy"] = reading(f'{zone} · {price:.2f} NOK/kWh', f'Day-ahead mean · {day(price_date)}')
+    if le:
+        s["start-leivro"] = reading(f'{fmt_int(le["total"])} source records', f'Checked {day(le["date"])}')
+
     cards = []
     if en and en["ratio"]:
         cards.append(kpi("Nordic power, south vs north",
