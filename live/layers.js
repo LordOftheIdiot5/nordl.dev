@@ -89,10 +89,14 @@
     const w = wind && wind.data.latest, m = mag && mag.data.latest, x = xr && xr.data.latest;
     const tile = (title, body, t, max) => '<div class="lv-tile"><span class="lv-t">' + title + "</span>" + body + '<span class="lv-time' + (t && mins(t) <= max ? "" : " stale") + '">' + (t ? hhmm(t) + " UTC" : "unavailable") + "</span></div>";
     const alert = al && al.data.items[0];
+    const flare = fl && fl.data.maxClass
+      ? (fl.status === "carried" ? "Last good flare " : "Last flare ") + esc(fl.data.maxClass) +
+        (fl.data.max ? " · " + day(fl.data.max) + " " + hhmm(fl.data.max) + " UTC" : " · time unknown")
+      : "Flare unavailable";
     host.innerHTML = head + '<div class="lv-sw">' +
       tile("Geomagnetic", k ? kpGauge(k.kp, k.g) : '<div class="lv-v">—</div>', k && k.time, est ? 30 : 200) +
       tile("Solar wind", w ? '<div class="lv-v">' + fmt(w.speedKms, 0) + "<small>km/s</small></div><div class=\"lv-s\">" + fmt(w.densityPcm3, 1) + " p/cm³" + (m && fin(m.bzGsmNt) ? " · Bz " + (m.bzGsmNt > 0 ? "+" : "") + fmt(m.bzGsmNt, 1) + " nT" : "") + "</div>" : '<div class="lv-v">—</div>', w && w.time, 30) +
-      tile("Solar X-ray", x ? '<div class="lv-v">' + esc(x.class || "—") + "<small>class</small></div><div class=\"lv-s\">" + (fl && fl.data.maxClass ? "last flare " + esc(fl.data.maxClass) + " at " + hhmm(fl.data.max) : "&nbsp;") + "</div>" : '<div class="lv-v">—</div>', x && x.time, 30) +
+      tile("Solar X-ray", x ? '<div class="lv-v">' + esc(x.class || "—") + "<small>class</small></div><div class=\"lv-s\">" + flare + "</div>" : '<div class="lv-v">—</div>', x && x.time, 30) +
       "</div>" +
       '<p class="lv-sub">' + (sc ? "NOAA scales now: R" + (sc.data.R ?? "–") + " · S" + (sc.data.S ?? "–") + " · G" + (sc.data.G ?? "–") : "NOAA scales unavailable") +
       (alert ? ' · <span class="muted">' + esc(alert.kind || "Message") + " " + hhmm(alert.time) + ": " + esc(alert.headline) + "</span>" : "") + "</p>" +

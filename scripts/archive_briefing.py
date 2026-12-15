@@ -14,6 +14,8 @@ import urllib.request
 from datetime import date, timedelta
 from pathlib import Path
 
+import apply_site_menu as menu
+
 LIVE = "https://nordl.dev/intelligence/"
 ROOT = Path(__file__).resolve().parents[1]
 MAX_BYTES = 2_000_000
@@ -91,7 +93,7 @@ def index(archive):
         return f'<li><a href="/intelligence/archive/{name}/">{html.escape(text)}</a>{pdf}</li>'
     week_items = "".join(item(w, "Week starting " + w[5:]) for w in weeks) or "<li>No weekly editions yet.</li>"
     day_items = "".join(item(d, d) for d in days) or "<li>No daily editions yet.</li>"
-    return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    page = ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<meta name="robots" content="noindex"><title>Nordl Intelligence archive</title>'
             '<link rel="stylesheet" href="/kit/v1/nordl-kit.css?v=1.0"><style>body{margin:0;background:#0a101b;color:#cfd9e7;font:16px/1.6 system-ui}'
             'main{max-width:920px;margin:0 auto;padding:40px 20px}h1,h2{font-family:Sora,system-ui;color:#eef3fa}a{color:#3ee0c5}'
@@ -100,6 +102,9 @@ def index(archive):
             '<p>Every published edition, kept unchanged. Weekly editions cover a completed Monday–Sunday week. '
             '<a href="/intelligence/">Today\'s briefing</a> · <a href="/">Nordl home</a></p>'
             f'<h2>Weekly editions</h2><ul>{week_items}</ul><h2>Daily editions</h2><ul>{day_items}</ul></main></body></html>\n')
+    # Both the daily archive and the post-PDF refresh commit this index before Pages runs.
+    logo, nav = menu.source_menu((ROOT / "index.html").read_text(encoding="utf-8"))
+    return menu.apply_page(page, "intelligence/archive/index.html", logo, nav)
 
 
 SITE = "https://nordl.dev"

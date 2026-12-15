@@ -10,9 +10,9 @@ available). It continues B01 rather than replacing it, and keeps its URL control
 
 | Scene | Data (published file) | Cadence and label |
 |---|---|---|
-| Earth now | Sun position from the clock; exchange moves from `stocks.nordl.dev/data/signals.json`; `layers.js`: earthquakes (USGS), open natural events (NASA EONET), space weather panel (NOAA SWPC: Kp, solar wind, X-ray), ISS/Tiangong orbits and brightest satellites computed in the browser from CelesTrak elements (satellite.js 7.2.0, `vendor/`) | Day/night is computed live; imagery is historical. "Live" only within 60 min (USGS feed) or 30 min (SWPC 1-minute values); 3-hour Kp and daily EONET events are labelled as such; a last-good copy says so |
+| Earth now | Sun position from the clock; exchange moves from Cboe Europe end-of-day closes (`stocks.nordl.dev/data/cboe-eod-closes-v1.json`, named via `listing-coverage-v1.json`); `layers.js`: earthquakes (USGS), open natural events (NASA EONET), space weather panel (NOAA SWPC: Kp, solar wind, X-ray), ISS/Tiangong orbits and brightest satellites computed in the browser from CelesTrak elements (satellite.js 7.2.0, `vendor/`) | Day/night is computed live; imagery is historical. "Live" only within 60 min (USGS feed) or 30 min (SWPC 1-minute values); 3-hour Kp and daily EONET events are labelled as such; a last-good copy says so |
 | Nordic power system | `energy.nordl.dev/data/energy.json` (Statnett driftsdata, NVE reservoirs, Hva koster strømmen NO1 day-ahead), `fingrid-v2.json` (Fingrid eight-feed projection, CC BY 4.0; falls back to `fingrid-v1.json`) | "Live" only for sub-90-minute operational data; weekly and day-ahead are labelled as such |
-| European companies | `signals.json` (Stockwatch daily scan) | Daily, close-to-close, dated session |
+| European companies | `cboe-eod-closes-v1.json` (Cboe Europe end-of-day closes; broadcast allowed within the EOD conditions) + `listing-coverage-v1.json` (names, venues, sectors) | Daily, close-to-close, dated session |
 | Oil, gas and fuels | `stocks.nordl.dev/data/economic-feeds.json` (U.S. EIA, public domain) | Daily, dated trading day; EIA publishes with a delay |
 
 ## URL options
