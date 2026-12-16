@@ -1,3 +1,5 @@
+import hashlib
+from unittest.mock import patch
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +10,11 @@ PAGE = '<nav><a href="https://nordl.dev/">Nordl home</a><a href="/intelligence/a
 
 
 class LinkLatestPdf(unittest.TestCase):
+    def setUp(self):
+        empty = patch.object(L, "REVIEWED", {})
+        empty.start()
+        self.addCleanup(empty.stop)
+
     def site(self, editions):
         tmp = Path(tempfile.mkdtemp())
         (tmp / "intelligence" / "archive").mkdir(parents=True)
@@ -56,6 +63,84 @@ class LinkLatestPdf(unittest.TestCase):
         p.write_text(PAGE)
         L.main(["--site", str(s)])
         self.assertIn("week-2026-12-07/briefing.pdf", p.read_text())
+
+    def updated(self):
+        day = "2026-12-16"
+        site = self.site([(day, True)]) / "intelligence"
+        listing = site / "archive/index.html"
+        listing.write_text(f'<ul><li><a href="/intelligence/archive/{day}/">{day}</a></li></ul>')
+        live = site / "index.html"
+        original = (f'<meta name="robots" content="noindex"><h1>What the data tells us</h1>'
+                    f'Briefing date {day}. SOURCE-LINKED PUBLIC AGGREGATES'
+                    + PAGE + '<section id="what-changed" data-aggregate-version="2">fresh</section>'
+                    '<section class="ic-intro" id="research-leads"></section>')
+        live.write_text(original)
+        section = f'<section class="ic-intro" id="daily-filings" data-edition="{day}">checked</section>'
+        folder = site / "updates" / day
+        folder.mkdir(parents=True)
+        copy = original.replace("fresh", "earlier").replace("</main>", "</main>" + section)
+        (folder / "index.html").write_text(copy.replace(L.ANCHOR, L.ANCHOR + L.update_pdf(day)))
+        (folder / "briefing.pdf").write_bytes(b"%PDF-1.7")
+        pins = tuple(hashlib.sha256((folder / f).read_bytes()).hexdigest() for f in ("index.html", "briefing.pdf"))
+        patcher = patch.object(L, "REVIEWED", {day: pins})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return site, live, folder, listing
+
+    def test_only_the_filing_section_moves_to_a_fresh_aggregate(self):
+        site, live, folder, listing = self.updated()
+        for _ in range(2):
+            L.main(["--site", str(site.parent)])
+            html = live.read_text()
+            self.assertIn("fresh", html)
+            self.assertNotIn("earlier", html)
+            self.assertEqual(html.count('id="daily-filings"'), 1)
+            self.assertEqual(html.count("briefing.pdf"), 1)
+            self.assertIn("/updates/2026-12-16/briefing.pdf", html)
+            self.assertEqual(listing.read_text().count("SEC filing update"), 1)
+            self.assertIn("/archive/2026-12-16/", listing.read_text())
+            self.assertNotIn("checked", L.without_daily_filings(html, folder.name))
+
+    def test_filing_section_does_not_follow_the_next_day(self):
+        site, live, folder, listing = self.updated()
+        live.write_text(live.read_text().replace("2026-12-16", "2026-12-17"))
+        L.main(["--site", str(site.parent)])
+        self.assertNotIn("daily-filings", live.read_text())
+        self.assertNotIn("/updates/", live.read_text())
+        self.assertIn("SEC filing update", listing.read_text())
+
+    def test_changed_or_redirected_release_blocks_staging(self):
+        for name in ("index.html", "briefing.pdf"):
+            for action in ("replace", "symlink", "remove"):
+                with self.subTest(name=name, action=action):
+                    site, live, folder, listing = self.updated()
+                    path = folder / name
+                    path.rename(site / "original")
+                    if action == "replace":
+                        path.write_bytes(b"edited")
+                    if action == "symlink":
+                        path.symlink_to(site / "original")
+                    with self.assertRaises(ValueError):
+                        L.main(["--site", str(site.parent)])
+                    self.assertNotIn("daily-filings", live.read_text())
+
+    def test_already_inserted_different_section_is_rejected(self):
+        site, live, folder, listing = self.updated()
+        L.main(["--site", str(site.parent)])
+        live.write_text(live.read_text().replace("checked", "different"))
+        with self.assertRaises(ValueError):
+            L.main(["--site", str(site.parent)])
+
+    def test_updated_pdf_never_replaces_original_in_a_week(self):
+        site, live, folder, listing = self.updated()
+        week = site / "archive/week-2026-12-07"
+        week.mkdir()
+        (week / "index.html").write_text(PAGE.replace(L.ANCHOR, L.ANCHOR + L.update_pdf(folder.name)))
+        (week / "briefing.pdf").write_bytes(b"%PDF-1.7")
+        L.main(["--site", str(site.parent)])
+        result = (week / "index.html").read_text()
+        self.assertIn("week-2026-12-07/briefing.pdf", result)
+        self.assertNotIn("/updates/", result)
 
     def test_no_pdf_unchanged(self):
         s = self.site([("2026-12-13", False)])
