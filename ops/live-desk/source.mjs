@@ -151,6 +151,20 @@ const subjectsExtra=[
  ["Transport",/\b(trains?|railways?|travel|transport|ports?)\b/i],
  ["Weather",/\b(storms?|snow|weather|rainfall|extreme heat)\b/i]
 ];
+// The court's announcement is the reported action. The case is undecided.
+// Accept the narrow institutional construction only, leaving conditional
+// language in the rest of the post subject to all ordinary exclusions.
+function courtNotice(clean,publisher){
+  const match=clean.match(/^(?:The )?((?:US |U\.S\. )?Supreme Court) (?:said it would|announced it (?:will|would)|agreed to|has agreed to) (?:hear|consider|review|take up) (?:a |an |the )?(case|appeal|challenge)\b(.+)$/i);
+  if(!match||risk.test(match[3])||/[“”"?]|\b(?:didn't|except|never|unless|alleged|reportedly|wrong|declines?|denied|pending|without|whether to|withdraw\w*|but|however|said|says|according to|suggest\w*|after|previously|earlier|proposed|will)\b/i.test(match[3]))return;
+  const states=/^ (?:testing|challenging|concerning|on|over|about) state (?:bans?|restrictions?|laws?)\b/i.test(match[3]);
+  const domestic=states&&["New York Times","Washington Post","NBC News","CBS News","The Wall Street Journal"].includes(publisher);
+  if(!domestic&&!/^U\.?S\.? /i.test(match[1]))return;
+  const subject=states?"a case about state restrictions":match[2].toLowerCase()==="appeal"?"an appeal":"a case";
+  return {area:"United States",topic:"Court review",reportOnly:true,
+    decision:"The US Supreme Court announced it would review "+subject,
+    why:"The court has agreed to hear the case. It has not decided the outcome."};
+}
 export function posts(feed,[domain,publisher,key],now){
   if(!Array.isArray(feed?.feed)||feed.feed.length>20)throw Error("invalid newsroom feed");
   const out=[],did="did:plc:"+key, prefix="at://"+did+"/app.bsky.feed.post/";
@@ -166,12 +180,13 @@ export function posts(feed,[domain,publisher,key],now){
     const clean=text.replace(/^\u{1F534}\s*/u,"").replace(/^(?:(?:breaking(?: news)?|just in|news alert|alert|update|alerte|urgente|ultima hora|última hora)\s*[:\-–—]\s*)/i,"")
       .replace(/https?:\/\/\S+/g,"").trim();
     const extra=subjectsExtra.find(([,rx])=>rx.test(clean));
-    const data=development(clean,publisher)||describe(clean);
+    const court=courtNotice(clean,publisher);
+    const data=court||development(clean,publisher)||describe(clean);
     if(!data&&!extra&&!urgent)continue;
     const countries=new Set(clean.match(location));
     const area=countries.size===1?[...countries][0]:"Global";
     const row=data||{area,topic:extra?.[0]||"World news",decision:""};
-    if(row.decision&&/\b(according to|citing|via|says|interview|quote|report by|sources|told|said|predicted|unless|denied|suggested)\b/i.test(text))row.decision="";
+    if(!court&&row.decision&&/\b(according to|citing|via|says|interview|quote|report by|sources|told|said|predicted|unless|denied|suggested)\b/i.test(text))row.decision="";
     // A publisher flag can surface a link. It never asserts a fact.
     if(urgent&&!row.decision&&!risk.test(clean))row.notice=true;
     const canonical=clean.toLowerCase().replace(/(?:^|\s)(?:www\.)?[a-z0-9.-]+\.[a-z]{2,}\/\S+/gi,"").replace(/[^\p{L}\p{N}]/gu,"");

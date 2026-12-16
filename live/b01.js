@@ -897,7 +897,10 @@
     }
     const front=id!=="report"&&!paused&&NordlReports.priority(webBrief.news(),paused);
     let bulletin=id==="report"&&report?.q.desk?report.q.item:worldLead;
-    if(front&&!front.notice){
+    if(front?.notice){
+      line=front.title;
+      label=front.publisher+"  /  Posted "+front.postedAt.slice(11,19)+" UTC";
+    }else if(front){
       bulletin=front;
       label=front.source.replace("Nordl via ","");
       if(front.contextTurn&&front.why){
@@ -920,13 +923,24 @@
     }
     const band=$("tvBand"),flag=$("tvFlag");
     const isContext=!!(front?.contextTurn&&front.why)||!!(id==="report"&&bulletin&&performance.now()-report.entered>=9200);
-    const state=bulletin?.status||"";
+    const state=front?.notice?"Source alert":bulletin?.status||"";
+    // Let late-starting local speech finish before changing to context.
+    // The source must still be present. New alerts, corrections and
+    // scene changes override the hold immediately.
+    const same=band.dataset.scene===id&&band.dataset.headline&&
+      (isContext||id==="world"&&!front&&!worldLead)&&
+      NordlWorld.newsroom().some(r=>r.url===band.dataset.headline&&
+        r.title===band.dataset.title&&r.status===band.dataset.bulletin);
+    if(!paused&&same&&window.NordlVoice?.active)return;
+    band.dataset.scene=id;
+    band.dataset.headline=!isContext&&bulletin?bulletin.url:"";
+    band.dataset.title=bulletin?.title||"";
     flag.hidden=!state;
     if(band.dataset.bulletin!==state){
       band.dataset.bulletin=state;
       flag.textContent=state;
     }
-    let voice=line;
+    let voice=front?.notice?"":line;
     if(bulletin){
       const name=bulletin.citations[0].publisher;
       const when=bulletin.postedAt?.slice(11,19);

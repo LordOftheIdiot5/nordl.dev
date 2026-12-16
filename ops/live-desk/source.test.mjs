@@ -284,3 +284,20 @@ test("3Q contact, launch and technology reports remain single-source",async()=>{
     "Rumor: Apple launches iPhone 18","Aid trucks entered Gaza?","SpaceX launches Falcon 9 simulation"])
     assert.ok(!check(text)?.decision,text);
 });
+
+test("Announced court review is a sourced fact and never a judgment or a cut-in",()=>{
+  const desk=desks.find(d=>d[0]==="nytimes.com"),did="did:plc:"+desk[2];
+  const stamp=new Date(now).toISOString();
+  const scan=text=>posts({feed:[{post:{author:{handle:desk[0],did},record:{$type:"app.bsky.feed.post",createdAt:stamp,text},
+    indexedAt:stamp,uri:"at://"+did+"/app.bsky.feed.post/3klavmfcrpt26"}}]},desk,now)[0];
+  const lead="Breaking News: The Supreme Court said it would consider a case testing state bans on certain products";
+  const item=scan(lead);
+  assert.equal(item.reportOnly,true);
+  assert.match(item.decision,/state restrictions/);
+  assert.ok(!item.notice);
+  assert.match(scan("The U.S. Supreme Court announced it will hear an appeal over privacy").decision,/review an appeal/);
+  for(const text of [lead+" if the appeal proceeds",lead+"?",lead+" last month",lead+" but reversed course",
+    "A lawyer said it would consider a case testing state bans","The Supreme Court could hear an appeal",
+    "The Supreme Court said it would consider a case in Canada","Correction: "+lead])
+    assert.ok(!scan(text)?.decision,text);
+});

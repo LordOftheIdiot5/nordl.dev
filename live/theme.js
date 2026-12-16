@@ -99,7 +99,7 @@
 // Rehearsal only. No fallback to a network speech service.
 (() => {
   const b=document.getElementById("narrate"),s=window.speechSynthesis;
-  let enabled=false,utterance,last="";
+  let enabled=false,utterance,last="",requestedAt=0;
   const voice=()=>s?.getVoices().find(v=>v.localService===true&&/^en(-|_|$)/i.test(v.lang));
   const duck=speaking=>window.dispatchEvent(new CustomEvent("nordl-duck",{detail:{speaking}}));
   function stop(){
@@ -143,7 +143,9 @@
       b.textContent="Retry voice";
       b.title="Local narration stopped. Select to retry.";
     };
-    s.speak(u);
+    requestedAt=performance.now();s.speak(u);
   }
-  window.NordlVoice={cue,stop};
+  window.NordlVoice={cue,stop,get active(){
+    return !!utterance&&performance.now()-requestedAt<12500;
+  }};
 })();
