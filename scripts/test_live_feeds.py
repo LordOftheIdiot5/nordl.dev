@@ -182,6 +182,12 @@ def shared_samples():
                     for day in ("11","10"))
     axes = {"freq":"M","unit":"RCH_A","coicop18":"TOTAL","geo":"EA21","time":"2026-11"}
     sample = {
+        "uk-diplomacy": ('<feed xmlns="http://www.w3.org/2005/Atom"><title>Updates (FCDO)</title>'
+                         '<entry><title>Statement</title><updated>2026-12-11T12:00:00Z</updated>'
+                         '<link rel="alternate" href="https://www.gov.uk/government/news/a"/></entry></feed>'),
+        "eu-releases":rss("ec.europa.eu","/commission/presscorner/detail/en/ip_test"),
+        "launch-plans": ('<h3 class="wp-block-heading"><strong>COSI</strong></h3>'
+                         '<p>Launch Date: 2027<br>Launch Site: Test site<br>Launch Vehicle: SpaceX Falcon 9</p>'),
         "launch-schedule": ('<li><a href="https://www.nasa.gov/event/test/" class="hds-event-item">'
                             '<span class="hds-event-date" data-event-start-date="2027-12-31">Early 2027</span>'
                             '<h3 class="hds-event-title">Test mission</h3><span>Launch Schedule</span></a></li>'),
@@ -205,6 +211,17 @@ class SharedFeeds(unittest.TestCase):
         row,=doc["records"]["data"]["items"]
         self.assertEqual(row["window"],"Early 2027")
         self.assertEqual(set(row),{"window","title","url"})
+
+    def test_plans_and_official_news(self):
+        def sample(n):
+            return shared_samples()[lf.shared.SOURCES[n][1]]
+        plans,observed=lf.shared.parse("launch-plans",sample("launch-plans"),NOW)
+        self.assertIsNone(observed)
+        self.assertEqual(plans[0]["window"],"2027")
+        for n,before,after in (("launch-plans","2027","TBD"),("uk-diplomacy","2026","2099"),
+                               ("uk-diplomacy","www.gov.uk","evil.example"),("eu-releases","detail","other")):
+            with self.assertRaises(ValueError):
+                lf.shared.parse(n,sample(n).replace(before,after),NOW)
 
     def test_source_and_scope_fences(self):
         for name in lf.shared.SOURCES:
@@ -286,12 +303,20 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(idx["feeds"]["earthquakes"]["status"], "ok")
         self.assertEqual(lf.check_dir(self.out), [])
 
+    def test_shared_rate_limit_without_prior_success(self):
+        def limited(now):
+            return {"records":{"status":"unavailable", "error":"HTTP 429"}}
+        args=dict(only=["news-volume"],collectors={"news-volume":limited})
+        for hours, expected in ((0,True),(1,False),(5,False),(6,True)):
+            due,_=lf.run(self.out,now=NOW+timedelta(hours=hours),**args)
+            self.assertEqual(bool(due),expected)
+
     def test_minimum_age_skips_and_force_overrides(self):
         lf.run(self.out, now=NOW, collectors=self.collectors(self.ALL))
         due, _ = lf.run(self.out, now=NOW + timedelta(minutes=20), collectors=self.collectors(self.ALL))
         self.assertEqual(due, [])
         due, _ = lf.run(self.out, now=NOW + timedelta(minutes=30), collectors=self.collectors(self.ALL))
-        self.assertEqual(set(due), {"earthquakes", "space-weather", "us-weather"})
+        self.assertEqual(set(due), {"earthquakes", "space-weather", "us-weather", "uk-diplomacy", "eu-releases"})
         due, _ = lf.run(self.out, now=NOW + timedelta(hours=2), collectors=self.collectors(self.ALL))
         self.assertNotIn("satellites", due)        # CelesTrak once a day
         due, _ = lf.run(self.out, now=NOW + timedelta(hours=2), force=True, collectors=self.collectors(self.ALL))

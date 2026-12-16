@@ -4,10 +4,11 @@
   const by = id => document.getElementById(id);
   const meta = {}, feeds = {};
   const agencies = {
+    "uk-diplomacy":"www.gov.uk","eu-releases":"ec.europa.eu",
     "ecb-releases":"www.ecb.europa.eu", "norway-releases":"www.norges-bank.no",
     "space-releases":"www.nasa.gov", "fed-releases":"www.federalreserve.gov"
   };
-  const names = [...Object.keys(agencies),"launch-schedule","euro-rates","euro-inflation","us-weather","news-volume"];
+  const names = [...Object.keys(agencies),"launch-schedule","launch-plans","euro-rates","euro-inflation","us-weather","news-volume"];
   const age = t => (Date.now()-Date.parse(t))/3600000;
   const time = t => t.slice(0,16).replace("T"," ")+" UTC";
   const day = t => /^\d{4}-\d\d-\d\d$/.test(t) && age(t)>=0;
@@ -18,6 +19,11 @@
   };
   function valid(name,r) {
     if (!r || typeof r!=="object") return false;
+    if (name==="launch-plans") return r.url==="https://public.ksc.nasa.gov/lspeducation/upcoming-missions/" &&
+      ["title","window","site","vehicle"].every(k=>typeof r[k]==="string" && r[k].length>0 && r[k].length<=110) &&
+      /\b20\d\d\b/.test(r.window);
+    if (name==="uk-diplomacy") return typeof r.title==="string" && r.title.length>0 &&
+      safe(r.url,agencies[name]) && r.url.startsWith("https://www.gov.uk/government/") && recent(r.updated);
     if (name in agencies || name==="launch-schedule")
       return typeof r.title==="string" && r.title.length>0 && safe(r.url,agencies[name] || "www.nasa.gov") &&
         (name==="launch-schedule" ? typeof r.window==="string" && /\b20\d\d\b/.test(r.window) : recent(r.published));
@@ -49,7 +55,7 @@
   }
   const rows = name => feeds[name]?.data.items || [];
   const retained = name => !meta[name]?.ok || meta[name].carried ||
-    (feeds[name] && age(feeds[name].retrievedAt)>({"us-weather":1,"news-volume":2,"launch-schedule":12,"euro-inflation":36}[name] || 6));
+    (feeds[name] && age(feeds[name].retrievedAt)>({"us-weather":1,"news-volume":2,"launch-schedule":12,"launch-plans":12,"uk-diplomacy":2,"eu-releases":2,"euro-inflation":36}[name] || 6));
   function node(tag,text,cls) {
     const e=document.createElement(tag);
     if (text!==undefined) e.textContent=text;
@@ -68,13 +74,23 @@
     const name="launch-schedule", schedule=feeds[name], list=reset("missionCalendar");
     const button=by("calendarButton");
     const dates=rows(name).filter(r=>Number(r.window.match(/\b20\d\d\b/)[0])>=new Date().getUTCFullYear());
-    button.hidden=!dates.length;
-    if (!dates.length) {
+    const plans=rows("launch-plans").filter(r=>+r.window.match(/\b20\d\d\b/)[0]>=new Date().getUTCFullYear());
+    const total=dates.length+plans.length;
+    button.hidden=!total;
+    if (!total) {
       list.hidden=true; by("launchList").hidden=false; button.setAttribute("aria-expanded","false");
       by("missionLabel").textContent="Selected missions";
       return;
     }
-    button.textContent=list.hidden?"NASA schedule · "+dates.length:"Featured missions";
+    button.textContent=list.hidden?"NASA schedule · "+total:"Featured missions";
+    if(plans.length){
+      note(list,held("launch-plans")+"NASA Launch Services · "+time(feeds["launch-plans"].retrievedAt),retained("launch-plans"));
+      for (const m of plans){
+        const a=link(m.url,m.title+" · "+m.vehicle);
+        a.className="wire-link"; a.append(node("small",m.window+" · "+m.site)); list.append(a);
+      }
+    }
+    if(!dates.length) return;
     const old=retained(name)||age(schedule.retrievedAt)>12;
     note(list,(old?"Last saved · ":"Checked ")+time(schedule.retrievedAt)+" · Dates are NASA targets and may change.",old);
     for(const m of dates){
@@ -89,17 +105,38 @@
     by("missionLabel").textContent=list.hidden?"Selected missions":"NASA schedule";
     renderCalendar();
   };
+  const international = ["uk-diplomacy","eu-releases"];
+  function stories(keys) {
+    const seen=new Set();
+    return keys.flatMap(k=>rows(k).map(r=>({...r,k,date:r.updated||r.published})))
+      .sort((a,b)=>b.date.localeCompare(a.date))
+      .filter(r=>!seen.has(r.url) && seen.add(r.url));
+  }
+  function news() {
+    const list=stories(international).filter(r=>!retained(r.k) && age(r.date)>=0 && age(r.date)<48);
+    // Give both desks a turn even during a run of statements from one publisher.
+    const second=list.findIndex(r=>r.k!==list[0].k);
+    if (second>1) list.splice(1,0,...list.splice(second,1));
+    return list.slice(0,8).map(r=>({title:r.title,url:r.url,
+      source:feeds[r.k].credit+(r.updated?" · Updated ":" · ")+time(r.date)}));
+  }
+  let worldOnly=false;
+  by("wireFilter").onclick=()=>{
+    worldOnly=!worldOnly;
+    expanded=false;
+    by("wireFilter").setAttribute("aria-pressed",String(worldOnly));
+    renderWire();
+  };
   let expanded=false;
   function renderWire() {
     const host=reset("worldWire");
-    const releases=Object.keys(agencies).flatMap(k=>rows(k).map(item=>({...item,k})))
-      .sort((a,b)=>b.published.localeCompare(a.published));
+    const releases=stories(worldOnly?international:Object.keys(agencies));
     const seen=new Set();
     for (const r of releases) {
       if(seen.has(r.url) || (!expanded && seen.size>=6)) continue;
       seen.add(r.url);
       const a=link(r.url,r.title); a.className="wire-link";
-      a.prepend(node("small",held(r.k)+feeds[r.k].credit+" · "+time(r.published)+" ↗"));
+      a.prepend(node("small",held(r.k)+feeds[r.k].credit+" · "+(r.updated?"Updated ":"")+time(r.date)+" ↗"));
       host.append(a);
     }
     if(releases.length>6) {
@@ -110,7 +147,7 @@
       host.append(b);
     }
     if(!seen.size) note(host,"No official releases available.",true);
-    const missing=Object.keys(agencies).filter(k=>!feeds[k]);
+    const missing=(worldOnly?international:Object.keys(agencies)).filter(k=>!feeds[k]);
     if(missing.length) note(host,missing.length+" release source"+(missing.length===1?"":"s")+" unavailable.",true);
   }
   function renderEconomy() {
@@ -167,9 +204,11 @@
     } else note(v,"No coverage sample available.");
     v.append(link("https://www.gdeltproject.org/","GDELT Project · Article counts ↗"));
   }
-  window.NordlBrief={meta,feeds,names,renderCalendar,renderSignals,
+  window.NordlBrief={meta,feeds,names,news,renderCalendar,renderSignals,
     async refresh() {
       await Promise.all(names.map(load));
+      const fresh = name => retained(name) ? null : feeds[name];
+      window.NordlLaunches.updatePlans(fresh("launch-plans"),fresh("launch-schedule"));
       renderCalendar(); renderWire(); renderEconomy(); renderSignals();
     }};
 })();

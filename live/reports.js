@@ -1,0 +1,77 @@
+/* Web-only editorial selection. No live alert can be created by a headline or a schedule. */
+(() => {
+  "use strict";
+  const $=id=>document.getElementById(id);
+  const source="https://earthquake.usgs.gov/earthquakes/";
+  const stamp=t=>typeof t==="string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(t) ? Date.parse(t) : NaN;
+  const time=t=>t.slice(0,16).replace("T"," ")+" UTC";
+  const seen=new Map();
+  let last=-Infinity, previous=[], feed, revision;
+  function reviewed() {
+    const now=Date.now(), layers=window.NordlLayers;
+    const s=layers?.feeds.earthquakes?.sections?.m25Day;
+    if (!layers?.meta.earthquakes?.ok || s?.status!=="ok" ||
+        s.source?.url!==source+"feed/v1.0/summary/2.5_day.geojson" ||
+        s.source?.name!=="USGS Earthquake Hazards Program" ||
+        ![s.observedAt,s.retrievedAt].every(t=>stamp(t)<=now && now-stamp(t)<=45*60000)) return [];
+    if (feed!==s) {
+      feed=s;
+      const ids=new Set();
+      previous=s.data.items.filter(q=>{
+        if (ids.has(q.id) || !/^[a-z0-9_-]{4,32}$/i.test(q.id) ||
+            q.url!==source+"eventpage/"+q.id || q.status!=="reviewed" ||
+            typeof q.place!=="string" || !q.place.trim() || q.place.length>180 ||
+            ![q.mag,q.lat,q.lon].every(Number.isFinite) || Math.abs(q.lat)>90 || Math.abs(q.lon)>180 ||
+            q.mag<2.5 || q.mag>10 || !(stamp(q.time)<=stamp(q.updated) && stamp(q.updated)<=stamp(s.observedAt))) return false;
+        ids.add(q.id);
+        return true;
+      }).sort((a,b)=>b.mag-a.mag || stamp(b.time)-stamp(a.time));
+    }
+    return previous.filter(q=>now-stamp(q.time)<=86400000);
+  }
+  function pick(rows) {
+    const now=Date.now();
+    if (now-last<180000) return null;
+    for(const q of rows) {
+      if (q.mag<6.5 || now-stamp(q.time)>90*60000) continue;
+      const old=seen.get(q.id);
+      if (!old || (q.updated>old.updated && Math.abs(q.mag-old.mag)>=0.3)) return q;
+    }
+    return null;
+  }
+  function render(q,auto) {
+    const old=seen.get(q.id);
+    $("reportLabel").textContent=auto?(old?"Revised magnitude":"Major earthquake"):"Earthquake review";
+    $("reportPlace").textContent=q.place;
+    $("reportMagnitude").textContent="M"+q.mag.toFixed(1);
+    $("reportWhen").textContent="Occurred "+time(q.time);
+    $("reportDepth").textContent=Number.isFinite(q.depthKm) && q.depthKm>=0 ?
+      "Depth "+q.depthKm.toFixed(1)+" km" : "Depth unavailable";
+    $("reportSource").href=q.url;
+    $("reportSource").textContent="USGS · Reviewed · Updated "+time(q.updated)+" ↗";
+    $("reportContext").textContent=old && old.mag!==q.mag ?
+      "USGS revised the magnitude from "+old.mag.toFixed(1)+" to "+q.mag.toFixed(1)+"." :
+      "Magnitude measures the size of the earthquake. Local shaking also depends on depth, distance and ground conditions.";
+    if (auto) last=Date.now();
+    seen.set(q.id,{mag:q.mag,updated:q.updated});
+    if (seen.size>256) seen.delete(seen.keys().next().value);
+  }
+  let turn=0, changed=0;
+  function wire(brief,paused) {
+    const link=$("dispatch"), news=brief.news();
+    link.hidden=!news.length;
+    if (!news.length) {link.removeAttribute("href");revision=null;return;}
+    if (!paused && !link.matches(":hover,:focus") && Date.now()-changed>=15000) {
+      if (changed) turn++;
+      changed=Date.now();
+    }
+    const item=news[turn%news.length];
+    if (revision===item.source+item.url+item.title) return;
+    revision=item.source+item.url+item.title;
+    link.href=item.url;
+    $("dispatchTitle").textContent=item.title;
+    $("dispatchSource").textContent="World  /  "+item.source+" ↗";
+    link.title=item.title;
+  }
+  window.NordlReports={reviewed,pick,render,wire};
+})();
