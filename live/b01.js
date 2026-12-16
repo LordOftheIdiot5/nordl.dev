@@ -12,6 +12,7 @@
   "use strict";
   const $ = id => document.getElementById(id);
   const P = new URLSearchParams(location.search);
+  const webBrief = P.get("obs") !== "1" && P.get("layout") !== "fixed" && window.NordlBrief;
   const LIBRARY = [
     {id: "earth", kicker: "EARTH", title: "Earth now", feeds: ["cboe", "listings", "earthquakes", "space-weather", "natural-events", "satellites"], cards: ["earthMarks", "eqPanel", "swPanel", "evPanel"]},
     {id: "energy", kicker: "ENERGY", title: "Nordic power system", feeds: ["energy", "fingrid2", "fingrid"], cards: ["gRenew", "gRes", "gFin", "gPrice", "flowSvg", "finSvg"]},
@@ -19,6 +20,12 @@
     {id: "commodities", kicker: "COMMODITIES", title: "Oil, gas and fuels", feeds: ["econ"], cards: ["commod"]},
     {id: "launches", kicker: "SPACE", title: "Space launches", feeds: [], cards: ["launchCard", "launchList"]}
   ];
+  if (webBrief) {
+    LIBRARY.find(s=>s.id==="launches").feeds.push("launch-schedule");
+    LIBRARY.push({id:"brief", kicker:"WORLD", title:"World brief",
+      feeds:webBrief.names.filter(n=>n!=="launch-schedule"),
+      cards:["worldWire","worldFx","worldInflation","worldWeather","worldVolume"]});
+  }
   // A preset orders existing scenes only. Pinning a scene keeps the original controls.
   const order = [...new Set((P.get("program") || "").split(","))];
   const selection = order.map(id => LIBRARY.find(s => s.id === id));
@@ -36,10 +43,10 @@
   const stamp = t => typeof t === "string" && /(?:Z|[+-]\d\d:\d\d)$/.test(t) &&
     Number.isFinite(Date.parse(t)) && Date.parse(t) <= Date.now() + 60000;
   function status() {
-    const state = {...meta, ...window.NordlLayers?.meta};
+    const state = {...meta, ...window.NordlLayers?.meta, ...webBrief?.meta};
     return SCENES.map(({id, cards, feeds}) => ({id, cards: [...cards],
       feeds: Object.fromEntries(feeds.map(k => [k, !state[k] ? "loading" : state[k].ok ?
-        (state[k].carried ? "retained" : "loaded") : (data[k] || window.NordlLayers?.feeds[k]) ? "retained" : "unavailable"]))}));
+        (state[k].carried ? "retained" : "loaded") : (data[k] || window.NordlLayers?.feeds[k] || webBrief?.feeds[k]) ? "retained" : "unavailable"]))}));
   }
   const NS = "http://www.w3.org/2000/svg";
 
@@ -135,6 +142,7 @@
     lastRefresh = Date.now();
     const jobs = Object.keys(FEEDS).map(k => load(k).then(() => { run(RENDERS[k]()); crawlSoon(); }));
     if (window.NordlLayers) jobs.push(NordlLayers.refresh(crawlSoon));
+    if (webBrief) jobs.push(webBrief.refresh().then(crawlSoon));
     pending = Promise.all(jobs).finally(() => { pending = null; });
     return pending;
   }
@@ -550,6 +558,10 @@
   function headline() {
     const name = SCENES[idx].id;
     let lead = "";
+    if (name === "brief") {
+      webBrief.renderSignals();
+      lead = "Central banks, space and weather · Dated source reports";
+    }
     if (name === "earth") lead = window.NordlLayers?.quakeLead() || "";
     if (name === "launches") lead = NordlLaunches.lead();
     if (name === "energy" && data.energy) {
@@ -639,7 +651,7 @@
   /* ---------- rotation ---------- */
   let idx = PIN >= 0 ? PIN : 0, paused = PIN >= 0, started = performance.now(), pausedAt = 0;
   const dots = $("dots");
-  const labels = {earth:"Earth", energy:"Power", markets:"Stocks", commodities:"Fuels", launches:"Space"};
+  const labels = {earth:"Earth", energy:"Power", markets:"Stocks", commodities:"Fuels", launches:"Space", brief:"Brief"};
   dots.innerHTML = SCENES.map((s, k) => '<li title="' + s.title + '" data-k="' + k + '"><i></i>' + (FIXED ? "" : '<button type="button" aria-label="' + s.title + '">' + labels[s.id] + '</button>') + '</li>').join("");
   // Ordinary pages: a tap on a scene bar, a swipe or the controls changes scene and pauses the rotation, so a
   // reader is not moved on mid-scroll. OBS output has no controls and keeps rotating.
@@ -665,10 +677,24 @@
     $("stage").dataset.scene = s.id; $("sceneKicker").textContent = s.kicker; $("sceneTitle").textContent = s.title;
     [...dots.children].forEach((d, k) => { d.className = k < idx ? "done" : ""; d.firstChild.style.width = "0"; });
     [...dots.querySelectorAll("button")].forEach((b,k) => b.setAttribute("aria-current", String(k === idx)));
+    if (s.id !== "launches" && !$("missionCalendar").hidden) {
+      $("missionCalendar").hidden=true;
+      $("launchList").hidden=false;
+      $("missionLabel").textContent="Selected missions";
+      $("calendarButton").setAttribute("aria-expanded","false");
+      webBrief?.renderCalendar();
+    }
     launchView(s.id === "launches");
     renderCrawl();
     if (s.id === "markets") run([renderMarkets]);
     if (s.id === "energy" && data.energy) run([renderEnergy, renderFinland]);
+  }
+  // Keep an interactive reader in the current scene until they resume.
+  if (webBrief) {
+    const hold = () => { if (!paused) $("pause").click(); };
+    $("calendarButton").addEventListener("click",hold);
+    $("scene-brief").addEventListener("focusin",hold);
+    window.addEventListener("scroll",()=>{ if (scrollY>45) hold(); },{passive:true});
   }
   $("prev").onclick = () => manual(idx - 1);
   $("next").onclick = () => manual(idx + 1);

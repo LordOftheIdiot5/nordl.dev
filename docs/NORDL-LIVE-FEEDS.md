@@ -70,3 +70,27 @@ Checked 13 Dec 2026 from the providers' own pages where reachable. "Video" means
 Recommendation: ONS and Copernicus (key needed) are usable for web and video with attribution; AEMO is usable with
 attribution; Launch Library 2 is fine for web at low volume but needs a word with The Space Devs before video;
 OCCTO, Grid-India, BGS earthquakes and UN Comtrade stay held until the provider answers.
+
+## Shared web feeds · Part 3D
+
+The existing Live collector, live-data branch and Pages copy step now support additional web projections. No new timer, credential, paid provider or archive job. The existing four feeds retain their previous scope and format. No match results, partner video, external broadcast or automatic interruption.
+
+For a Nordl website or report renderer, read [the public catalog](https://nordl.dev/data/live/index.json). Resolve each file relative to that directory. Require the expected schema, feed, web permission, source and section status. Use the records in `sections.records.data.items`. Display original attribution, times, units and a source link. Treat titles and URL fields as untrusted. Render as text, with HTTPS links limited to the listed domains. The catalog advertises the new feeds even when first collection fails. A missing file means no accepted observations. The latest attempt is not a freshness stamp.
+
+| Feed | Minimum interval in minutes | Output and limits |
+|---|---:|---|
+| launch-schedule | 345 | [NASA schedule](https://www.nasa.gov/event-type/launch-schedule/) with visible windows and source links. Hidden timestamps are often placeholders. No inferred launch time or outcome. |
+| space-releases | 115 | [NASA](https://www.nasa.gov/feed/) official release links and titles only, as available in the general feed. |
+| ecb-releases | 55 | [ECB](https://www.ecb.europa.eu/rss/press.html) release titles and links. |
+| fed-releases | 55 | [Federal Reserve Board](https://www.federalreserve.gov/feeds/press_all.xml) monetary releases only. |
+| norway-releases | 55 | [Norges Bank](https://www.norges-bank.no/en/rss-feeds/Press-releases---Norges-Bank/) release titles and direct links. |
+| euro-rates | 115 | [ECB reference rates](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml) per euro. Two source dates, no fabricated session or intraday timestamp. |
+| euro-inflation | 690 | [Eurostat prc_hicp_minr](https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table?lang=en), EA21, all items, annual percent change. Preserve source status including estimates. |
+| us-weather | 25 | [US NWS](https://www.weather.gov/) severe and extreme actual message counts grouped by event and severity, as of the snapshot. No safety advice, media or predictions. Counts can include several messages per incident. |
+| news-volume | 55 | [GDELT Project](https://www.gdeltproject.org/) DOC 2.0 raw counts for earthquake OR flooding OR wildfire. Intervals can be absent or old. They measure coverage, never confirmation. No article bodies, headlines or pictures. |
+
+The half-hour GitHub workflow checks minimum ages. A failed refresh keeps a validated copy marked carried, with original retrieval and observation times. The website checks snapshots every five minutes. Calendar observation time denotes a check of the schedule. Rates use the actual reference dates in each row. Display the original publication time of any headline. The existing permanent archive approvals do not expand to these feeds.
+
+These projections are approved for the free website only. Read the per-file notice and source terms before additional uses, including [NASA](https://www.nasa.gov/nasa-brand-center/images-and-media/), [ECB](https://www.ecb.europa.eu/home/disclaimer/html/index.en.html), [Fed](https://www.federalreserve.gov/disclaimer.htm), [Norges Bank](https://www.norges-bank.no/en/disclaimer/), [Eurostat](https://ec.europa.eu/eurostat/help/copyright-notice), [NWS](https://www.weather.gov/index.php/disclaimer) and [GDELT](https://www.gdeltproject.org/about.html). Do not enable paid redistribution, archival writes or broadcast from a successful HTTP response. No approved commercial republication of global launch API data was established.
+
+To add a provider, extend `SOURCES` and its strict row validator in `scripts/live_shared.py`, provide a small non-network fixture and tests in `scripts/test_live_feeds.py`, and check availability and permissions separately per consumer. Only enable after owner approval. Run the existing Live unit tests before using `live_feeds.py --check`. If a provider has to be withdrawn, stop consuming it, remove its projection from publication and the catalog and verify withdrawal. Do not treat a source outage as a rights change.

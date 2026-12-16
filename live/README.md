@@ -72,3 +72,7 @@ The music control starts the 48-second original Polar Light loop only on request
   data are cleared for the Energy site's own display; YouTube or other monetised video needs a separate check.
 - Automated launch imports (Launch Library 2) stay held, see the terms table in `docs/NORDL-LIVE-FEEDS.md`. The four live feeds
   are public domain except CelesTrak (freely available, no formal licence; owner to confirm before video).
+
+## Part 3D · Shared web data
+
+The interactive website adds `?scene=brief` and the NASA schedule button in Space. Scrolling or choosing a view pauses rotation. The existing fixed and OBS programs stay at five scenes and skip the new feeds entirely. See [the shared catalog and reuse rules](../docs/NORDL-LIVE-FEEDS.md#shared-web-feeds--part-3d). The browser replay now loads the shared projections as well as the original ten inputs.

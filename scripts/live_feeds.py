@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Nordl Live feeds: collect four free, no-key, public-domain or openly usable sources once and publish one small,
+"""Nordl Live feeds: collect shared web data and four core free, no-key, public-domain or openly usable sources once and publish one small,
 bounded JSON file each under data/live/ for the B01 broadcast page (live/) and any other Nordl page.
 
 Feeds (owner approval 13 Dec 2026):
@@ -28,6 +28,7 @@ Usage:
 Exit status: 1 when every feed that was due failed completely, or when --check finds an invalid file; else 0.
 """
 import argparse
+import live_shared as shared
 import csv
 import gzip
 import io
@@ -582,6 +583,63 @@ SECTIONS = {
 }
 
 
+
+def fetch_shared(url):
+    req = urllib.request.Request(url,headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"})
+    with urllib.request.build_opener(_NoRedirect).open(req,timeout=20) as response:
+        body = response.read(2_000_001)
+        if response.status != 200 or len(body)>2_000_000:
+            raise FeedError("invalid status or oversized response")
+        return body.decode("utf-8-sig")
+
+
+def shared_collector(name):
+    _, url, _, source, _, _ = shared.SOURCES[name]
+
+    def collect(retrieved, fetch=fetch_shared):
+        try:
+            rows, observed = shared.parse(name, fetch(url), retrieved)
+            return {"records":section(source, url, retrieved, observed, {"items":rows})}
+        except urllib.error.HTTPError as exc:
+            return {"records":{"status":"unavailable","source":{"name":source,"url":url},
+                               "error":"HTTP %d" % exc.code}}
+        except Exception as exc:
+            # Never publish response fragments or parser errors containing unreviewed data.
+            return {"records":{"status":"unavailable","source":{"name":source,"url":url},
+                               "error":"Source unavailable or rejected: " + type(exc).__name__}}
+    return collect
+
+
+for shared_name, (age, _, _, credit, terms, notice) in shared.SOURCES.items():
+    FEEDS[shared_name] = age
+    SECTIONS[shared_name] = ["records"]
+    COLLECTORS[shared_name] = shared_collector(shared_name)
+    LICENCES[shared_name] = dict(licence=notice, licenceUrl=terms, attribution=credit,
+                                use={"web":True,"broadcast":False,"privateArchive":False,
+                                     "paidDistribution":False,"automaticInterrupt":False})
+
+
+def validate_shared(name, doc):
+    try:
+        if (any(doc[k]!=v for k,v in LICENCES[name].items()) or
+                set(doc)!={"feed","schema","retrievedAt","sections",*LICENCES[name]}):
+            raise ValueError()
+        s=doc["sections"]["records"]
+        _,url,_,source,_,_=shared.SOURCES[name]
+        if set(doc["sections"])!={"records"} or s["status"] not in ("ok","carried"):
+            raise ValueError()
+        if set(s)-{"data","source","retrievedAt","observedAt","status","error"}:
+            raise ValueError()
+        checked=parse_time(s["retrievedAt"])
+        if (s["source"]!={"name":source,"url":url} or set(s["data"])!={"items"} or
+                checked>parse_time(doc["retrievedAt"]) or
+                (s["observedAt"] and parse_time(s["observedAt"])>checked+timedelta(minutes=5))):
+            raise ValueError()
+        shared.validate(name,s["data"]["items"],checked)
+    except Exception as exc:
+        raise FeedError(name+": rejected shared data") from exc
+
+
 # ---------------------------------------------------------------- validation
 def _check_time(v, where, allow_none=False):
     if v is None and allow_none:
@@ -596,6 +654,9 @@ def validate_document(name, doc):
     """Strict structural check of a published file. Raises FeedError."""
     if not isinstance(doc, dict) or doc.get("schema") != "nordl.live.%s.v%d" % (name, SCHEMA_VERSION) or doc.get("feed") != name:
         raise FeedError("%s: wrong schema" % name)
+    if name in shared.SOURCES:
+        validate_shared(name,doc)
+        return
     for k in ("licence", "licenceUrl", "attribution"):
         if not isinstance(doc.get(k), str) or not doc[k]:
             raise FeedError("%s: missing %s" % (name, k))
@@ -719,6 +780,9 @@ def run(out_dir, only=None, force=False, now=None, collectors=COLLECTORS):
             except FeedError:
                 previous = None
         entry = dict(feeds_index.get(name) or {}, file=name + ".json")
+        if name in shared.SOURCES:
+            entry.update(LICENCES[name], schema="nordl.live.%s.v1" % name,
+                         minimumMinutes=min_age, section="records")
         last_ok = previous and previous.get("retrievedAt")
         if not force and last_ok and now - parse_time(last_ok) < timedelta(minutes=min_age):
             entry["skipped"] = "younger than %d min" % min_age
@@ -731,6 +795,14 @@ def run(out_dir, only=None, force=False, now=None, collectors=COLLECTORS):
             fresh = collectors[name](now)
         except (FeedError, KeyError, TypeError, ValueError) as e:
             fresh = {"_error": str(e)}
+        if name in shared.SOURCES and previous and fresh.get("records",{}).get("status")=="ok":
+            old=previous["sections"]["records"]
+            new=fresh["records"]
+            def latest(s):
+                rows=s["data"]["items"]
+                return s["observedAt"] or max((row.get("day","") for row in rows),default="")
+            if latest(new)<latest(old):
+                fresh={"records":{"status":"unavailable","error":"Source timestamp regressed"}}
         if all((fresh.get(k) or {}).get("status") != "ok" for k in SECTIONS[name]):
             failed_all.append(name)
         errors = {k: (fresh.get(k) or {}).get("error") or fresh.get("_error") for k in SECTIONS[name] if (fresh.get(k) or {}).get("status") != "ok"}
@@ -742,6 +814,8 @@ def run(out_dir, only=None, force=False, now=None, collectors=COLLECTORS):
                 entry["lastSuccessAt"] = iso(now)
         except FeedError as e:
             errors["_file"] = str(e)      # nothing usable: the previous file (if any) stays untouched
+            if name in shared.SOURCES and name not in failed_all:
+                failed_all.append(name)
         entry["errors"] = {k: str(v)[:300] for k, v in errors.items() if v} or None
         entry["status"] = "ok" if not errors else ("failed" if name in failed_all else "partial")
         feeds_index[name] = entry

@@ -7,7 +7,7 @@
 <title>Nordl Live · global intelligence observatory (pilot)</title>
 <meta name="description" content="Nordl Live B01 pilot: Earth (earthquakes, natural events, space weather, station orbits), energy, markets, commodities and space launches from Nordl's published data, with source, time and freshness on every number.">
 <link rel="stylesheet" href="/kit/v2/nordl-kit.css?v=2.1">
-<link rel="stylesheet" href="live.css?v=3c">
+<link rel="stylesheet" href="live.css?v=3d">
 <!--nordl-menu-css--><link rel="stylesheet" href="/kit/v1/site-menu.css?v=m1"><!--/nordl-menu-css--></head>
 <body>
 <script>(function(){var q=new URLSearchParams(location.search);var m=(q.get("obs")==="1"||q.get("layout")==="fixed")?"fixed":"fluid";document.documentElement.dataset.layout=m;document.body.dataset.layout=m;if(q.get("obs")==="1")document.body.classList.add("obs");})();</script><!--nordl-menu--><details class="nsm-menu nsm-live"><summary>Menu</summary><div class="nsm-panel"><nav class="nsm-nav" aria-label="Nordl menu"><div class="nk-side-group"><p class="nk-side-title">Overview</p><a href="/#today">Today</a><a href="/#leads">Research leads</a><a href="/intelligence/">Daily intelligence</a><a href="/intelligence/archive/">Briefing archive &amp; PDFs</a><a href="/intelligence-map/">Intelligence map</a></div>
@@ -100,11 +100,38 @@
         </div>
       </article>
       <div class="mission-log">
-        <h3>Selected missions</h3>
+        <div id="scheduleToggle">
+          <h3 id="missionLabel">Selected missions</h3>
+          <button hidden type="button" id="calendarButton" aria-controls="missionCalendar" aria-expanded="false"></button>
+        </div>
+        <div id="missionCalendar" hidden></div>
         <div id="launchList" role="group" aria-label="Choose mission"></div>
       </div>
       <p class="src">Reviewed schedule · Regional locations · Historical NASA imagery</p>
     </aside>
+  </section>
+
+  <section class="scene" id="scene-brief" aria-label="World brief">
+    <div class="brief-grid">
+      <article class="brief-panel brief-wire">
+        <h2>Official releases</h2>
+        <p class="brief-note">Published times in UTC · Open a headline for the original release</p>
+        <div id="worldWire">Checking releases…</div>
+      </article>
+      <article class="brief-panel">
+        <h2>Euro reference rates</h2>
+        <div id="worldFx">Checking the ECB…</div>
+        <div id="worldInflation"></div>
+      </article>
+      <article class="brief-panel">
+        <h2>US weather alerts</h2>
+        <div id="worldWeather"></div>
+      </article>
+      <article class="brief-panel">
+        <h2>Global events &amp; coverage</h2>
+        <div id="worldVolume"></div>
+      </article>
+    </div>
   </section>
 
   <footer class="crawl" aria-label="Latest values"><div class="crawl-track" id="crawl"></div></footer>
@@ -122,6 +149,7 @@
 <script src="/kit/v2/nordl-cards.js?v=2.1"></script>
 <script src="launches.js?v=3c"></script>
 <script src="theme.js?v=3c"></script>
-<script src="b01.js?v=3c"></script>
+<script src="brief.js?v=3d"></script>
+<script src="b01.js?v=3d"></script>
 </body>
 </html>
