@@ -132,7 +132,8 @@
         const series = matches[0], before = data.econ?.series.find(s => s.key === key);
         if (matches.length !== 1 || !dayKey(series.period) || !fin(series.value) || !series.unit ||
             series.period < before?.period || (before && series.unit !== before.unit) ||
-            !Array.isArray(series.history) || !series.history.some(x => x.date === series.period && x.value === series.value))
+            !Array.isArray(series.history) || !series.history.some(x => x?.date === series.period && x.value === series.value) ||
+            series.history.some(x=>!x||x.date>series.period||(x.date===series.period&&x.value!==series.value)))
           throw Error("Invalid or regressed EIA series");
       }
     } else {
@@ -247,7 +248,7 @@
     for (const r of closingRows(cb)) {
       const l = by.get(r.listingId);
       if (!l || (l.mic && l.mic !== r.mic)) continue;
-      companies.push({name: l.name, exchange: VENUE_KEY[l.venue] || l.venue, sector: l.sector || "Other",
+      companies.push({listingId:r.listingId,name: l.name, exchange: VENUE_KEY[l.venue] || l.venue, sector: l.sector || "Other",
         changePct:r.changePct, close:r.close, previous:r.previous, currency:r.currency, date:r.date});
     }
     const mean = companies.length ? companies.reduce((a, c) => a + c.changePct, 0) / companies.length : null;
@@ -568,6 +569,84 @@
     return '<svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f7bff" stop-opacity=".55"/><stop offset="1" stop-color="#2f7bff" stop-opacity="0"/></linearGradient></defs>' +
       '<path d="' + line + "L" + W + " " + H + "L0 " + H + 'Z" fill="url(#' + id + ')"/><path d="' + line + '" fill="none" stroke="#41c8ff" stroke-width="' + (big ? 3 : 2.5) + '" vector-effect="non-scaling-stroke"/></svg>';
   }
+  // Reuse Live's data, validated previous bars and area chart. The only
+  // inputs are public projections. Never infer exposure from geography.
+  const namedIssuers=["ASML","Vestas","Airbus","Equinor","Novo Nordisk","Nokia","Yara International",
+    "Schneider Electric","Siemens Energy","Ørsted","AstraZeneca","Deutsche Telekom","Volkswagen","Stellantis"];
+  function storyEvidence(host,r){
+    if(!host||!webBrief)return;
+    const eligible=r&&!r.old&&!r.path&&typeof r.title==="string";
+    const topics=["Business","Product announcement","Market session","Business and economy","Justice","Trade","Technology"];
+    const hits=eligible&&topics.includes(r.topic)?namedIssuers.filter(name=>
+      new RegExp("(^|[^\\p{L}\\p{N}])"+name+"(?![\\p{L}\\p{N}])","u").test(r.title)):[];
+    const fuel=eligible&&r.topic==="Oil exports"?"eia:RBRTE":"";
+    const m=hits.length?market():null;
+    const snapshot=JSON.stringify([hits,fuel,data.listings?.generated,data.cboe?.generated,m?.retained,
+      data.econ?.generated,meta.econ?.ok,meta.listings?.ok,data.econ?.series?.find(s=>s.key===fuel)?.period]);
+    if(host.dataset.snapshot===snapshot)return;
+    host.dataset.snapshot=snapshot;host.hidden=true;host.replaceChildren();
+    for(const name of hits.slice(0,2)){
+      const reg=data.listings?.records.filter(l=>l.name===name);
+      if(reg?.length!==1)continue;
+      const rec=reg[0],bar=m?.companies.find(c=>c.listingId===rec.id);
+      const row=document.createElement("div");
+      const label=document.createElement("b");
+      label.textContent=name;row.append(label);
+      const note=document.createElement("span");
+      note.textContent=bar?(m.retained?"Retained · ":"")+"Cboe Europe · "+bar.date+" · "+fmt(bar.close,bar.close<1?4:2)+" "+bar.currency+
+        " · Previous "+fmt(bar.previous.close,bar.previous.close<1?4:2)+" ("+bar.previous.date+")":
+        (meta.listings?.ok?"":"Retained · ")+"Stockwatch listing · "+(rec.mic||rec.venue);
+      row.append(note);host.append(row);
+    }
+    if(host.childElementCount){
+      const label=document.createElement("small");
+      label.textContent="Named in this report · Market context only";
+      host.prepend(label);host.hidden=false;
+    }else if(fuel)fuelCard(host,fuel);
+  }
+  function fuelCard(host,key){
+    const s=data.econ?.series.find(r=>r.key===key);
+    if(!s||s.unit!=="USD/barrel")return;
+    const hist=s.history.filter(x=>dayKey(x.date)&&x.date<=s.period&&fin(x.value))
+      .sort((a,b)=>a.date.localeCompare(b.date)).slice(-20);
+    if(hist.length<2||hist.at(-1).value!==s.value||hist.at(-1).date!==s.period||
+      new Set(hist.map(x=>x.date)).size!==hist.length)return;
+    const name=COMMOD.find(c=>c[0]===key)?.[1];
+    if(!name)return;
+    const label=document.createElement("small"),caption=document.createElement("b"),chart=document.createElement("div");
+    label.textContent=(!meta.econ?.ok?"Retained · ":Date.now()-Date.parse(s.period)>72*36e5?"Last available · ":"")+"EIA spot · "+s.period;
+    caption.textContent=name+" · $"+fmt(s.value,2)+" per barrel";
+    chart.className="contextTrend";chart.innerHTML=area(hist,false);
+    chart.title=hist[0].date+" to "+s.period+" · "+hist.length+" observations";
+    host.replaceChildren(label,caption,chart);host.hidden=false;
+  }
+  function tvEvidence(id,bulletin,front,atlas){
+    const host=$("tvEvidence");
+    const fuel=!bulletin&&!front&&id==="sea"&&atlas?.layer==="lanes";
+    const g=!bulletin&&!front&&id==="grid"&&!atlas?data.energy?.grid:null;
+    const stale=g&&(!meta.energy?.ok||minutes(new Date(g.checkedAt))>90);
+    const m=!bulletin&&!front&&id==="markets"?market():null;
+    const snapshot=JSON.stringify([id,fuel,g?.checkedAt,g?.renewableShare,stale,m?.date,m?.companies.length,
+      m&&data.cboe?.generated,m&&data.listings?.generated,m?.retained,fuel&&data.econ?.generated,fuel&&meta.econ?.ok]);
+    if(host.dataset.snapshot===snapshot)return;
+    host.dataset.snapshot=snapshot;host.hidden=true;host.replaceChildren();
+    if(fuel){fuelCard(host,"eia:RBRTE");return;}
+    let label,caption,parts;
+    if(g){
+      label=(stale?"Last valid · ":"")+"Statnett · "+new Date(g.checkedAt).toISOString().slice(0,10)+" "+new Date(g.checkedAt).toISOString().slice(11,16)+" UTC";
+      caption=fmt(g.renewableShare,1)+"% renewable · Nordic & Baltic";
+      parts=[g.renewableShare,100-g.renewableShare];
+    }else if(m?.companies.length){
+      const gain=m.companies.filter(c=>c.changePct>0).length,loss=m.companies.filter(c=>c.changePct<0).length;
+      label=(m.retained?"Retained · ":"")+"Cboe Europe · "+m.date;
+      caption=gain+" rose  /  "+loss+" fell";
+      parts=[gain,m.companies.length-gain-loss,loss];
+    }else return;
+    const title=document.createElement("small"),value=document.createElement("b"),strip=document.createElement("div");
+    title.textContent=label;value.textContent=caption;strip.className="contextBar";
+    for(const n of parts){const bar=document.createElement("i");bar.style.flex=String(n);strip.append(bar);}
+    host.replaceChildren(title,value,strip);host.hidden=false;
+  }
   function renderCommodities() {
     const ec = data.econ, host = $("commod");
     if (!ec) { host.innerHTML = ""; const d = document.createElement("div"); d.className = "card"; unavailable(d, "EIA prices"); host.appendChild(d); return; }
@@ -612,7 +691,7 @@
     }
     if (name === "commodities") {
       const s = data.econ?.series?.find(x => x.key === COMMOD[0][0]);
-      if (s && fin(s.value)) lead = (meta.econ.ok ? "" : "Retained · ") + "Brent crude " + fmt(s.value,2) + " " + s.unit + " · EIA " + s.period;
+      if (s && fin(s.value)) lead = (!meta.econ.ok?"Retained · ":Date.now()-Date.parse(s.period)>72*36e5?"Last available · ":"") + "Brent crude " + fmt(s.value,2) + " " + s.unit + " · EIA " + s.period;
     }
     $("leadFact").textContent = lead;
   }
@@ -799,7 +878,7 @@
   function generalCrawl() {
     const items = window.NordlLayers ? NordlLayers.crawl() : [];
     const ec = data.econ;
-    for (const [key, name] of COMMOD) { const s = ec && (ec.series || []).find(x => x.key === key); if (s && fin(s.value)) items.push("<span><b>" + esc(name) + "</b>" + fmt(s.value, 2) + " " + esc(String(s.unit).replace("USD/", "$/")) + "<em>" + (meta.econ?.ok ? "" : "Retained · ") + "EIA " + esc(s.period) + "</em></span>"); }
+    for (const [key, name] of COMMOD) { const s = ec && (ec.series || []).find(x => x.key === key); if (s && fin(s.value)) items.push("<span><b>" + esc(name) + "</b>" + fmt(s.value, 2) + " " + esc(String(s.unit).replace("USD/", "$/")) + "<em>" + (!meta.econ?.ok?"Retained · ":Date.now()-Date.parse(s.period)>72*36e5?"Last available · ":"") + "EIA " + esc(s.period) + "</em></span>"); }
     const e = data.energy;
     if (meta.energy?.ok && e && e.grid && fin(e.grid.renewableShare) && minutes(new Date(e.grid.checkedAt)) <= 90) items.push("<span><b>Nordic renewable share</b>" + fmt(e.grid.renewableShare, 1) + "%<em>Statnett " + hhmm(new Date(e.grid.checkedAt)) + " UTC</em></span>");
     if (meta.energy?.ok && fin(e?.reservoirs?.national?.fill)) items.push("<span><b>Norway reservoirs</b>" + fmt(e.reservoirs.national.fill * 100, 1) + "%<em>NVE W" + e.reservoirs.week + "</em></span>");
@@ -1062,6 +1141,7 @@
     }
     const detail=$("tvWhy");
     const heading=bulletin||worldWhy?"Why it matters":id==="launches"?"Mission notes":id==="markets"?"Market breadth":"Context";
+    tvEvidence(id,bulletin,front,atlas);
     if(detail.dataset.heading!==heading)detail.dataset.heading=heading;
     if(detail.textContent!==explanation)detail.textContent=explanation;
     detail.hidden=!explanation;
@@ -1328,7 +1408,7 @@
     }
     requestAnimationFrame(frame);
   }
-  window.NordlLive = {data, meta, status, show, scenes: SCENES, quality: () => tier && tier.name, earthKind: () => earth ? earth.kind : "none",
+  window.NordlLive = {data, meta, status, show, storyEvidence, scenes: SCENES, quality: () => tier && tier.name, earthKind: () => earth ? earth.kind : "none",
     layout: () => document.body.dataset.layout, get scale() { return scale; }};
   show(idx);
   refresh();

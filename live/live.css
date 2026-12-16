@@ -1071,3 +1071,34 @@ html[data-layout=fluid] #launchCard{scroll-margin-top:155px}
  .studio #exitTV{font-size:11px}
  .studio #exitTV::after{content:none}
 }
+
+/* Shared observation cards. Source, unit and date travel with each number. */
+.studio #tvBand #tvSide{flex:0 0 auto;max-width:29%}
+.studio #tvBand #tvSide #cue{max-width:none}
+.studio #tvBand[data-bulletin]:not([data-bulletin=""]) #tvSide{display:none}
+#storyEvidence:not([hidden]),#tvEvidence:not([hidden]){display:grid;gap:6px;min-width:0}
+#storyEvidence:not([hidden]){padding:12px 15px;margin-top:12px;border-radius:8px;
+  background:#102a47;border-left:3px solid #65dcc9;line-height:1.35}
+#storyEvidence small,#tvEvidence small{font-size:13px;font-weight:720;letter-spacing:.04em;color:#81edda}
+#storyEvidence span{font-size:15px;color:#c4d7ed;margin-inline-start:10px}
+#tvEvidence:not([hidden]){min-width:290px;padding:4px 0 4px 22px;border-left:1px solid #5b98b980}
+#tvEvidence b{font-size:clamp(16px,1vw,22px);font-variant-numeric:tabular-nums}
+#tvEvidence:not([hidden])+#cue{display:none}
+.contextBar{height:8px;display:flex;gap:2px;overflow:hidden;border-radius:3px}
+.contextBar i{background:#6685a5}
+.contextBar i:first-child{background:#62e5bd}
+.contextBar i:nth-child(3){background:#ff768d}
+.contextTrend svg{display:block;width:100%;height:45px}
+@media(max-width:1199px){
+ .studio #tvBand #tvSide{display:none}
+ #storyEvidence span{display:block;margin:2px 0 0}
+}
+@media(prefers-reduced-motion:no-preference){
+ .studio:not(.still) .contextBar i{transform-origin:left;animation:contextFill .65s ease-out both}
+ @keyframes contextFill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+}
+@media(min-width:1200px) and (max-height:970px){
+ html[data-layout=fluid] .studio #scene-grid .netPanel{zoom:.83;padding-block:10px}
+ .studio #scene-grid #gbBars>div{padding-block:5px}
+ .studio #scene-grid .netPanel p{margin-block:8px}
+}
