@@ -105,7 +105,13 @@ export const desks=[
   ["france24.com","France 24","wkreszch2k4mumsrlkeaflgn"],
   ["nytimes.com","New York Times","eclio37ymobqex2ncko63h4r"],
   ["bloomberg.com","Bloomberg","uewxgchsjy4kmtu7dcxa77us"],
-  ["npr.org","NPR","ln72v57ivz2g46uqf4xxqiuh"]
+  ["npr.org","NPR","ln72v57ivz2g46uqf4xxqiuh"],
+  ["afp.com","AFP","ffccycfh6c6pmxwkhvq5clkv"],
+  ["thehindu.com","The Hindu","ppvk7zgqniviafvy46nl6op3"],
+  ["news.abc.net.au","ABC Australia","7v6ep3lckb5f2uaw62b4khev"],
+  ["thejournal.ie","The Journal","qjaqauwzfmqz3uzauuufhrc4"],
+  ["theglobeandmail.com","The Globe and Mail","y3xrmnwvkvsq4tqcsgwch4na"],
+  ["politico.eu","POLITICO Europe","bak7f4b3jsiqlpyo6o4ejaji"]
 ];
 const subjectsExtra=[
  ["Diplomacy",/\b(diplomat|foreign minister|embassy|summit|hostages?|cease-fire|negotiators?|peace agreement)\b/i],
@@ -174,4 +180,26 @@ export function taiwan(rows,now,prior){
      [0,6].includes(new Date(stamp).getUTCDay())||session<prior?.session||prices.length!==selected.size)throw Error("TWSE date or coverage");
   prices.sort((a,b)=>Number(b.code==="2330")-Number(a.code==="2330"));
   return {session,prices,checked:now};
+}
+
+// NESO publishes separate mix and intensity documents. Only join a completed
+// UTC settlement interval. Retain the previous pair if the two clocks differ.
+export function britishGrid(generation,emissions,now,prior){
+  const g=generation?.data,rows=emissions?.data;
+  const from=Date.parse(g?.from),to=Date.parse(g?.to);
+  if(!Array.isArray(rows)||rows.length!==1||!g||rows[0]?.from!==g.from||rows[0]?.to!==g.to||
+    !/^\d{4}-\d\d-\d\dT\d\d:(00|30)Z$/.test(g.from)||!/^\d{4}-\d\d-\d\dT\d\d:(00|30)Z$/.test(g.to)||
+    to-from!==1800000||to>now||now-to>5400000||prior&&to<Date.parse(prior.to))throw Error("GB interval");
+  const {actual,forecast}=rows[0].intensity||{};
+  if(![actual,forecast].every(v=>Number.isInteger(v)&&v>=0&&v<=2000))throw Error("GB intensity");
+  const fuels=new Set(["biomass","coal","imports","gas","nuclear","other","hydro","solar","wind"]);
+  if(!Array.isArray(g.generationmix)||g.generationmix.length!==fuels.size)throw Error("GB mix");
+  let sum=0;
+  const mix={};
+  for(const {fuel,perc} of g.generationmix){
+    if(!fuels.delete(fuel)||!Number.isFinite(perc)||perc<0||perc>100)throw Error("GB fuel");
+    sum+=perc;mix[fuel]=perc;
+  }
+  if(Math.abs(sum-100)>.5)throw Error("GB total");
+  return {from:g.from,to:g.to,actual,forecast,mix,source:"NESO",checkedAt:now};
 }

@@ -25,7 +25,7 @@
     feeds:webBrief?["world-reports","news-desk","natural-events"]:["natural-events"],cards:["worldFocus"]});
   const network=id=>["grid","air","sea"].includes(id);
   if (webBrief) {
-    for (const [id,title,feed] of [["grid","Electricity flows","energy"],["air","Air traffic","oslo-flights"],["sea","Nordic shipping","baltic-ships"]]){
+    for (const [id,title,feed] of [["grid","Electricity flows","energy"],["air","Air traffic","oslo-flights"],["sea","Ship positions","baltic-ships"]]){
       LIBRARY.push({id,title,kicker:"MAP",feeds:[feed],cards:["netStat","netRows"]});
     }
     LIBRARY.find(s=>s.id==="launches").feeds.push("launch-schedule","launch-plans");
@@ -724,7 +724,7 @@
     text("pulsePowerNote",top?top.from+" → "+top.to+" · "+g.checkedAt.slice(5,16).replace("T"," ")+" UTC":"Awaiting grid data");
     const ship=webBrief.liveShips(),west=ship.some(p=>p[3]===9);
     text("pulseSea",ship.length?ship.length+" ships":"Baltic AIS");
-    text("pulseSeaNote",ship.length?(ship.some(p=>p[3]===10)?"Sample · Last 5 min":west?"Nordic waters · Last 5 min":"Near Finland · Last 5 min"):"See grouped observations");
+    text("pulseSeaNote",ship.length?(ship.some(p=>p[3]>=10)?"Sample · Last 5 min":west?"Nordic waters · Last 5 min":"Near Finland · Last 5 min"):"See grouped observations");
     const next=NordlLaunches.ticker().find(m=>m[2].includes("target"));
     text("pulseSpace",next?.[0]||"Missions");
     text("pulseSpaceNote",next?.[1]||"View launch calendar");
@@ -764,6 +764,13 @@
     else if(id==="launches"&&$("launchName").textContent)line=$("launchName").textContent+"   /   "+$("launchTime").textContent;
     else if(id==="markets"&&$("leadFact").textContent)line=$("leadFact").textContent;
     let label=id==="report"?$("reportLabel").textContent:"NORDL   /   "+$("sceneKicker").textContent;
+    if(id==="grid"){
+      const gb=webBrief.gbGrid();
+      if(gb&&!gb.retained&&Math.floor((performance.now()-started)/7000)%2===1){
+        label="GREAT BRITAIN   /   NESO · "+gb.from.slice(11,16)+"–"+gb.to.slice(11,16)+" UTC";
+        line="Wind "+gb.mix.wind+"%   /   Gas "+gb.mix.gas+"%   /   Estimated "+gb.actual+" gCO₂/kWh";
+      }
+    }
     if(id!=="report"&&id!=="world"&&!paused&&Math.floor(Date.now()/1000)%24<9){
       const news=NordlWorld.newsroom().slice(0,4);
       const r=news[Math.floor(Date.now()/24000)%news.length];
@@ -994,7 +1001,7 @@
       hour = Math.floor(sec / 3600);
       if (data.energy) { run([renderEnergy]); crawlSoon(); }
     }
-    if (sec !== lastSec) { lastSec = sec; if(TV)cueLine($("stage").dataset.scene); if (reports) updateProgramme(t); if (network(SCENES[idx].id)) NordlNetworks.refresh(); if (SCENES[idx].id==="world" && !report) NordlWorld.display(); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth"){sunText(now);overview();} }
+    if (sec !== lastSec) { lastSec = sec; if(TV)cueLine($("stage").dataset.scene); if (reports) updateProgramme(t); if (network(SCENES[idx].id)) NordlNetworks.refresh(); if (SCENES[idx].id==="world" && !report) NordlWorld.display(0,false,!paused); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth"){sunText(now);overview();} }
     if (!paused && !report) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !document.querySelector("dialog[open]")) show(following()); }
     const launch = SCENES[idx].id === "launches";
     if (launch && sec !== lastLaunchCheck) {
@@ -1008,7 +1015,7 @@
     const net=network(SCENES[idx].id);
     if ((report || world || net || launch || SCENES[idx].id === "earth") && globeVisible && (!tier || t - lastEarth >= 1000 / tier.fps - 4)) {
       const a=performance.now(), step=Math.min(250,t-(lastEarth||t));
-      if(net&&!report) NordlNetworks.draw(earth,now,step,STILL);
+      if(net&&!report) NordlNetworks.draw(earth,now,step,STILL,(paused?pausedAt:t)-started);
       else if (world&&!report) NordlWorld.draw(earth,now,step,STILL);
       else (report ? drawReport : launch ? drawLaunch : drawEarth)(now,step);
       lastEarth=t; adapt(performance.now()-a);

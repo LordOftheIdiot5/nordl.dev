@@ -124,3 +124,41 @@ test("Ferry-only GTFS positions enforce bounds, timestamps and complete fields",
  assert.throws(()=>brisbane(b.slice(0,-1),time*1000));
  assert.throws(()=>brisbane(b,time*1000+300000));
 });
+import {britishGrid} from "./source.mjs";
+import {toulon} from "./traffic.mjs";
+test("GB half hours require matching, complete, non-regressing data",()=>{
+  const pair={from:"2026-12-16T07:00Z",to:"2026-12-16T07:30Z"};
+  const time=Date.parse(pair.to);
+  const mix=Object.entries({wind:52,solar:2,hydro:1,coal:0,gas:17,biomass:6,imports:8,nuclear:13,other:1})
+    .map(([fuel,perc])=>({fuel,perc}));
+  const read=(m=mix,p={},a=126,t=time,prior)=>britishGrid({data:{...pair,generationmix:m}},
+    {data:[{...pair,...p,intensity:{actual:a,forecast:88}}]},t,prior);
+  assert.equal(read().mix.wind,52);
+  assert.equal(read().forecast,88);
+  for(const broken of [mix.slice(1),[...mix.slice(1),mix[1]],[...mix.slice(1),{fuel:"wind",perc:0}]])
+    assert.throws(()=>read(broken));
+  assert.throws(()=>read(mix,{to:pair.from}));
+  assert.throws(()=>read(mix,{},null));
+  assert.throws(()=>read(mix,{},126,time-1));
+  assert.throws(()=>read(mix,{},126,time,{to:"2026-12-16T08:00Z"}));
+});
+test("Toulon accepts only the three scheduled maritime lines in the bay",()=>{
+  const time=1700000000,encode=v=>v<128?[v]:[128+v%128,...encode(Math.floor(v/128))];
+  const msg=(tag,b)=>[tag*8+2,...encode(b.length),...b];
+  const f=n=>[...new Uint8Array(new Float32Array([n]).buffer)];
+  const boat=(name,lat,status=0)=>msg(2,msg(4,[...msg(1,[...msg(5,[...new TextEncoder().encode(name)]),32,status]),...msg(2,[13,...f(lat),21,...f(5.93)]),40,...encode(time-10)]));
+  const b=Uint8Array.from([...msg(1,[24,...encode(time)]),...boat("8M",43.09),...boat("18M",43.1),...boat("28M",43.11),...boat("0018",43.12),...boat("18M",43.13,3),...boat("18M",44)]);
+  assert.equal(toulon(b,time*1000).length,3);
+  assert.equal(toulon(b,(time+291)*1000).length,0);
+  assert.equal(brisbane(b,time*1000).length,0);
+});
+test("Expanded newsroom verifies the account and keeps local incidents report-only",()=>{
+  const desk=desks.find(d=>d[0]==="news.abc.net.au"), did="did:plc:"+desk[2];
+  const when=Date.now(),iso=new Date(when).toISOString();
+  const read=(text,handle=desk[0])=>posts({feed:[{post:{author:{handle,did},record:{$type:"app.bsky.feed.post",createdAt:iso,text},indexedAt:iso,uri:"at://"+did+"/app.bsky.feed.post/3klavmfcrpt26"}}]},desk,when);
+  const title="A power outage hits homes in Brisbane";
+  assert.equal(read(title)[0].reportOnly,true);
+  assert.equal(read(title)[0].decision,"Electricity disruption reported in Brisbane");
+  assert.deepEqual(read(title,"example.com"),[]);
+  for(const prefix of ["Possible ","False: ","A drill: ","What if "])assert.ok(!read(prefix+title)[0]?.decision);
+});

@@ -39,6 +39,8 @@
   // Reporting can lead the web programme. Interruptions require two separate
   // approved newsrooms matching the same complete structured event, not just topic.
   const trusted = new Map(Object.entries({
+    "news.abc.net.au":"ABC Australia","thejournal.ie":"The Journal",
+    "theglobeandmail.com":"The Globe and Mail","politico.eu":"POLITICO Europe",
     "thetimes.com":"The Times","apnews.com":"AP","reuters.com":"Reuters","bbc.com":"BBC","bbc.co.uk":"BBC",
     "afp.com":"AFP","cnn.com":"CNN","npr.org":"NPR","nrk.no":"NRK","euronews.com":"Euronews",
     "abcnews.go.com":"ABC News","cbsnews.com":"CBS News","nbcnews.com":"NBC News",
@@ -177,7 +179,7 @@
     for(const r of picks)link(host,r.topic+" · "+r.area+" · "+r.publisher+(direct(r)?" · Posted ":" · Indexed ")+r.indexed.slice(11,16)+" UTC ↗",r.url);
   }
   let selected, lastLead="", mode=false, cursor=0, saved, lastKey, start, pagePaused;
-  function display(step=0,advance=false){
+  function display(step=0,advance=false,follow=false){
     if(web)coverage();
     const news=[...newsroom(),...reports()], storms=tracks(), storm=!!storms.length&&(mode||!news.length);
     const list=storm?storms:news;
@@ -185,7 +187,7 @@
     const lead=(!storm&&news[0]?.desk)?news[0].key:"";
     const newLead=lead&&lead!==lastLead;
     lastLead=lead;
-    const index=newLead&&advance?(cursor=1,0):((advance?cursor++:Math.max(0,i))+step+list.length)%(list.length||1);
+    const index=newLead&&(advance||follow&&!step)?(cursor=1,0):((advance?cursor++:Math.max(0,i))+step+list.length)%(list.length||1);
     selected=list[index];
     const r=selected, links=$("focusLinks"), credit=$("focusCredit");
     $("weatherStory").hidden=!news.length||!storms.length;
@@ -251,7 +253,7 @@
     const pos=selected?.at, [lat,lon]=pos||[18,earth.lon+(still?0:dt*.002)];
     earth.lon+=(((lon-earth.lon)%360+540)%360-180)*(pos?f:1);
     earth.lat+=(lat-earth.lat)*f;
-    earth.opts.scale+=((selected?.path ? .85 : pos ? .50 : .43)-earth.opts.scale)*f;
+    earth.opts.scale+=((selected?.path ? .85 : pos ? (selected.desk ? .87:.65) : .43)-earth.opts.scale)*f;
     earth.draw(now);
     if(trail.parentElement!==$("globeBox")) $("globeBox").append(trail);
     if(trail.width!==earth.canvas.width||trail.height!==earth.canvas.height) {
@@ -269,6 +271,14 @@
       const radius=earth.radius*(.135+(still?0:.014*Math.sin(performance.now()/820)));
       ctx.beginPath();ctx.arc(p.x,p.y,radius,0,Math.PI*2);
       ctx.fillStyle="#3ee4d825";ctx.fill();ctx.strokeStyle="#70f2e3be";ctx.lineWidth=k*1.5;ctx.stroke();
+      const name=(selected.place||"")+"  ·  Region";
+      ctx.font="bold "+(k*14)+"px system-ui";
+      const width=ctx.measureText(name).width+22*k;
+      const y=p.y+radius+26*k;
+      if(width<trail.width-12*k&&y<trail.height-32*k){
+        ctx.fillStyle="#041529ed";ctx.fillRect(p.x-width/2,y-14*k,width,28*k);
+        ctx.fillStyle="#9ff9e7";ctx.textAlign="center";ctx.fillText(name,p.x,y+5*k);
+      }
       return;
     }
     const k=earth.pxScale||1;
