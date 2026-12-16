@@ -41,20 +41,18 @@ class StockTests(unittest.TestCase):
         out, _ = f.stock_findings(signals(rows))
         self.assertFalse([x for x in out if x["id"].startswith("stock-move")])
 
-    def test_only_material_same_day_story_is_context(self):
+    def test_story_materiality_is_not_a_right_to_republish(self):
         trivial = {"kind": "news", "headline": "Drivers promoted", "publisher": "Racing", "material": 2,
                    "published": "Mon, 14 Dec 2026 10:00:00 GMT", "url": "https://example.com/a"}
         real = {"kind": "disclosure", "headline": "Wins​​ contract", "publisher": "NewsWeb", "material": 3,
                 "published": "2026-12-14T12:00:00Z", "url": "https://example.com/b", "ticker": "BIG", "key": "k1"}
         out, _ = f.stock_findings(signals([company("BIG", 7.7, 4.2, 4.4, stories=[trivial])], [real]))
         move = next(x for x in out if x["id"].startswith("stock-move"))
-        self.assertIn('"Wins contract"', move["context"])
-        self.assertIn("not shown to be the cause", move["context"])
-        self.assertNotIn("Drivers", move["context"])
-        # The disclosure used as context is not repeated as its own finding.
+        self.assertIsNone(move["context"])
+        self.assertEqual(move["sources"], [{"label": "Stockwatch", "url": f.STOCKWATCH}])
         self.assertFalse([x for x in out if x["id"].startswith("disclosure")])
 
-    def test_sector_spread_and_disclosures_grouped_per_issuer(self):
+    def test_sector_spread_survives_held_disclosures(self):
         rows = [company(f"P{i}", 1.6, 0.5, 1, sector="Property") for i in range(5)]
         rows += [company(f"A{i}", -2.0, -0.5, 1, sector="Aquaculture") for i in range(5)]
         alerts = [{"kind": "disclosure", "material": 3, "ticker": "NRC", "name": "NRC Group", "key": f"n{i}", "publisher": "NewsWeb",
@@ -63,8 +61,21 @@ class StockTests(unittest.TestCase):
         spread = next(x for x in out if x["id"] == "sector-spread:" + SESSION)
         self.assertEqual(spread["title"], "Property led, Aquaculture lagged")
         disc = [x for x in out if x["id"].startswith("disclosure")]
-        self.assertEqual(len(disc), 1)
-        self.assertEqual(disc[0]["title"], "NRC Group: 2 disclosures")
+        self.assertEqual(disc, [])
+
+    def test_no_feed_text_translation_or_keys_in_html_json_or_memory(self):
+        import json
+        for kind in ("news", "disclosure"):
+            item = dict(kind=kind, material=3, published=SESSION + "T08:00:00Z", ticker="BIG",
+                        headline="raw-secret", english="translation-secret", publisher="publisher-secret",
+                        key="alert-secret", url="https://example.com/secret", approved=True)
+            data = signals([company("BIG", 7, 5, 4, stories=[item])], [dict(item, ticker="OTHER")])
+            previous = {"seen": [["disclosure:old-secret", SESSION], ["market:old", SESSION]]}
+            doc = f.build(SESSION, loader=lambda url, _: data if url == f.SOURCES["signals"] else {},
+                          previous=previous)
+            self.assertNotIn("secret", json.dumps(doc) + f.render(doc))
+            self.assertIn(["market:old", SESSION], doc["seen"])
+            self.assertTrue(any(x["id"].startswith("stock-move:BIG:") for x in doc["findings"]))
 
 
 class EconTests(unittest.TestCase):
@@ -138,7 +149,8 @@ class RenderTests(unittest.TestCase):
         self.assertIn("&lt;b&gt;t&lt;/b&gt;", html)
         self.assertIn("a &amp; b", html)
         quiet = f.render({"findings": [], "candidates": 4, "repeatsDropped": 4, "gaps": ["energy source could not be read"]})
-        self.assertIn("No material change today", quiet)
+        self.assertNotIn("No material change today", quiet)
+        self.assertIn("No new aggregate findings", quiet)
         self.assertIn("Missing from this edition", quiet)
 
 
