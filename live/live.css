@@ -985,3 +985,13 @@ html[data-layout=fluid] #scene-launches .globe-box>#orbitControl{display:grid;po
  html[data-layout=fluid] body:not(.studio) #scene-launches.on{align-items:start}
  html[data-layout=fluid] body:not(.studio) #scene-launches .globe-box{position:sticky;top:6px;max-height:calc(100dvh - 290px);min-height:320px}
 }
+
+/* Keep the ticker, all six GB readings and a two-line bulletin in frame. */
+@media(min-width:1200px) and (min-height:900px){
+ html[data-layout=fluid] .studio #stage #scene-grid.on{padding-block:10px}
+ .studio #scene-grid .netPanel{padding-block:16px}
+ .studio #gbBars>div{padding-block:8px}
+ .studio #gbPower h3,.studio #gbPower p{margin-block:7px}
+ .studio #tvBand:not([hidden]){padding-block:10px}
+ .studio #tvBand #tvLine.longCue{line-height:1.08}
+}

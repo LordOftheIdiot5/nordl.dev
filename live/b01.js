@@ -853,7 +853,7 @@
   const tvOrder=["world","earth","grid","markets","sea","world","launches","air"];
   let tvPos=0;
   function cueLine(id){
-    let line=$("sceneTitle").textContent;
+    let worldLead,line=$("sceneTitle").textContent;
     if(id==="report")line=$("reportPlace").textContent;
     else if(id==="world")line=$("focusCopy").querySelector("strong")?.textContent||[$("focusRegion").textContent,$("focusTopic").textContent].join("   /   ");
     else if(id==="earth")line=window.NordlLayers?.quakeLead()||line;
@@ -877,7 +877,7 @@
       // Keep the full context on screen through the end of the narrated cut-in.
     }else if(id==="world"){
       const story=NordlWorld.story();
-      if(story)[label,line]=story;
+      if(story)[label,line,worldLead]=story;
     }else if(id==="sea"&&atlas?.layer==="hour"&&atlas.rows.length){
       const region=atlas.rows[0];
       label="NOAA  /  Ship observations  ·  "+atlas.when.slice(-9);
@@ -896,7 +896,7 @@
       line=orbitNames[orbitIndex]+" is about "+Math.round(orbitSample.alt/5)*5+" km above Earth.";
     }
     const front=id!=="report"&&!paused&&NordlReports.priority(webBrief.news(),paused);
-    let bulletin=id==="report"&&report?.q.desk?report.q.item:null;
+    let bulletin=id==="report"&&report?.q.desk?report.q.item:worldLead;
     if(front&&!front.notice){
       bulletin=front;
       label=front.source.replace("Nordl via ","");
