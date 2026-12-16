@@ -137,7 +137,7 @@
     if(desk?.fast&&fastUntil>Date.now()&&meta["news-desk"]?.ok){
       for(const row of desk.data.items){
         if(!row.notice||!NordlWorld.direct(row)||age(row.indexed)<0||age(row.indexed)>2/60||row.decision||row.summary)continue;
-        lead.push({priority:true,notice:true,postedAt:row.indexed,url:row.url,
+        lead.push({priority:true,notice:true,publisher:row.publisher,postedAt:row.indexed,url:row.url,
           title:row.publisher+" issued a news alert. Details pending verification.",
           source:"Source alert · Posted "+time(row.indexed)});
       }

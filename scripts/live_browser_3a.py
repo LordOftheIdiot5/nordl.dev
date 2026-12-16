@@ -396,6 +396,17 @@ def test_browser(docs, shots):
             document.elementFromPoint(btn.x+btn.width/2,btn.y+btn.height/2)?.id==='narrate';
         }""")
         page.evaluate("NordlLive.show(8)")
+        # A publisher flag has no details to read aloud or measure.
+        notice=dict(second,decision="",notice=True,topic="World news",
+                    indexed=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime(time.time()-1)))
+        mark=int(time.time()*1000)
+        inputs[endpoint]=json.dumps(dict(snap,at=mark,pressAt=mark,pulse=dict(count=1,total=48,items=[notice]),desk=None)).encode()
+        page.evaluate("updateFromDesk()")
+        page.wait_for_function("document.querySelector('#tvFlag').textContent==='Source alert'",timeout=5500)
+        assert page.locator("#tvBand").get_attribute("data-script")==""
+        assert not page.evaluate("NordlWorld.nextBulletin()")
+        now=mark
+        page.wait_for_timeout(600)
         # The press frame advances while ship and grid timestamps remain unchanged.
         pulse=dict(second,decision="",reportOnly=True,summary="A vessel ran aground in Japan",topic="Maritime",
                    publisher="The Independent",url="https://bsky.app/profile/the-independent.com/post/3klavmfcrpt26",
