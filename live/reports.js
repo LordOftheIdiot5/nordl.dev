@@ -62,6 +62,7 @@
   // Never substitute discovery/index time. Samples stay in this tab.
   const timings=new Map(),pending=new WeakMap();
   function measure(element,item){
+    if(item.notice)return;
     const stamp=item.postedAt||(item.citations?.[0]&&NordlWorld.direct(item.citations[0])?item.indexed:null);
     const start=Date.parse(stamp);
     if(!Number.isFinite(start)||timings.has(item.url)||!item.url||pending.has(element))return;
@@ -96,11 +97,11 @@
     const key=x=>x.url+"|"+x.title;
     if(flash&&now<expires){
       const current=live.find(x=>key(x)===key(flash));
-      if(current&&(!current.notice||live[0].notice))return current;
+      if(current&&(!current.notice||live[0].notice))return {...current,contextTurn:expires-now<5500};
     }
     flash=live.find(x=>!flashed.has(key(x)));
     if(!flash)return;
-    expires=now+12000;
+    expires=now+14000;
     flashed.add(key(flash));
     if(flashed.size>120)flashed.delete(flashed.values().next().value);
     return flash;
@@ -122,6 +123,10 @@
     }
     if(free)lastLead=lead;
     const item=front&&free?front:news[turn%news.length];
+    const why=$("dispatchWhy");
+    const extra=item.why&&front&&free?item.why:"";
+    if(why.textContent!==extra)why.textContent=extra;
+    why.hidden=!extra;
     measure($("dispatchTitle"),item);
     if (revision===item.source+item.url+item.title) return;
     revision=item.source+item.url+item.title;

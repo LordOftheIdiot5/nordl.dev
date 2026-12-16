@@ -131,8 +131,8 @@
     // Give both desks a turn even during a run of statements from one publisher.
     const second=list.findIndex(r=>r.k!==list[0].k);
     if (second>1) list.splice(1,0,...list.splice(second,1));
-    const lead=NordlWorld.newsroom().map(r=>({priority:true,postedAt:r.postedAt,title:r.title,url:r.url,
-      source:(r.corroborated?"Breaking":"Reported")+" · Nordl via "+r.citations.map(c=>c.publisher).join(" + ")+(NordlWorld.direct(r.citations[0])?" · Posted ":" · Indexed ")+time(r.indexed)}));
+    const lead=NordlWorld.newsroom().map(r=>({priority:true,postedAt:r.postedAt,title:r.title,url:r.url,why:r.meaning,
+      source:r.status+" · Nordl via "+r.citations.map(c=>c.publisher).join(" + ")+(NordlWorld.direct(r.citations[0])?" · Posted ":" · Indexed ")+time(r.indexed)}));
     const desk=feeds["news-desk"];
     if(desk?.fast&&fastUntil>Date.now()&&meta["news-desk"]?.ok){
       for(const row of desk.data.items){
@@ -166,7 +166,9 @@
     const matched=NordlWorld.newsroom();
     for(const item of matched.slice(0,3)){
       const a=link(item.url,item.title);a.className="wire-link";
-      a.prepend(node("small",(item.corroborated?"Breaking":"Reported")+" · "+item.place));pulse.append(a);
+      const clock=NordlWorld.direct(item.citations[0])?"Posted":"Indexed";
+      a.prepend(node("small",item.status+" · "+item.place+" · "+item.citations[0].publisher+" · "+clock+" "+item.indexed.slice(11,19)+" UTC"));
+      a.append(node("small",item.meaning));pulse.append(a);
     }
     if(incoming.length){
       note(pulse,"Coverage links by topic. Index times can differ from publication times.");
@@ -346,9 +348,9 @@
       if(window.NordlGlobal?.update(v.tw)&&(!taiwan||v.tw.session>=taiwan.session))taiwan=v.tw;
       const pressAt=v.pressAt??v.at;
       if(!Number.isSafeInteger(pressAt)||pressAt>now+10000||pressAt<lastPress)return;
-      const name="news-desk",press=v.pulse?.total===28?v.pulse:v.globalPress?.total===28?v.globalPress:v.international?.total===22?v.international:v.press;
+      const name="news-desk",press=[28,38].includes(v.pulse?.total)?v.pulse:v.worldPress?.total===38?v.worldPress:v.globalPress?.total===28?v.globalPress:v.international?.total===22?v.international:v.press;
       let s=v.desk, direct="";
-      if(now-pressAt<=125000&&press?.count>0 && Number.isInteger(press.count)&&press.count<=press.total&&[16,22,28].includes(press.total)&&
+      if(now-pressAt<=125000&&press?.count>0 && Number.isInteger(press.count)&&press.count<=press.total&&[16,22,28,38].includes(press.total)&&
         Array.isArray(press.items)&&press.items.length<=64&&press.items.every(r=>valid(name,r)&&NordlWorld.direct(r)&&
           Date.parse(r.indexed)<=pressAt && pressAt-Date.parse(r.indexed)<1850000)){
         direct=press.count+"/"+press.total;
