@@ -394,7 +394,26 @@ def test_browser(docs, shots):
         assert "A320" in page.locator("#netDetail").inner_text()
         page.locator("#netRows button").first.click()
         assert page.locator("#netRows button").first.get_attribute("aria-pressed")=="true"
-        snap.update(at=now+10,aircraft=None,boats=[])
+        snap.update(at=now+10,aircraft=None,boats=[],queensland=[[-27.5,153.12,now-1100,10]],
+                    flightSamples=dict(source="FlyItalyADSB",model="Regional",areas=[["London",1],["Tokyo",1]],
+                    points=[[51.5,-.2,now-3000,315],[35.6,139.7,now-2000,45]]))
+        inputs[endpoint]=json.dumps(snap).encode()
+        page.evaluate("refreshDesk()")
+        page.wait_for_function("document.querySelector('#mapArea').options.length===3")
+        page.select_option("#mapArea","Tokyo")
+        assert "Tokyo" in page.locator("#netDetail").inner_text()
+        assert "FlyItalyADSB" in page.locator("#netSource").inner_text()
+        assert page.locator("#netRows button").count()==1
+        page.evaluate("NordlLive.show(8)")
+        page.select_option("#mapArea","Brisbane")
+        assert "Brisbane" in page.locator("#netRows").inner_text()
+        assert "Translink" in page.locator("#netSource").inner_text()
+        assert "Fintraffic" not in page.locator("#netSource").inner_text()
+        assert "27.5° S" in page.locator("#netRows").inner_text()
+        page.evaluate("NordlLive.show(0); NordlLive.show(8)")
+        assert page.locator("#mapArea").input_value()==""
+        page.evaluate("NordlLive.show(7)")
+        snap.update(at=now+20,flightSamples=None,queensland=[])
         inputs[endpoint]=json.dumps(snap).encode()
         page.evaluate("refreshDesk()")
         page.wait_for_function("!NordlBrief.liveAir().points.length && document.querySelector('#netLegend').textContent.includes('Timetable')")

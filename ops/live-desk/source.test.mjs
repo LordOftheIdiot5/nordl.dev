@@ -77,3 +77,50 @@ test("Nordl summaries do not turn broad incident matches into breaking events",(
    assert.ok(!make(t)?.decision,t);
  }
 });
+import {regional,regionalBatch,publicAir,hubs} from "./traffic.mjs";
+test("Airline samples remove identifiers, out-of-region, non-civil and old data",()=>{
+ const now=Date.now();
+ const v={type:"adsb_icao",t:"B738",flight:"BAW123  ",lat:51.444,lon:-.465,track:314.5,seen_pos:1,alt_baro:12500};
+ const list=[{}, {dbFlags:1},{dbFlags:2},{dbFlags:4},{flight:"UNKNOWN"},{type:"other"},{seen_pos:61},{lon:null},{lat:42},{alt_baro:"ground"},{t:"C172"},{military:true}];
+ const doc={ac:list.map((p,i)=>({...v,hex:"abc1"+String(i).padStart(2,"0"),...p})),now:now/1000};
+ const rows=regional(doc,0,now);
+ assert.equal(rows.length,1);
+ assert.deepEqual(rows[0],[51.44,-.47,Math.floor((doc.now-1)*1000),314]);
+ assert.deepEqual(regional(doc,1,now),[]);
+ assert.throws(()=>regional({...doc,now:now-100},0,now));
+ assert.equal(publicAir({areas:[{at:now,zone:0,points:rows}]},now+300000),null);
+});
+test("Four minute rotation respects six requests per minute, key isolation and cooldown",async()=>{
+ const called=new Set();
+ let count=0,now=Date.now(),batch;
+ const get=async(url,key)=>{
+   count++;called.add(url);
+   assert.equal(key,'test-only');
+   assert.equal(new URL(url).hostname,"api.flyitalyadsb.com");
+   return {now:now/1000,ac:[]};
+ };
+ assert.equal(await regionalBatch(null,"",()=>now,get),null);
+ for(let i=0;i<4;i++){
+   batch=await regionalBatch(batch,'test-only',()=>now,get);
+   batch=await regionalBatch(batch,'test-only',()=>now,get);
+   assert.equal(count,6*(i+1));now+=60000;
+ }
+ assert.equal(called.size,hubs.length);
+ assert.equal(batch.areas.length,24);
+ assert.ok(!JSON.stringify(batch).includes("test-only"));
+ const error=async()=>{count++;throw Object.assign(Error("429"),{limited:true,retry:now+600000})};
+ batch=await regionalBatch(null,"test-only",()=>now,error);
+ await regionalBatch(batch,"test-only",()=>now+60000,error);
+ assert.equal(count,25);
+});
+import {brisbane} from "./traffic.mjs";
+test("Ferry-only GTFS positions enforce bounds, timestamps and complete fields",()=>{
+ const time=1700000000,encode=v=>v<128?[v]:[128+v%128,...encode(Math.floor(v/128))];
+ const msg=(tag,b)=>[tag*8+2,...encode(b.length),...b];
+ const f=n=>[...new Uint8Array(new Float32Array([n]).buffer)];
+ const ferry=(lat,t)=>msg(2,msg(4,[...msg(2,[13,...f(lat),21,...f(153.1)]),40,...encode(t)]));
+ const b=Uint8Array.from([...msg(1,[24,...encode(time)]),...ferry(-27.5,time-1),...ferry(-27.55,time-300),...ferry(34,time)]);
+ assert.deepEqual(brisbane(b,time*1000),[[-27.5,153.1,(time-1)*1000,10]]);
+ assert.throws(()=>brisbane(b.slice(0,-1),time*1000));
+ assert.throws(()=>brisbane(b,time*1000+300000));
+});

@@ -259,7 +259,7 @@
   }
   // Refresh only the two fast layers. A slow Pages refresh cannot replace newer signals.
   const fastURL="https://nordl-live-desk.gauchovidar.workers.dev/v1/live";
-  let air=null,ferries=[];
+  let air=null,regional=null,ferries=[],brisbane=[];
   let inFlight=false,lastAt=0,ships=[],fastUntil=0;
   function mark(){
     const host=by("deskClock"), feed=feeds["news-desk"];
@@ -287,6 +287,13 @@
       const good=(r,n,s,w,e)=>Array.isArray(r)&&r.length===4&&r.every(Number.isFinite)&&fresh(r[2])&&
         r[0]>=s&&r[0]<=n&&r[1]>=w&&r[1]<=e;
       ferries=Array.isArray(v.boats)&&v.boats.length<=400&&v.boats.every(p=>good(p,72,57,4,32)&&p[3]===9)?v.boats:[];
+      brisbane=Array.isArray(v.queensland)&&v.queensland.length<=150&&
+        v.queensland.every(p=>good(p,-26.5,-28.1,152.7,153.7)&&p[3]===10)?v.queensland:[];
+      const f=v.flightSamples;
+      regional=f?.source==="FlyItalyADSB"&&Array.isArray(f.areas)&&f.areas.length<=24&&
+        f.areas.every(a=>Array.isArray(a)&&typeof a[0]==="string"&&a[0].length<=24&&Number.isInteger(a[1])&&a[1]>0&&a[1]<=140)&&
+        Array.isArray(f.points)&&f.areas.reduce((n,a)=>n+a[1],0)===f.points.length&&
+        f.points.every(p=>good(p,90,-90,-180,180)&&Number.isInteger(p[3])&&p[3]>=-1&&p[3]<360)?f:null;
       const a=v.aircraft;
       air=a&&["A320","B738","A20N","A21N"].includes(a.model)&&Array.isArray(a.points)&&a.points.length<=3500&&
         a.points.every(p=>good(p,90,-90,-180,180)&&Number.isInteger(p[3])&&p[3]>=-1&&p[3]<360)?a:null;
@@ -319,10 +326,23 @@
   }
   function liveShips(){
     const now=Date.now();
-    return ships.concat(ferries).filter(p=>p[2]<=now && now-p[2]<300000).sort((a,b)=>b[2]-a[2]);
+    return ships.concat(ferries,brisbane).filter(p=>p[2]<=now && now-p[2]<300000).sort((a,b)=>b[2]-a[2]);
   }
   function liveAir(){
     const now=Date.now();
+    if(regional){
+      const points=[],regions=[];
+      let i=0;
+      for(const [name,count] of regional.areas){
+        const group=regional.points.slice(i,i+count).filter(p=>p[2]<=now&&now-p[2]<300000);
+        if(group.length){
+          regions.push([name,group.length]);
+          for(const p of group)points.push([...p,name]);
+        }
+        i+=count;
+      }
+      if(points.length)return {model:"Regional",regions,points:points.sort((a,b)=>b[2]-a[2])};
+    }
     return {model:air?.model||"",points:air?.points.filter(p=>p[2]<=now&&now-p[2]<300000)||[]};
   }
   function start(){

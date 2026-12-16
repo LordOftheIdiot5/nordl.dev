@@ -724,7 +724,7 @@
     text("pulsePowerNote",top?top.from+" → "+top.to+" · "+g.checkedAt.slice(5,16).replace("T"," ")+" UTC":"Awaiting grid data");
     const ship=webBrief.liveShips(),west=ship.some(p=>p[3]===9);
     text("pulseSea",ship.length?ship.length+" ships":"Baltic AIS");
-    text("pulseSeaNote",ship.length?(west?"Nordic waters · Last 5 min":"Near Finland · Last 5 min"):"See grouped observations");
+    text("pulseSeaNote",ship.length?(ship.some(p=>p[3]===10)?"Sample · Last 5 min":west?"Nordic waters · Last 5 min":"Near Finland · Last 5 min"):"See grouped observations");
     const next=NordlLaunches.ticker().find(m=>m[2].includes("target"));
     text("pulseSpace",next?.[0]||"Missions");
     text("pulseSpaceNote",next?.[1]||"View launch calendar");

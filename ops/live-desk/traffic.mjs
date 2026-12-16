@@ -44,3 +44,136 @@ export function flights(doc,model,now){
   }
   return [...unique.values()].sort(byTime).slice(0,3500);
 }
+
+// One minute trigger, six 500 km samples per tick = at most 267,840
+// requests in a 31-day month. Each quarter of the rotation crosses continents.
+export const hubs=[
+  ["London",51.47,-.45],["New York",40.64,-73.78],["Tokyo",35.55,139.78],
+  ["Dubai",25.25,55.36],["Sydney",-33.94,151.18],["São Paulo",-23.44,-46.47],
+  ["Oslo",60.2,11.1],["Chicago",41.98,-87.9],["Taipei",25.08,121.23],
+  ["Delhi",28.56,77.1],["Johannesburg",-26.14,28.25],["Los Angeles",33.94,-118.41],
+  ["Istanbul",41.26,28.74],["Atlanta",33.64,-84.43],["Singapore",1.36,103.99],
+  ["Seoul",37.46,126.44],["Madrid",40.47,-3.56],["Mexico City",19.43,-99.07],
+  ["Munich",48.35,11.79],["Dallas",32.9,-97.04],["Bangkok",13.69,100.75],
+  ["Hong Kong",22.31,113.92],["Nairobi",-1.32,36.93],["Seattle",47.45,-122.31]
+];
+const jetType=/^(?:BCS[13]|A(19N|20N|21N|3(1[89]|2[01]|3[0239]|4[256]|5[9K]|88))|B(73[45789]|3[89]M|74[48]|75[23]|76[34]|77[237WL]|78[89X])|E(1[79][05]|[79]5L|[79]0L|29[05])|CRJ[279X]|DH8D|AT7[26])$/;
+function distance(lat,lon,h){
+  const k=Math.PI/180;
+  const a=Math.sin((lat-h[1])*k/2)**2+Math.cos(lat*k)*Math.cos(h[1]*k)*Math.sin((lon-h[2])*k/2)**2;
+  return 12742*Math.asin(Math.min(1,Math.sqrt(a)));
+}
+export function regional(doc,zone,now){
+  if(!hubs[zone]||!Number.isFinite(doc?.now)||!(doc.now*1000<=now&&doc.now*1000>now-90000)||
+    !Array.isArray(doc.ac)||doc.ac.length>10000)throw Error("Bad flight frame");
+  const unique=new Map();
+  for(const r of doc.ac){
+    if(!r||!jetType.test(r.t)||!airline.test(String(r.flight||"").trim())||
+      !/^[a-f0-9]{6}$/i.test(r.hex)||r.type!=="adsb_icao"||
+      (r.dbFlags!=null&&![0,8].includes(r.dbFlags))||r.military||r.ladd||r.pia||
+      ![r.lat,r.lon,r.alt_baro,r.seen_pos].every(Number.isFinite)||Math.abs(r.lat)>90||Math.abs(r.lon)>180||
+      r.seen_pos<0||r.seen_pos>60||r.alt_baro<500||r.alt_baro>45000)continue;
+    const d=distance(r.lat,r.lon,hubs[zone]);
+    if(d>500||hubs.some((h,i)=>i!==zone&&distance(r.lat,r.lon,h)<d))continue;
+    const t=Math.floor((doc.now-r.seen_pos)*1000);
+    if(!unique.has(r.hex)||t>unique.get(r.hex)[2])unique.set(r.hex,[
+      +r.lat.toFixed(2),+r.lon.toFixed(2),t,
+      Number.isFinite(r.track)&&r.track>=0&&r.track<360?Math.floor(r.track):-1
+    ]);
+  }
+  return [...unique.values()].sort(byTime).slice(0,140);
+}
+export function airlineAreas(previous,now){
+  return (previous||[]).filter(v=>hubs[v.zone]&&now-v.at<300000)
+    .map(v=>({...v,points:v.points.filter(p=>p[2]<=now&&now-p[2]<300000)}));
+}
+export async function regionalBatch(prior,key,clock,read){
+  const now=clock(),minute=Math.floor(now/60000);
+  const current=airlineAreas(prior?.areas,now);
+  if(!key)return null;
+  if(prior?.minute===minute||prior?.retry>now)return {...prior,areas:current};
+  const next={minute,areas:current,step:((prior?.step||0)+1)%4,retry:0};
+  const start=(prior?.step||0)*6;
+  const sample=async zone=>{
+    const [,lat,lon]=hubs[zone];
+    try{
+      const url="https://api.flyitalyadsb.com/v2/lat/"+lat+"/lon/"+lon+"/dist/500";
+      const body=await read(url,key);
+      const at=clock(),points=regional(body,zone,at);
+      next.areas=next.areas.filter(a=>a.zone!==zone);
+      next.areas.push({zone,points,at});
+    }catch(e){
+      if(e.limited||e.denied)next.retry=Math.max(next.retry,e.retry||clock()+3600000);
+      next.failed=(next.failed||0)+1;
+    }
+  };
+  // Test one area before fanning out on initial authentication.
+  let i=start;
+  if(!prior||prior.retry)await sample(i++);
+  while(i<start+6&&!next.retry){
+    const batch=[];
+    while(i<start+6&&batch.length<3)batch.push(sample(i++));
+    await Promise.all(batch);
+  }
+  next.areas.sort((a,b)=>a.zone-b.zone);
+  return next;
+}
+export function publicAir(batch,now){
+  const areas=airlineAreas(batch?.areas,now).filter(x=>x.points.length);
+  if(!areas.length)return null;
+  return {model:"Regional",source:"FlyItalyADSB",areas:areas.map(({zone,points})=>[hubs[zone][0],points.length]),
+    points:areas.flatMap(a=>a.points)};
+}
+
+// Small bounded GTFS-RT reader for Translink's ferry-only feed.
+// Unknown fields are skipped. No text, stop IDs or journey IDs are stored.
+function fields(bytes){
+  if(!(bytes instanceof Uint8Array)||bytes.length>500000)throw Error("GTFS size");
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const out=new Map();
+  let i=0;
+  function integer(){
+    let value=0;
+    for(let n=0;n<10;n++){
+      if(i>=bytes.length)throw Error("truncated protobuf");
+      const b=bytes[i++];
+      value+=(b&127)*2**(7*n);
+      if(b<128)return value;
+    }
+    throw Error("GTFS varint");
+  }
+  for(let step=0;i<bytes.length;step++){
+    if(step>4000)throw Error("GTFS fields");
+    const tag=integer(),field=Math.floor(tag/8),wire=tag%8;
+    if(!field||!Number.isSafeInteger(tag))throw Error("GTFS tag");
+    let value;
+    if(wire===0)value=integer();
+    else if(wire===2){
+      const size=integer();
+      if(size>bytes.length-i)throw Error("GTFS overrun");
+      value=bytes.subarray(i,i+size);i+=size;
+    }else if(wire===5){value=view.getFloat32(i,true);i+=4;}
+    else if(wire===1){i+=8;if(i>bytes.length)throw Error("GTFS fixed64");}
+    else throw Error("GTFS encoding");
+    if(!out.has(field))out.set(field,[]);
+    out.get(field).push(value);
+  }
+  return {first:key=>out.get(key)?.[0],all:key=>out.get(key)||[]};
+}
+export function brisbane(bytes,now){
+  const envelope=fields(bytes),header=fields(envelope.first(1));
+  const generated=header.first(3)*1000;
+  if(!(generated<=now&&now-generated<300000)||header.first(2))throw Error("GTFS stale or differential");
+  const unique=new Map();
+  for(const entity of envelope.all(2)){
+    const msg=fields(entity);
+    if(msg.first(2)||!msg.first(4))continue;
+    const vehicle=fields(msg.first(4)),at=vehicle.first(5)*1000;
+    if(!vehicle.first(2)||!(at<=now&&at<=generated+5000&&now-at<300000))continue;
+    const pos=fields(vehicle.first(2)),lat=pos.first(1),lon=pos.first(2);
+    if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat< -28.1||lat> -26.5||lon<152.7||lon>153.7)continue;
+    const a=+lat.toFixed(3),b=+lon.toFixed(3),k=a+"/"+b;
+    if(!unique.has(k)||unique.get(k)[2]<at)unique.set(k,[a,b,at,10]);
+  }
+  return [...unique.values()].sort(byTime).slice(0,150);
+}

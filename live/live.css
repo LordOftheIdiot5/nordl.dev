@@ -847,3 +847,7 @@ body:has(#glView[open]){overflow:hidden}
 #globeTraffic small:not([hidden]){display:block;font-size:12px;line-height:1.45;margin-top:6px;color:#bed3ec}
 #globeTraffic a{color:#9fe0ff}
 .studio #globeTraffic{display:none!important}
+
+#areaPicker:not([hidden]){display:flex;align-items:center;gap:12px;color:#d8e5ed;font-size:14px;margin:10px 0}
+#mapArea{flex:1;min-width:0;padding:11px 8px;border-radius:8px;color:#e7fcff;background:#102c45;border:1px solid #426386;font-size:16px}
+.studio #areaPicker:not([hidden]){display:none}
