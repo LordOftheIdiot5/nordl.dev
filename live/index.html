@@ -7,7 +7,7 @@
 <title>Nordl Live · World news, Earth, energy and space launches</title>
 <meta name="description" content="Watch Nordl Live for international reporting, launch plans and Earth (earthquakes, natural events, space weather, station orbits), energy, markets, commodities and space launches from Nordl's published data, with source, time and freshness on every number.">
 <link rel="stylesheet" href="/kit/v2/nordl-kit.css?v=2.1">
-<link rel="stylesheet" href="live.css?v=3n">
+<link rel="stylesheet" href="live.css?v=3o">
 <!--nordl-menu-css--><link rel="stylesheet" href="/kit/v1/site-menu.css?v=m1"><!--/nordl-menu-css--></head>
 <body>
 <script>(function(){var q=new URLSearchParams(location.search);var m=(q.get("obs")==="1"||q.get("layout")==="fixed")?"fixed":"fluid";document.documentElement.dataset.layout=m;document.body.dataset.layout=m;if(q.get("obs")==="1")document.body.classList.add("obs");})();</script><!--nordl-menu--><details class="nsm-menu nsm-live"><summary>Menu</summary><div class="nsm-panel"><nav class="nsm-nav" aria-label="Nordl menu"><div class="nk-side-group"><p class="nk-side-title">Overview</p><a href="/#today">Today</a><a href="/#leads">Research leads</a><a href="/intelligence/">Daily intelligence</a><a href="/intelligence/archive/">Briefing archive &amp; PDFs</a><a href="/intelligence-map/">Intelligence map</a></div>
@@ -64,6 +64,7 @@
       <small id="shipCredit" hidden>Fintraffic / digitraffic.fi · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></small>
       <small id="norwayCredit" hidden>Rounded ferry data from Entur AS under <a href="https://data.norge.no/nlod/en/2.0" target="_blank" rel="noopener">NLOD 2.0</a></small>
       <small id="portCredit" hidden>Toulon · <a href="https://transport.data.gouv.fr/datasets/reseau-de-transport-urbain-de-la-metropole-toulon-provence-mediterranee" target="_blank" rel="noopener">Réseau Mistral / Métropole TPM</a> · Licence Ouverte 2.0 · Rounded · <span id="portTime"></span></small>
+      <small id="tbmCredit" hidden>Bordeaux · <a href="https://transport.data.gouv.fr/datasets/offres-de-services-bus-tram-et-scolaire-au-format-gtfs-netex-gtfs-rt-siri-lite" target="_blank" rel="noopener">Bordeaux Métropole / TBM</a> · Licence Ouverte · Rounded · <span id="tbmTime"></span></small>
       <small id="bostonCredit" hidden>Boston · <a href="https://www.mass.gov/doc/developers-license-agreement-11132009/download" target="_blank" rel="noopener">MassDOT</a> · Rounded ferry positions</small>
       <small id="ferryCredit" hidden>Brisbane · <a href="https://translink.com.au/about-translink/open-data" target="_blank" rel="noopener">Translink Queensland</a> · Rounded · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></small>
       <small id="regionalCredit" hidden>Regional sample · <a href="https://flyitalyadsb.com/" target="_blank" rel="noopener">FlyItalyADSB</a> · Filtered and rounded by Nordl · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></small>
@@ -174,6 +175,7 @@
       <p id="focusCopy"></p>
       <div id="focusLinks"></div>
       <div id="focusCredit"></div>
+      <a id="localRead" hidden target="_blank" rel="noopener noreferrer"></a>
       <div id="deskNow" hidden></div>
       <div id="focusControls" hidden>
         <button type="button" id="previousStory" aria-label="Previous story">←</button>
@@ -244,10 +246,10 @@
 <script src="layers.js?v=3c"></script>
 <script src="/kit/v2/nordl-cards.js?v=2.1"></script>
 <script src="launches.js?v=3h"></script>
-<script src="theme.js?v=3n"></script>
-<script src="global.js?v=3i"></script>
-<script src="brief.js?v=3n"></script>
-<script src="reports.js?v=3m"></script>
+<script src="theme.js?v=3o"></script>
+<script src="global.js?v=3o"></script>
+<script src="brief.js?v=3o"></script>
+<script src="reports.js?v=3o"></script>
   <dialog id="channels" aria-labelledby="videoTitle">
     <header><h2 id="videoTitle">Watch coverage</h2><button type="button" id="closeVideo">Close ×</button></header>
     <p>Choose a channel to load its YouTube player. YouTube will receive your connection details. Availability varies by region and programme.</p>
@@ -262,12 +264,13 @@
     </p>
     <a id="videoOriginal" target="_blank" rel="noopener noreferrer" hidden>Open on YouTube ↗</a>
   </dialog>
-<script src="world.js?v=3n"></script>
+<script src="world.js?v=3o"></script>
 <script src="north.js?v=3h"></script>
 <script src="map-reference.js?v=3m"></script>
-<script src="harbours.js?v=3n"></script>
-<script src="atlas.js?v=3n"></script>
-<script src="networks.js?v=3n"></script>
-<script src="b01.js?v=3n"></script>
+<script src="harbours.js?v=3o"></script>
+<script src="tbm.js?v=3o"></script>
+<script src="atlas.js?v=3o"></script>
+<script src="networks.js?v=3o"></script>
+<script src="b01.js?v=3o"></script>
 </body>
 </html>

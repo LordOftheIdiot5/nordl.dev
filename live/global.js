@@ -184,9 +184,10 @@
   }
   function update(tw){
     const box=$("twDaily");
-    if(!box||!tw||!/^\d{4}-\d\d-\d\d$/.test(tw.session)||tw.session<box.dataset.session||
+    if(!tw||!/^\d{4}-\d\d-\d\d$/.test(tw.session)||tw.session<box?.dataset.session||
       !(Date.parse(tw.session)<=Date.now())||!Array.isArray(tw.prices)||tw.prices.length!==6||
       !tw.prices.every(p=>typeof p.name==="string"&&/^\d{4}$/.test(p.code)&&Number.isFinite(p.close)&&p.close>0))return;
+    if(!box)return true;
     const heading="Taiwan · "+tw.session+" close · TWD"+(Date.now()-Date.parse(tw.session)>4*86400000?" · Older session":"");
     if(box.dataset.session===tw.session&&box.dataset.checked===String(tw.checked)&&box.firstElementChild.textContent===heading)return;
     box.dataset.session=tw.session;box.dataset.checked=String(tw.checked);
@@ -200,6 +201,7 @@
       list.append(el);
     }
     box.hidden=false;
+    return true;
   }
   window.NordlGlobal={mount,marks,update};
 })();

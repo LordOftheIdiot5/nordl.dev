@@ -178,7 +178,7 @@
   const map=document.createElement("canvas");
   let cache;
   function paint(ctx,earth,w,h,k,project,dot,label,harbour){
-    const port=window.NordlHarbours?.[harbour],alt=!!view;
+    const port=harbour==="Bordeaux"?window.NordlTBM:window.NordlHarbours?.[harbour],alt=!!view;
     if(!alt&&!port)return false;
     const token=[alt?"world":harbour,earth.lat.toFixed(5),earth.lon.toFixed(5),earth.radius.toFixed(2),w,h,k].join("/");
     if(cache!==token){
@@ -204,12 +204,13 @@
         wash.addColorStop(0,"#0e3952");wash.addColorStop(1,"#06182c");
         pen.fillStyle=wash;pen.fillRect(0,0,w,h);
         const mesh=[];
-        const [y,x]=harbour==="Boston"?[42.35,-70.97]:harbour==="Brisbane"?[-27.47,153.04]:[43.1,5.92];
+        const [y,x]=harbour==="Bordeaux"?[44.85,-.55]:harbour==="Boston"?[42.35,-70.97]:harbour==="Brisbane"?[-27.47,153.04]:[43.1,5.92];
         for(let i=-20;i<=20;i++){
           mesh.push([[y-.2,x+i/100],[y+.2,x+i/100]],[[y+i/100,x-.2],[y+i/100,x+.2]]);
         }
         lines(mesh,"#85c4ea24",.75);
-        lines(port.river,"#146988",7);
+        if(harbour==="Bordeaux")lines(port.river,"#65c6ea",2);
+        else lines(port.river,"#146988",7);
         lines(port.shore,"#70d6e3",1.4);lines(port.pier,"#ffca75",1.15);
       }
     }

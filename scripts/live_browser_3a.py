@@ -339,7 +339,7 @@ def test_browser(docs, shots):
         page.on("pageerror",lambda error:errors.append(str(error)))
         page.add_init_script("""const native=window.setInterval;
           window.setInterval=(f,delay,...rest)=>{
-            if(delay===20000)window.updateFromDesk=f;
+            if(delay===15000)window.updateFromDesk=f;
             return native(f,delay,...rest);
           }""")
         page.goto(ORIGIN+"live/?tv=1&dwell=90")
@@ -370,21 +370,28 @@ def test_browser(docs, shots):
         page.evaluate("NordlLive.show(8)")
         assert "Cargo" in page.locator("#netDetail").inner_text()
         assert "5 min" in page.locator("#netExplain").inner_text() or "five minutes" in page.locator("#netExplain").inner_text()
-        # Exercise the longest credit list with all five regions in the same frame.
-        inputs[endpoint]=json.dumps(dict(snap,at=now+350,boston=[[42.35,-71.04,now-1700,12]],boats=[[62,7,now-3000,9]],
+        # Exercise the longest credit list with all six regions in the same frame.
+        inputs[endpoint]=json.dumps(dict(snap,at=now+350,gironde=[[44.86,-0.554,now-1700,13]],boston=[[42.35,-71.04,now-1700,12]],boats=[[62,7,now-3000,9]],
             queensland=[[-27.5,153.04,now-1200,10]],provence=[[43.11,5.93,now-1400,11]],
             ships=[[60.6,23.5,now-5000,7],[61,22,now-3000,6],[61.5,22,now-2000,8]])).encode()
         page.evaluate("updateFromDesk()")
-        page.wait_for_function("document.querySelectorAll('#areaBoard button').length===5")
+        page.wait_for_function("document.querySelectorAll('#areaBoard button').length===6")
         assert page.evaluate("document.documentElement.scrollHeight<=1080")
         assert page.evaluate("document.querySelector('#netSource').getBoundingClientRect().bottom<=document.querySelector('#tvBand').getBoundingClientRect().top")
+        # The press frame advances while ship and grid timestamps remain unchanged.
+        pulse=dict(second,decision="",reportOnly=True,summary="A vessel ran aground in Japan",topic="Maritime")
+        inputs[endpoint]=json.dumps(dict(snap,at=now+350,pressAt=now+550,pulse=dict(count=1,total=28,items=[pulse]))).encode()
+        page.evaluate("updateFromDesk()")
+        page.wait_for_function("document.querySelector('#tvLine').textContent.includes('ran aground')",timeout=5500)
+        assert page.evaluate("!NordlWorld.nextBulletin()")
+        page.wait_for_function("document.querySelector('#screenDelay').innerText.includes('screen') || document.querySelector('#screenDelay').innerText.includes('display')")
         for scene,layer in (("grid","usa"),("sea","ports"),("air","airports")):
             page.goto(ORIGIN+f"live/?scene={scene}&layer={layer}")
             page.wait_for_selector(".atlasRows button",timeout=9000)
             assert page.evaluate("NordlAtlas.view.layer")==layer
         page.close()
         del inputs[endpoint]
-        print("20-second feed contract, TV bulletin, camera, withdrawal and individual ship passed",flush=True)
+        print("15-second feed contract, TV bulletin, camera, withdrawal and individual ship passed",flush=True)
         now=int(time.time()*1000)
         snap.update(at=now,boats=[[62.1,6.4,now-1000,9]],
                     aircraft=dict(model="A320",points=[[52.4,10.1,now-5000,113],[54.5,5.5,now-301000,200]]))
@@ -396,7 +403,7 @@ def test_browser(docs, shots):
         page.route("**/*",route)
         page.on("pageerror",lambda error:errors.append(str(error)))
         page.add_init_script("""const native=window.setInterval;
-          window.setInterval=(f,d,...args)=>{if(d===20000)window.refreshDesk=f;return native(f,d,...args)}""")
+          window.setInterval=(f,d,...args)=>{if(d===15000)window.refreshDesk=f;return native(f,d,...args)}""")
         page.goto(ORIGIN+"live/?scene=earth")
         page.wait_for_function("window.NordlLive && NordlBrief.liveAir().points.length===1")
         page.wait_for_function("Number(document.querySelector('#trafficLayer')?.dataset.air)>0 && Number(document.querySelector('#trafficLayer')?.dataset.ships)>0")
@@ -415,6 +422,7 @@ def test_browser(docs, shots):
         hour=now//3600000*3600000
         snap["marineWeather"]={"source":"NOAA NDBC","from":hour-10800000,"through":now,
                                "cells":[[21,-79,10,hour],[35,123,6,hour-3600000]]}
+        snap["gironde"]=[[44.86,-0.554,now-1100,13]]
         snap["boston"]=[[42.35,-71.04,now-1200,12]]
         snap["provence"]=[[43.11,5.93,now-1300,11]]
         snap["marineWeather"]["hour"]={"start":hour-3600000,"points":[[12.4,179.1],[12.4,-179.1]]}
@@ -432,6 +440,9 @@ def test_browser(docs, shots):
         assert "FlyItalyADSB" in page.locator("#netSource").inner_text()
         assert page.locator("#netRows button").count()==1
         page.evaluate("NordlLive.show(8)")
+        page.select_option("#mapArea","Bordeaux")
+        assert "Bordeaux" in page.locator("#netRows").inner_text()
+        assert "TBM" in page.locator("#netSource").inner_text()
         page.select_option("#mapArea","Boston")
         assert "MassDOT" in page.locator("#netSource").inner_text()
         assert "Boston ferry" in page.locator("#netRows").inner_text()
