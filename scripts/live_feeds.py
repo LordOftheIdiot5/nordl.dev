@@ -804,6 +804,8 @@ def run(out_dir, only=None, force=False, now=None, collectors=COLLECTORS):
         if name in shared.SOURCES and previous and fresh.get("records",{}).get("status")=="ok":
             old=previous["sections"]["records"]
             new=fresh["records"]
+            if name=="world-reports":
+                shared.order_updates(new["data"]["items"],old,now)
             def latest(s):
                 rows=s["data"]["items"]
                 return s["observedAt"] or max((row.get("day","") for row in rows),default="")

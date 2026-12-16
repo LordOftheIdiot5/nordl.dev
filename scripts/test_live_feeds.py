@@ -182,6 +182,10 @@ def shared_samples():
                     for day in ("11","10"))
     axes = {"freq":"M","unit":"RCH_A","coicop18":"TOTAL","geo":"EA21","time":"2026-11"}
     sample = {
+        "world-reports": ('<div class="current-events" about="#section"><span class="bday itvstart">2026-12-13</span>'
+                          '<div class="current-events-content description"><p><b>Business and economy</b></p>'
+                          '<ul><li>Heading<ul><li>A transport agreement opens a new route in Norway. '
+                          '<a href="https://apnews.com/article/example" class="external text">(AP)</a></li></ul></li></ul></div>'),
         "uk-diplomacy": ('<feed xmlns="http://www.w3.org/2005/Atom"><title>Updates (FCDO)</title>'
                          '<entry><title>Statement</title><updated>2026-12-11T12:00:00Z</updated>'
                          '<link rel="alternate" href="https://www.gov.uk/government/news/a"/></entry></feed>'),
@@ -211,6 +215,32 @@ class SharedFeeds(unittest.TestCase):
         row,=doc["records"]["data"]["items"]
         self.assertEqual(row["window"],"Early 2027")
         self.assertEqual(set(row),{"window","title","url"})
+
+    def test_dated_world_citations(self):
+        name="world-reports"
+        sample=shared_samples()[lf.shared.SOURCES[name][1]]
+        rows,t=lf.shared.parse(name,sample*2,NOW)
+        self.assertIsNone(t)
+        self.assertEqual(len(rows),1)
+        self.assertTrue(rows[0]["title"].startswith("A transport"))
+        self.assertEqual(rows[0]["citations"][0]["publisher"],"AP")
+        for before,after in (("apnews.com","apnews.com.evil.org"),("2026-12-13","2026-12-14"),
+                             ("2026-12-13","2026-12-01"),("https://","http://")):
+            with self.assertRaises(ValueError):
+                lf.shared.parse(name,sample.replace(before,after),NOW)
+        self.assertIsNone(rows[0]["addedAt"])
+        latest=copy.deepcopy(rows[0])
+        latest["citations"][0]["url"]="https://apnews.com/article/second"
+        old={"retrievedAt":lf.iso(NOW-timedelta(minutes=30)),"data":{"items":rows}}
+        ordered=[rows[0],latest]
+        lf.shared.order_updates(ordered,old,NOW)
+        self.assertEqual(ordered[0]["addedAt"],lf.iso(NOW))
+        self.assertIsNone(ordered[1]["addedAt"])
+        lf.shared.order_updates([latest],dict(old,retrievedAt=lf.iso(NOW-timedelta(hours=3))),NOW)
+        self.assertIsNone(latest["addedAt"])
+        rows[0]["citations"][0]["publisher"]="Reuters"
+        with self.assertRaises(ValueError):
+            lf.shared.validate(name,rows,NOW)
 
     def test_plans_and_official_news(self):
         def sample(n):
@@ -316,7 +346,7 @@ class Pipeline(unittest.TestCase):
         due, _ = lf.run(self.out, now=NOW + timedelta(minutes=20), collectors=self.collectors(self.ALL))
         self.assertEqual(due, [])
         due, _ = lf.run(self.out, now=NOW + timedelta(minutes=30), collectors=self.collectors(self.ALL))
-        self.assertEqual(set(due), {"earthquakes", "space-weather", "us-weather", "uk-diplomacy", "eu-releases"})
+        self.assertEqual(set(due), {"earthquakes", "space-weather", "us-weather", "uk-diplomacy", "eu-releases", "world-reports"})
         due, _ = lf.run(self.out, now=NOW + timedelta(hours=2), collectors=self.collectors(self.ALL))
         self.assertNotIn("satellites", due)        # CelesTrak once a day
         due, _ = lf.run(self.out, now=NOW + timedelta(hours=2), force=True, collectors=self.collectors(self.ALL))

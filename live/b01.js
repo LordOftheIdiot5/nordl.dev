@@ -20,6 +20,9 @@
     {id: "commodities", kicker: "COMMODITIES", title: "Oil, gas and fuels", feeds: ["econ"], cards: ["commod"]},
     {id: "launches", kicker: "SPACE", title: "Space launches", feeds: [], cards: ["launchCard", "launchList"]}
   ];
+  const worldEnabled=webBrief || (P.get("program")||"").split(",").includes("world") || P.get("scene")==="world";
+  if (worldEnabled) LIBRARY.push({id:"world",kicker:"WORLD",title:webBrief?"World in focus":"Storm tracks",
+    feeds:webBrief?["world-reports","natural-events"]:["natural-events"],cards:["worldFocus"]});
   if (webBrief) {
     LIBRARY.find(s=>s.id==="launches").feeds.push("launch-schedule","launch-plans");
     LIBRARY.push({id:"brief", kicker:"WORLD", title:"World brief",
@@ -559,6 +562,7 @@
     if (report) return;
     const name = SCENES[idx].id;
     let lead = "";
+    if (name === "world") lead = webBrief ? "Regional context · Open a source for full reporting" : "NASA EONET · Observed paths";
     if (name === "brief") {
       webBrief.renderSignals();
       lead = "World news · Official updates, markets and weather";
@@ -585,6 +589,10 @@
 
   let priorView, lastLaunchCheck;
   function launchView(on) {
+    if (globeBox.parentElement.id==="scene-world") {
+      NordlWorld.leave(earth);
+      $("scene-earth").prepend(globeBox);
+    }
     if (on) {
       if (!priorView && earth) priorView = [earth.lat, earth.lon];
       $("scene-launches").prepend(globeBox);
@@ -650,9 +658,15 @@
   }
 
   /* ---------- rotation ---------- */
-  let idx = PIN >= 0 ? PIN : 0, paused = PIN >= 0, started = performance.now(), pausedAt = 0;
+  const defaultWorld = webBrief && !P.has("program") && !P.has("scene");
+  let idx = PIN >= 0 ? PIN : defaultWorld ? SCENES.findIndex(s=>s.id==="world") : 0, paused = PIN >= 0, started = performance.now(), pausedAt = 0;
   const dots = $("dots");
-  const labels = {earth:"Earth", energy:"Power", markets:"Stocks", commodities:"Fuels", launches:"Space", brief:"Brief"};
+  function following(){
+    let next=(idx+1)%SCENES.length;
+    if (SCENES.length>1 && SCENES[next].id==="brief") next=(next+1)%SCENES.length;
+    return next;
+  }
+  const labels = {world:"News",earth:"Earth", energy:"Power", markets:"Stocks", commodities:"Fuels", launches:"Space", brief:"Brief"};
   dots.innerHTML = SCENES.map((s, k) => '<li title="' + s.title + '" data-k="' + k + '"><i></i>' + (FIXED ? "" : '<button type="button" aria-label="' + s.title + '">' + labels[s.id] + '</button>') + '</li>').join("");
   // Ordinary pages: a tap on a scene bar, a swipe or the controls changes scene and pauses the rotation, so a
   // reader is not moved on mid-scroll. OBS output has no controls and keeps rotating.
@@ -694,6 +708,7 @@
     if (!paused) started+=performance.now()-r.entered;
     sizeGlobe();
     if (scene.id==="earth") drawEarth(new Date(),0);
+    if (scene.id==="world") NordlWorld.draw(earth,new Date(),0,STILL);
     if (scene.id==="launches") drawLaunch(new Date(),0);
     headline();
     reports.wire(webBrief,paused);
@@ -725,7 +740,7 @@
       if (q) focusMap(q,true);
     }
     if (!report) reports.wire(webBrief,paused);
-    const upcoming=SCENES[(idx+1)%SCENES.length].title;
+    const upcoming=SCENES[following()].title;
     const seconds=ms=>Math.max(0,Math.ceil(ms/1000))+"s";
     $("nextScene").textContent=report ? (report.auto?"Resuming in "+seconds(18000-t+report.entered):"Map review") :
       paused?"Paused":"Next · "+upcoming+" · "+seconds(DWELL-t+started);
@@ -779,6 +794,11 @@
       webBrief?.renderCalendar();
     }
     launchView(s.id === "launches");
+    if (s.id==="world"){
+      $("scene-world").prepend(globeBox);
+      NordlWorld.enter(earth,!paused,()=>{ if (!paused) $("pause").click(); });
+      sizeGlobe();
+    }
     renderCrawl();
     if (s.id === "markets") run([renderMarkets]);
     if (s.id === "energy" && data.energy) run([renderEnergy, renderFinland]);
@@ -788,6 +808,7 @@
     const hold = () => { if (!paused) $("pause").click(); };
     $("calendarButton").addEventListener("click",hold);
     $("scene-brief").addEventListener("focusin",hold);
+    $("scene-world").addEventListener("focusin",hold);
     window.addEventListener("scroll",()=>{ if (scrollY>45) hold(); },{passive:true});
   }
   $("prev").onclick = () => manual(idx - 1);
@@ -823,8 +844,8 @@
       hour = Math.floor(sec / 3600);
       if (data.energy) { run([renderEnergy]); crawlSoon(); }
     }
-    if (sec !== lastSec) { lastSec = sec; if (reports) updateProgramme(t); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth") sunText(now); }
-    if (!paused && !report) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !document.querySelector("dialog[open]")) show(idx + 1); }
+    if (sec !== lastSec) { lastSec = sec; if (reports) updateProgramme(t); if (SCENES[idx].id==="world" && !report) NordlWorld.display(); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth") sunText(now); }
+    if (!paused && !report) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !document.querySelector("dialog[open]")) show(following()); }
     const launch = SCENES[idx].id === "launches";
     if (launch && sec !== lastLaunchCheck) {
       lastLaunchCheck = sec;
@@ -833,8 +854,12 @@
         renderCrawl();
       }
     }
-    if ((report || launch || SCENES[idx].id === "earth") && globeVisible && (!tier || t - lastEarth >= 1000 / tier.fps - 4)) {
-      const a = performance.now(); (report ? drawReport : launch ? drawLaunch : drawEarth)(now, Math.min(250, t - (lastEarth || t))); lastEarth = t; adapt(performance.now() - a);
+    const world=SCENES[idx].id==="world";
+    if ((report || world || launch || SCENES[idx].id === "earth") && globeVisible && (!tier || t - lastEarth >= 1000 / tier.fps - 4)) {
+      const a=performance.now(), step=Math.min(250,t-(lastEarth||t));
+      if (world&&!report) NordlWorld.draw(earth,now,step,STILL);
+      else (report ? drawReport : launch ? drawLaunch : drawEarth)(now,step);
+      lastEarth=t; adapt(performance.now()-a);
     }
     requestAnimationFrame(frame);
   }

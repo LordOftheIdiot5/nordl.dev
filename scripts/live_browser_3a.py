@@ -207,12 +207,66 @@ def test_browser(docs, shots):
                 assert page.evaluate("Object.values({...NordlLive.meta,...NordlLayers.meta}).every(m=>m.ok)")
                 print("HTTP failures, malformed JSON objects, partial feeds, misaligned slots and recovery passed",flush=True)
             page.close()
+        for w,h in ((1440,900),(390,844),(320,760),(1920,1080)):
+            page=browser.new_page(viewport={"width":w,"height":h})
+            page.route("**/*",route)
+            page.on("pageerror", lambda error:errors.append(str(error)))
+            requests=[]
+            page.on("request",lambda r: requests.append(r.url))
+            fixed=w==1920
+            page.goto(ORIGIN+"live/"+("?obs=1&program=world,earth,launches&dwell=90" if fixed else "?dwell=90"))
+            page.wait_for_selector("#scene-world.on")
+            page.wait_for_function("document.getElementById('focusCount').textContent.length>0")
+            if fixed:
+                assert page.evaluate("!NordlLive.scenes.some(s=>s.id==='brief') && !Object.keys(NordlBrief.meta).length")
+                assert not page.locator("#watchVideo").is_visible()
+                page.wait_for_timeout(3100)
+                assert page.locator("#worldTrail").is_visible()
+                assert page.locator("#worldFocus").bounding_box()["y"]+page.locator("#worldFocus").bounding_box()["height"]<1016
+            else:
+                page.wait_for_selector("#focusLinks a")
+                page.wait_for_function("document.getElementById('focusCredit').textContent.includes('CC BY-SA')")
+                page.wait_for_timeout(1500)
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+                assert not any("youtube" in u for u in requests)
+            if shots:
+                page.screenshot(path=str(shots/f"world-{w}.png"),full_page=not fixed,style="footer.crawl{position:static!important}" if not fixed else "")
+            if not fixed:
+                first=page.locator("#focusCopy").text_content()
+                page.locator("#nextStory").click()
+                assert page.locator("#focusCopy").text_content()!=first
+                page.locator("#previousStory").click()
+                assert page.locator("#focusCopy").text_content()==first
+                assert page.locator("#pause").get_attribute("aria-label")=="Resume rotation"
+                page.locator("#watchVideo").click()
+                assert not any("youtube" in u for u in requests)
+                assert page.locator("#channelChoice button").count()==4
+                for i in range(4):
+                    page.locator("#channelChoice button").nth(i).click()
+                    frame=page.locator("#videoWindow iframe")
+                    assert frame.count()==1 and frame.get_attribute("src").startswith("https://www.youtube-nocookie.com/embed/")
+                    assert frame.bounding_box()["height"]>=200
+                page.keyboard.press("Escape")
+                page.wait_for_function("!document.querySelector('iframe')")
+                assert page.locator("#pause").get_attribute("aria-label")=="Resume rotation"
+                page.locator("#dots button").nth(4).click()
+                page.wait_for_selector("#launchList button:has-text('Blue Moon')")
+                page.locator("#launchList button").filter(has_text="Starliner").click()
+                assert "Atlas V" in page.locator("#launchVehicle").inner_text()
+                assert page.locator("#launchCountdown").is_hidden()
+                page.locator("#dots button").last.click()
+                assert page.locator("#worldDigest a").count()>1
+                page.locator("#next").click()
+                assert page.locator("#stage").get_attribute("data-scene")=="earth"
+            page.close()
+            print("World",w,"passed",flush=True)
         # Rehearse only against in-memory projections. A synthetic report never reaches a public asset.
         page=browser.new_page(viewport={"width":1440,"height":900})
         page.route("**/*",route)
         page.on("pageerror",lambda error:errors.append(str(error)))
         page.goto(ORIGIN+"live/?dwell=90")
         page.wait_for_function("window.NordlReports && NordlLayers.meta.earthquakes?.ok && !document.getElementById('dispatch').hidden")
+        page.evaluate("NordlLive.show(0)")
         page.locator("#pause").click()
         page.evaluate("""()=>{
             const section=NordlLayers.feeds.earthquakes.sections.m25Day;

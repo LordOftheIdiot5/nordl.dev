@@ -43,6 +43,97 @@ def xml(body):
     return ET.fromstring(body)
 
 
+# Keep only the community-written text. Publisher pages, headlines and media
+# are never requested. A citation is a link, not independent verification.
+PUBLISHERS = {
+    "apnews.com":"AP", "reuters.com":"Reuters", "bbc.com":"BBC", "bbc.co.uk":"BBC",
+    "theguardian.com":"The Guardian", "france24.com":"France 24", "dw.com":"DW",
+    "aljazeera.com":"Al Jazeera", "afp.com":"AFP", "cbc.ca":"CBC", "abc.net.au":"ABC Australia",
+    "cnn.com":"CNN", "npr.org":"NPR", "cnbc.com":"CNBC", "abcnews.go.com":"ABC News",
+    "news.sky.com":"Sky News", "euronews.com":"Euronews", "news.un.org":"UN News",
+    "tbsnews.net":"The Business Standard", "gmanetwork.com":"GMA", "hongkongfp.com":"HKFP",
+    "timesofisrael.com":"Times of Israel", "independent.co.uk":"The Independent",
+    "newsinfo.inquirer.net":"Inquirer", "japantimes.co.jp":"Japan Times", "scmp.com":"SCMP",
+    "channelnewsasia.com":"CNA", "straitstimes.com":"Straits Times", "nrk.no":"NRK",
+    "thehindu.com":"The Hindu", "nytimes.com":"New York Times", "washingtonpost.com":"Washington Post",
+    "cbsnews.com":"CBS News", "nbcnews.com":"NBC News", "bloomberg.com":"Bloomberg",
+    "politico.eu":"Politico", "ft.com":"Financial Times", "lemonde.fr":"Le Monde",
+}
+TOPICS = {"Armed conflicts and attacks", "International relations", "Politics and elections",
+          "Disasters and accidents", "Business and economy", "Law and crime",
+          "Science and technology", "Health and environment", "Arts and culture"}
+
+
+def publisher(url):
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    link(url, host)
+    if len(parts.path)<5 or re.search(r"(?i)[?&](url|redirect|target)=",url):
+        raise ValueError("not an article")
+    return PUBLISHERS[host.removeprefix("www.")]
+
+
+def portal(day):
+    d = date.fromisoformat(day)
+    month = "January February March April May June July August September October November December".split()[d.month-1]
+    return f"https://en.wikipedia.org/wiki/Portal:Current_events/{d.year}_{month}_{d.day}"
+
+
+def world_reports(body, now):
+    items = {}
+    # Extract leaf items only, within dated sections. Preserve the reporting day,
+    # with no fabricated time of publication or inference from page order.
+    for block in re.split(r'<div class="current-events"(?:\s[^>]*)?>',body)[1:5]:
+        date_match = re.search(r'\bitvstart">(\d{4}-\d\d-\d\d)</span>',block)
+        if not date_match or 'current-events-content description">' not in block:
+            continue
+        day = date_match[1]
+        if not 0 <= (now.date()-date.fromisoformat(day)).days <= 2:
+            continue
+        section = block.split('current-events-content description">',1)[1].split("</div>",1)[0]
+        topic = None
+        for m in re.finditer(r"<p><b>([^<]+)</b></p>|<li>((?:(?!<li>|</?ul>).)*?)</li>", section, re.S):
+            if m[1]:
+                topic = unescape(m[1])
+                continue
+            if topic not in TOPICS:
+                continue
+            text = m[2]
+            refs = []
+            for href in re.findall(r'<a [^>]*href="(https://[^"]+)"[^>]*class="external text"', text):
+                u = unescape(href)
+                try:
+                    ref = {"url":u, "publisher":publisher(u)}
+                except (KeyError, ValueError):
+                    continue
+                if ref not in refs:
+                    refs.append(ref)
+            if not refs or refs[0]["url"] in items:
+                continue
+            line = re.sub(r'<a [^>]*class="external text"[^>]*>.*?</a>', '', text, flags=re.S)
+            line = unescape(re.sub(r"<[^>]+>", "", line)).strip()
+            if not 38<=len(line)<=425 or re.search(r"https?://|[\[\]<>]|[\u202a-\u202e\u2066-\u2069]",line):
+                continue
+            items[refs[0]["url"]] = dict(title=clean(line,425), topic=topic, day=day, addedAt=None,
+                                         url=portal(day), citations=refs[:3])
+    return list(items.values())[:32], None
+
+
+def order_updates(rows, old, now):
+    # No first-run deluge or replay after a gap. Never assign publication times.
+    known={item["citations"][0]["url"]:item["addedAt"] for item in old["data"]["items"]}
+    gap=now-when(old["retrievedAt"])
+    for item in rows:
+        key=item["citations"][0]["url"]
+        if key in known:
+            item["addedAt"]=known[key]
+        elif timedelta(0)<gap<=timedelta(hours=1) and item["day"]==now.date().isoformat():
+            item["addedAt"]=utc(now)
+        else:
+            item["addedAt"]=None
+    rows.sort(key=lambda x:(x["day"],x["addedAt"] or ""),reverse=True)
+
+
 def launch_plans(body, now):
     # KSC publishes planning windows, sometimes only a year. No inferred times.
     rows = []
@@ -200,6 +291,9 @@ def news(host):
 NASA = ("NASA", "https://www.nasa.gov/nasa-brand-center/images-and-media/", "Informational facts and source links only")
 ECB = ("ECB", "https://www.ecb.europa.eu/home/disclaimer/html/index.en.html", "Free at the ECB website. Cite ECB. Identify calculations. Additional notices for paid use.")
 SOURCES = {
+    "world-reports": (25, "https://en.wikipedia.org/wiki/Portal:Current_events", world_reports,
+                      "Wikipedia contributors", "https://creativecommons.org/licenses/by-sa/4.0/",
+                      "Adapted Current events text under CC BY-SA 4.0. Each row links to its contributors. External reports linked only."),
     "launch-plans": (345, "https://public.ksc.nasa.gov/lspeducation/upcoming-missions/", launch_plans, *NASA),
     "uk-diplomacy": (25, "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=foreign-commonwealth-development-office&order=updated-newest",
                      diplomacy, "UK FCDO", "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
@@ -237,7 +331,22 @@ def validate(name, rows, now):
         return t==utc(when(t)) and when(t)<=now+timedelta(minutes=5)
     keys = set()
     for r in rows:
-        if name=="launch-plans":
+        if name=="world-reports":
+            exact(r,"title topic day url citations addedAt")
+            if r["addedAt"] is not None and not stamp(r["addedAt"]):
+                raise ValueError("invalid detection date")
+            clean(r["title"],425)
+            refs=r["citations"]
+            if not isinstance(refs,list) or not 1<=len(refs)<=3:
+                raise ValueError("missing citations")
+            for ref in refs:
+                exact(ref,"url publisher")
+                if publisher(ref["url"])!=ref["publisher"]:
+                    raise ValueError("publisher")
+            key=refs[0]["url"]
+            valid=(r["topic"] in TOPICS and r["url"]==portal(r["day"]) and
+                   0<=(now.date()-date.fromisoformat(r["day"])).days<=2)
+        elif name=="launch-plans":
             exact(r,"title window vehicle site url")
             key=clean(r["title"],100)
             for field in ("window","vehicle","site"):
