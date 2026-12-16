@@ -321,7 +321,7 @@
       toulon=Array.isArray(v.provence)&&v.provence.length<=150&&
         v.provence.every(p=>good(p,43.15,43.02,5.85,6.01)&&p[3]===11)?v.provence:[];
       boston=Array.isArray(v.boston)&&v.boston.length<=100&&
-        v.boston.every(p=>good(p,42.475,42.215,-70.865,-71.075)&&p[3]===12)?v.boston:[];
+        v.boston.every(p=>good(p,42.475,42.215,-71.075,-70.865)&&p[3]===12)?v.boston:[];
       acceptOcean(v.marineWeather,v.at);
       if(gridSample(v.britain,v.at)&&(!britain||v.britain.to>=britain.to))britain=v.britain;
       const f=v.flightSamples;

@@ -370,7 +370,7 @@ def test_browser(docs, shots):
         page.evaluate("NordlLive.show(8)")
         assert "Cargo" in page.locator("#netDetail").inner_text()
         assert "5 min" in page.locator("#netExplain").inner_text() or "five minutes" in page.locator("#netExplain").inner_text()
-        # Exercise the longest credit list with all regions in the same frame.
+        # Exercise the longest credit list with all five regions in the same frame.
         inputs[endpoint]=json.dumps(dict(snap,at=now+350,boston=[[42.35,-71.04,now-1700,12]],boats=[[62,7,now-3000,9]],
             queensland=[[-27.5,153.04,now-1200,10]],provence=[[43.11,5.93,now-1400,11]],
             ships=[[60.6,23.5,now-5000,7],[61,22,now-3000,6],[61.5,22,now-2000,8]])).encode()
