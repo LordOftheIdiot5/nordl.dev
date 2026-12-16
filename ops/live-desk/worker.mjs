@@ -4,7 +4,7 @@ import {news,marine,desks,posts,combine,taiwan,britishGrid} from "./source.mjs";
 const shipsURL="https://www.ndbc.noaa.gov/ship_obs.php?time=3";
 const rss="https://data.gdeltproject.org/gdeltv3/gal/feed.rss";
 const ais="https://meri.digitraffic.fi/api/ais/v1/";
-const headers={"User-Agent":"NordlLive/3P (+https://nordl.dev/live/)","Digitraffic-User":"NordlLive/nordl.dev"};
+const headers={"User-Agent":"NordlLive/3Q (+https://nordl.dev/live/)","Digitraffic-User":"NordlLive/nordl.dev"};
 async function read(url,max,etag,key,binary=false,timeout=12000){
   const requestHeaders={...headers,Accept:url===rss?"application/rss+xml, application/xml, */*":"application/json","Accept-Encoding":"gzip"};
   if(url.startsWith("https://api.entur.io/"))requestHeaders["ET-Client-Name"]="nordl-live";
@@ -159,7 +159,7 @@ const desk=env=>env.DESK.get(env.DESK.idFromName("world"));
 export default {
   async scheduled(_,env){
     // Leave the Durable Object at its existing 47 maximum external fetches.
-    // These ten are bounded so a slow outlet cannot stall the normal refresh.
+    // These twenty are bounded so a slow outlet cannot stall the normal refresh.
     const extra=await samplePress(desks.slice(28),3500);
     await desk(env).refresh(extra.map(result=>result.status==="fulfilled"?result.value:null));
   },

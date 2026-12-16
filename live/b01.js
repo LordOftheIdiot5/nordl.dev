@@ -618,6 +618,83 @@
   }
 
   let priorView, lastLaunchCheck;
+  // Public civilian objects only. Never infer a trajectory from a launch pin.
+  const orbitNames=["Sites","ISS","Tiangong","Hubble"];
+  let orbitIndex=Math.max(0,orbitNames.findIndex(name=>name.toLowerCase()===P.get("orbit"))),orbitChoice=false;
+  let orbitSample,orbitFrame="",orbitEntry=0,orbitCycle=0;
+  function setOrbit(i){
+    orbitIndex=i;
+    $("orbitButtons").querySelectorAll("button").forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));
+    orbitFrame="";orbitSample=null;
+  }
+  if(!FIXED){
+    for(const [i,name] of orbitNames.entries()){
+      const b=document.createElement("button");
+      b.textContent=name;b.type="button";
+      b.onclick=()=>{orbitChoice=true;setOrbit(i);if(!paused)$("pause").click();drawLaunch(new Date(),0);};
+      $("orbitButtons").append(b);
+    }
+    setOrbit(orbitIndex);
+  }
+  function drawOrbit(now,view){
+    const c=$("orbitCanvas"),w=globeBox.clientWidth,h=globeBox.clientHeight;
+    if(!w||!h)return;
+    const k=Math.min(devicePixelRatio||1,2);
+    if(c.width!==Math.round(w*k)||c.height!==Math.round(h*k)){c.width=Math.round(w*k);c.height=Math.round(h*k);}
+    const ctx=c.getContext("2d"),project=NordlLayers.projector(earth);
+    ctx.setTransform(k,0,0,k,0,0);ctx.clearRect(0,0,w,h);
+    const dot=(p,r,color)=>{
+      ctx.beginPath();ctx.arc(p.x,p.y,r,0,2*Math.PI);ctx.fillStyle=color;ctx.fill();
+    };
+    if(!view){
+      for(const site of NordlLaunches.sites()){
+        const p=project(...site.at);
+        if(!p.front||site.region===NordlLaunches.mission.region)continue;
+        dot(p,7,"#25cfff45");dot(p,3,"#a4edff");
+        if(w>650&&Math.abs(p.y-h/2)>70){
+          ctx.font="600 14px system-ui";ctx.fillStyle="#edfbff";ctx.shadowColor="#051428";ctx.shadowBlur=6;
+          ctx.fillText(site.region.split(",")[0],p.x+9,p.y+5);
+        }
+      }
+      return;
+    }
+    for(const ground of [true,false]){
+      let last;
+      for(const point of view.pts){
+        const p=project(point.lat,point.lon,ground?0:point.alt);
+        if(p.behind){last=null;continue;}
+        if(last){
+          ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(p.x,p.y);
+          ctx.lineWidth=ground?1:2.6;ctx.strokeStyle=ground?"#ecf8ff70":point.m<=0?"#29edd9":"#ffcd70";
+          ctx.setLineDash(ground?[2,5]:[]);ctx.stroke();
+        }
+        if(!ground&&point.m%10===0)dot(p,3,"#fff");
+        last=p;
+      }
+    }
+    const p=project(view.lat,view.lon,view.alt);
+    if(p.behind)return;
+    ctx.setLineDash([]);dot(p,17,"#6ae7ff3a");dot(p,9,"#092446");dot(p,5,"#f1ffff");
+    ctx.save();ctx.translate(p.x,p.y);ctx.rotate(-.27);
+    for(const x of [-39,14]){
+      ctx.fillStyle="#237dd6";ctx.fillRect(x,-7,25,14);ctx.strokeStyle="#bceaff";ctx.lineWidth=1;
+      for(let j=0;j<5;j++)ctx.strokeRect(x+j*5,-7,5,14);
+    }
+    ctx.restore();
+  }
+  function orbitView(now){
+    if(TV&&!orbitChoice&&!paused&&performance.now()-orbitEntry>9300&&!orbitIndex)setOrbit(1+orbitCycle%3);
+    const frame=orbitIndex+"|"+Math.floor(+now/1000);
+    if(orbitFrame===frame)return orbitSample;
+    orbitFrame=frame;
+    orbitSample=orbitIndex?NordlLayers.orbit(orbitIndex-1,now):null;
+    const v=orbitSample,note=$("orbitNote");
+    note.hidden=!orbitIndex;
+    if(orbitIndex)note.textContent=v?(v.retained?"Retained · ":"")+orbitNames[orbitIndex]+" · "+Math.round(v.alt)+" km · "+
+      v.lat.toFixed(1)+"°, "+v.lon.toFixed(1)+"° · Calculated · CelesTrak epoch "+v.epoch.slice(0,16).replace("T"," ")+" UTC":
+      "Orbit unavailable · Showing launch sites";
+    return v;
+  }
   function launchView(on) {
     if (globeBox.parentElement.classList.contains("network")){
       NordlNetworks.leave(earth);
@@ -629,9 +706,12 @@
     }
     if (on) {
       if (!priorView && earth) priorView = [earth.lat, earth.lon];
+      orbitEntry=performance.now();
+      if(TV){orbitChoice=false;orbitCycle++;setOrbit(0);}
       $("scene-launches").prepend(globeBox);
       globeBox.append($("launchPin"));
       NordlLaunches.enter(() => {
+        if(!FIXED){orbitChoice=true;setOrbit(0);}
         if (!paused && !FIXED) $("pause").click();
         headline();
         if (!FIXED && innerWidth < 950) globeBox.scrollIntoView({block:"start", behavior:STILL ? "instant" : "smooth"});
@@ -650,13 +730,15 @@
   function drawLaunch(now, dt) {
     const pin = $("launchPin");
     if (!earth || earth.kind === "none") { pin.hidden = true; return; }
-    const [lat, lon] = NordlLaunches.mission.at;
+    const view=FIXED?null:orbitView(now);
+    const [lat, lon] = view?[view.lat,view.lon-12]:NordlLaunches.mission.at;
     const f = STILL || !dt ? 1 : 1 - Math.exp(-dt/310);
     earth.lon += (((lon - earth.lon) % 360 + 540) % 360 - 180) * f;
     earth.lat += (lat - earth.lat) * f;
     earth.draw(now);
     const p = earth.project(lat,lon);
-    pin.hidden = !p || p.z < .97;
+    if(!FIXED)drawOrbit(now,view);
+    pin.hidden = !!view || !p || p.z < .97;
     if (!pin.hidden) {
       const k = earth.pxScale || 1;
       pin.style.left = (p.x / k) + "px";
@@ -792,8 +874,7 @@
     if(id==="report"&&report?.q.desk&&performance.now()-report.entered>=9200){
       label=report.q.item.place+"  /  Context";
       line=report.q.item.meaning;
-      const link=performance.now()-report.entered>=13300&&NordlWorld.regional(report.q.item);
-      if(link){label="Regional data  /  "+link[0];line=link[1];}
+      // Keep the full context on screen through the end of the narrated cut-in.
     }else if(id==="world"){
       const story=NordlWorld.story();
       if(story)[label,line]=story;
@@ -810,8 +891,14 @@
       if(atlas.layer==="plants")line="The 2021 inventory lists "+atlas.rows.length+" European plants rated at least one gigawatt.";
       if(atlas.layer==="gas"||atlas.layer==="hydro")line=atlas.caption.replace(" · "," was ");
     }
+    if(id==="launches"&&orbitSample){
+      label="Calculated orbit  /  CelesTrak";
+      line=orbitNames[orbitIndex]+" is about "+Math.round(orbitSample.alt/5)*5+" km above Earth.";
+    }
     const front=id!=="report"&&!paused&&NordlReports.priority(webBrief.news(),paused);
+    let bulletin=id==="report"&&report?.q.desk?report.q.item:null;
     if(front&&!front.notice){
+      bulletin=front;
       label=front.source.replace("Nordl via ","");
       if(front.contextTurn&&front.why){
         label="Context  /  "+label;
@@ -824,11 +911,29 @@
       const news=NordlWorld.newsroom().slice(0,4);
       const r=news[Math.floor(Date.now()/24000)%news.length];
       if(r){
+        bulletin=r;
         label=r.status+"   /   "+r.citations[0].publisher+
           (NordlWorld.direct(r.citations[0])?" · Posted ":" · Indexed ")+r.indexed.slice(11,16)+" UTC";
         line=r.title;
         NordlReports.measure($("tvLine"),r);
       }
+    }
+    const band=$("tvBand"),flag=$("tvFlag");
+    const isContext=!!(front?.contextTurn&&front.why)||!!(id==="report"&&bulletin&&performance.now()-report.entered>=9200);
+    const state=bulletin?.status||"";
+    flag.hidden=!state;
+    if(band.dataset.bulletin!==state){
+      band.dataset.bulletin=state;
+      flag.textContent=state;
+    }
+    let voice=line;
+    if(bulletin){
+      const name=bulletin.citations[0].publisher;
+      const when=bulletin.postedAt?.slice(11,19);
+      const credit=bulletin.citations.map(c=>c.publisher).join(" + ");
+      if(!isContext)label=[bulletin.place,credit,when?when+" UTC":"Indexed report"].join("   /   ");
+      voice=(isContext?"":state==="Breaking"?"Breaking news. ":name+" reports. ")+line;
+      if(!isContext)NordlReports.measure($("tvLine"),bulletin);
     }
     if($("tvLabel").textContent!==label)$("tvLabel").textContent=label;
     if($("tvLine").textContent!==line){
@@ -836,7 +941,8 @@
       $("tvLine").classList.toggle("longCue",line.length>88);
       if(!STILL)$("tvLine").animate?.([{opacity:.4,transform:"translateX(-12px)"},{opacity:1,transform:"none"}],{duration:320,easing:"ease-out"});
     }
-    window.NordlVoice?.cue(line,paused);
+    band.dataset.script=voice;
+    window.NordlVoice?.cue(voice,paused);
     $("tvBand").classList.toggle("voiced",$("narrate").getAttribute("aria-pressed")==="true");
   }
   function tvCue(id){

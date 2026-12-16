@@ -3,7 +3,7 @@
   "use strict";
   const $=id=>document.getElementById(id), web=document.body.dataset.layout==="fluid";
   const regions={
-    "European Union":[50.85,4.35],
+    "Haiti":[19,-72],"Yemen":[15,48],"European Union":[50.85,4.35],
     "Hong Kong":[22.32,114.17],"United Arab Emirates":[24,54],"Singapore":[1.35,103.82],
     "Belarus":[53,28],"Ukraine":[49,32],"Russia":[56,54],"Sudan":[15,30],"South Sudan":[7,30],
     "Bangladesh":[24,90],"China":[35,104],"Zambia":[-14,28],"Botswana":[-22,24],"Israel":[31,35],
@@ -41,6 +41,17 @@
   // Reporting can lead the web programme. Interruptions require two separate
   // approved newsrooms matching the same complete structured event, not just topic.
   const trusted = new Map(Object.entries({
+    "theverge.com":"The Verge",
+    "techcrunch.com":"TechCrunch",
+    "arstechnica.com":"Ars Technica",
+    "esa.int":"ESA",
+    "space.com":"Space.com",
+    "eldiario.es":"elDiario.es",
+    "liberation.fr":"Lib\u00e9ration",
+    "bfmtv.com":"BFMTV",
+    "rfi.fr":"RFI",
+    "spiegel.de":"DER SPIEGEL",
+
     "axios.com":"Axios",
     "semafor.com":"Semafor",
     "the-independent.com":"The Independent",
@@ -75,6 +86,10 @@
     return !!m&&trusted.get(m[1])===r.publisher;
   }
   const context={
+    "Product announcement":"Dates and prices vary by market.",
+    "Civilian impact":"Check regional updates for local conditions.",
+    "Spaceflight":"Payload deployment needs separate confirmation.",
+    "Power outages":"Restoration times can vary across the region.",
     "Court review":"The court accepted the case for review. Its decision is still pending.",
     "Prisoner exchange":"The scope of any further releases remains uncertain.",
     "Market session":"This is a snapshot of the trading session.",
@@ -177,6 +192,9 @@
   function regional(item){
     const live=window.NordlLive,place=item?.place;
     if(!live||!place||item.old||item.path)return null;
+    if(item.topic==="Civilian impact")return ["Humanitarian updates · OCHA","Check the latest regional situation reports on ReliefWeb.","https://reliefweb.int/"];
+    if(item.topic==="Spaceflight")return ["Space desk","Explore selected missions and calculated civilian orbits.","./?scene=launches"];
+    if(item.topic==="Product announcement")return null;
     const valid=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&age(d)>=0&&age(d)<=7*24;
     if(["Taiwan","China","Japan","South Korea","Hong Kong","Singapore"].includes(place)){
       const sample=NordlBrief.taiwan(),c=sample?.prices.find(x=>x.code==="2330");
