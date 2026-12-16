@@ -5,6 +5,7 @@ No real provider, archive or broadcast requests. All faults injected inside the 
 import argparse
 import json
 import mimetypes
+import live_shared
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import urlopen, Request
@@ -16,6 +17,9 @@ ORIGIN = "https://nordl.dev/"
 URLS = ([ORIGIN + "data/live/" + n + ".json" for n in ("earthquakes","natural-events","space-weather","satellites")] +
         ["https://energy.nordl.dev/data/" + n + ".json" for n in ("fingrid-v1","fingrid-v2","energy")] +
         ["https://stocks.nordl.dev/data/" + n + ".json" for n in ("economic-feeds","cboe-eod-closes-v1","listing-coverage-v1")])
+
+
+SHARED = {k:ORIGIN+"data/live/"+k+".json" for k in live_shared.SOURCES}
 
 
 def grab(url):
@@ -67,7 +71,26 @@ def test_browser(docs, shots):
             page.wait_for_function("window.NordlLive && Object.keys(NordlLive.meta).length===6 && Object.keys(NordlLayers.meta).length===4",timeout=15000)
             assert page.evaluate("Object.values({...NordlLive.meta,...NordlLayers.meta}).every(m=>m.ok)"), page.evaluate("NordlLive.meta")
             assert page.evaluate("NordlLive.status().every(s=>s.cards.every(id=>document.getElementById(id)))")
-            for i, name in enumerate(("earth","energy","markets","commodities","launches")):
+            scenes = ["earth","energy","markets","commodities","launches"]
+            if not fixed:
+                page.wait_for_function("Object.keys(NordlBrief.meta).length===9")
+                assert page.locator("#calendarButton").get_attribute("hidden") is None
+                page.locator("#dots button").last.click()
+                assert page.locator("#stage").get_attribute("data-scene")=="brief"
+                assert page.locator("#worldWire a").count()>0
+                assert page.locator("#worldFx table").count()==1
+                assert page.locator("#worldVolume .event-name").count()>0
+                if page.locator(".more-releases").count():
+                    page.locator(".more-releases").click()
+                    assert page.locator("#worldWire a").count()>6
+                    page.locator(".more-releases").click()
+                    page.evaluate("scrollTo(0,0)")
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+                if shots:
+                    page.screenshot(path=str(shots / f"brief-{width}.png"),full_page=True,style="footer.crawl{position:static!important}")
+            else:
+                assert page.evaluate("Object.keys(NordlBrief.meta).length===0")
+            for i, name in enumerate(scenes):
                 page.evaluate("i=>NordlLive.show(i)", i)
                 page.wait_for_timeout(560)
                 assert page.locator("#stage").get_attribute("data-scene")==name
@@ -116,6 +139,12 @@ def test_browser(docs, shots):
             else:
                 assert page.evaluate("""document.querySelector('#dots').getBoundingClientRect().top >= document.querySelector('.nsm-live summary').getBoundingClientRect().bottom ||
                     document.querySelector('#dots').getBoundingClientRect().right <= document.querySelector('.nsm-live summary').getBoundingClientRect().left""")
+                page.locator("#calendarButton").click()
+                assert page.locator("#missionCalendar a").count()>0
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+                if shots:
+                    page.screenshot(path=str(shots / f"calendar-{width}.png"),full_page=True,style="footer.crawl,.bar{position:static!important}")
+                page.locator("#calendarButton").click()
                 page.locator("#launchList button").filter(has_text="CAPSTONE").click()
                 assert "CAPSTONE" in page.locator("#launchName").text_content()
                 assert "09:55 UTC" in page.locator("#launchTime").inner_text()
@@ -218,4 +247,5 @@ if __name__=="__main__":
     if args.screenshots:
         args.screenshots.mkdir(exist_ok=True)
     with ThreadPoolExecutor(5) as pool:
-        test_browser(dict(zip(URLS,pool.map(grab,URLS))),args.screenshots)
+        urls=URLS+list(SHARED.values())
+        test_browser(dict(zip(urls,pool.map(grab,urls))),args.screenshots)

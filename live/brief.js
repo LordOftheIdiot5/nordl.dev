@@ -1,0 +1,175 @@
+/* Web presentation over the shared public data/live projections. */
+(() => {
+  "use strict";
+  const by = id => document.getElementById(id);
+  const meta = {}, feeds = {};
+  const agencies = {
+    "ecb-releases":"www.ecb.europa.eu", "norway-releases":"www.norges-bank.no",
+    "space-releases":"www.nasa.gov", "fed-releases":"www.federalreserve.gov"
+  };
+  const names = [...Object.keys(agencies),"launch-schedule","euro-rates","euro-inflation","us-weather","news-volume"];
+  const age = t => (Date.now()-Date.parse(t))/3600000;
+  const time = t => t.slice(0,16).replace("T"," ")+" UTC";
+  const day = t => /^\d{4}-\d\d-\d\d$/.test(t) && age(t)>=0;
+  const recent = t => Number.isFinite(age(t)) && age(t)>=-0.1;
+  const safe = (url,host) => {
+    try {const u=new URL(url); return u.origin==="https://"+host && !u.username && !u.password;}
+    catch {return false;}
+  };
+  function valid(name,r) {
+    if (!r || typeof r!=="object") return false;
+    if (name in agencies || name==="launch-schedule")
+      return typeof r.title==="string" && r.title.length>0 && safe(r.url,agencies[name] || "www.nasa.gov") &&
+        (name==="launch-schedule" ? typeof r.window==="string" && /\b20\d\d\b/.test(r.window) : recent(r.published));
+    if (name==="euro-rates") return /^[A-Z]{3}$/.test(r.currency) && day(r.day) && day(r.previousDay) &&
+      r.previousDay<r.day && [r.rate,r.previous].every(n=>Number.isFinite(n)&&n>0);
+    if (name==="euro-inflation") return day(r.month+"-01") && Number.isFinite(r.annualPct) && typeof r.flag==="string";
+    if (name==="us-weather") return typeof r.event==="string" && ["Severe","Extreme"].includes(r.severity) &&
+      Number.isInteger(r.count) && r.count>0;
+    return recent(r.interval) && Number.isInteger(r.articles) && Number.isInteger(r.total) && r.articles>=0 && r.articles<=r.total;
+  }
+  async function load(name) {
+    const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),12000);
+    try {
+      const response=await fetch("/data/live/"+name+".json",{cache:"no-cache",signal:controller.signal});
+      if (!response.ok) throw Error("HTTP");
+      const d=await response.json();
+      if (d.use?.web===false) delete feeds[name];
+      const s=d.sections?.records, rows=s?.data?.items;
+      if (d.use?.web!==true || d.feed!==name || d.schema!=="nordl.live."+name+".v1" ||
+          !["ok","carried"].includes(s?.status) || !recent(s.retrievedAt) ||
+          (s.observedAt!==null && !recent(s.observedAt)) ||
+          !Array.isArray(rows) || (!rows.length && name!=="us-weather") || rows.length>128 ||
+          !rows.every(r=>valid(name,r)) || (feeds[name] && s.retrievedAt<feeds[name].retrievedAt))
+        throw Error("Rejected");
+      feeds[name]={...s,credit:d.attribution};
+      meta[name]={ok:true,carried:s.status==="carried"};
+    } catch { meta[name]={ok:false}; }
+    finally {clearTimeout(timeout);}
+  }
+  const rows = name => feeds[name]?.data.items || [];
+  const retained = name => !meta[name]?.ok || meta[name].carried ||
+    (feeds[name] && age(feeds[name].retrievedAt)>({"us-weather":1,"news-volume":2,"launch-schedule":12,"euro-inflation":36}[name] || 6));
+  function node(tag,text,cls) {
+    const e=document.createElement(tag);
+    if (text!==undefined) e.textContent=text;
+    if (cls) e.className=cls;
+    return e;
+  }
+  function link(url,label) {
+    const a=node("a",label);
+    a.href=url; a.target="_blank"; a.rel="noopener noreferrer";
+    return a;
+  }
+  function note(host,text,warning=false) { host.append(node("p",text,"brief-note"+(warning?" warning":""))); }
+  function reset(id) {const host=by(id); host.replaceChildren(); return host;}
+  const held = name => retained(name)?"Retained · ":"";
+  function renderCalendar() {
+    const name="launch-schedule", schedule=feeds[name], list=reset("missionCalendar");
+    const button=by("calendarButton");
+    const dates=rows(name).filter(r=>Number(r.window.match(/\b20\d\d\b/)[0])>=new Date().getUTCFullYear());
+    button.hidden=!dates.length;
+    if (!dates.length) {
+      list.hidden=true; by("launchList").hidden=false; button.setAttribute("aria-expanded","false");
+      by("missionLabel").textContent="Selected missions";
+      return;
+    }
+    button.textContent=list.hidden?"NASA schedule · "+dates.length:"Featured missions";
+    const old=retained(name)||age(schedule.retrievedAt)>12;
+    note(list,(old?"Last saved · ":"Checked ")+time(schedule.retrievedAt)+" · Dates are NASA targets and may change.",old);
+    for(const m of dates){
+      const a=link(m.url,m.title); a.className="wire-link"; a.append(node("small",m.window)); list.append(a);
+    }
+  }
+  by("calendarButton").onclick=()=>{
+    const list=by("missionCalendar");
+    list.hidden=!list.hidden;
+    by("launchList").hidden=!list.hidden;
+    by("calendarButton").setAttribute("aria-expanded",String(!list.hidden));
+    by("missionLabel").textContent=list.hidden?"Selected missions":"NASA schedule";
+    renderCalendar();
+  };
+  let expanded=false;
+  function renderWire() {
+    const host=reset("worldWire");
+    const releases=Object.keys(agencies).flatMap(k=>rows(k).map(item=>({...item,k})))
+      .sort((a,b)=>b.published.localeCompare(a.published));
+    const seen=new Set();
+    for (const r of releases) {
+      if(seen.has(r.url) || (!expanded && seen.size>=6)) continue;
+      seen.add(r.url);
+      const a=link(r.url,r.title); a.className="wire-link";
+      a.prepend(node("small",held(r.k)+feeds[r.k].credit+" · "+time(r.published)+" ↗"));
+      host.append(a);
+    }
+    if(releases.length>6) {
+      const b=node("button",expanded?"Show fewer releases":"All releases · "+releases.length,"more-releases");
+      b.type="button";
+      b.setAttribute("aria-expanded",String(expanded));
+      b.onclick=()=>{ expanded=!expanded; renderWire(); if (!expanded) by("worldWire").scrollIntoView({block:"start"}); };
+      host.append(b);
+    }
+    if(!seen.size) note(host,"No official releases available.",true);
+    const missing=Object.keys(agencies).filter(k=>!feeds[k]);
+    if(missing.length) note(host,missing.length+" release source"+(missing.length===1?"":"s")+" unavailable.",true);
+  }
+  function renderEconomy() {
+    const fx=reset("worldFx"), inf=reset("worldInflation"), list=rows("euro-rates");
+    if(list.length) {
+      const first=list[0];
+      note(fx,held("euro-rates")+"1 EUR · "+first.day+" vs "+first.previousDay);
+      const table=node("table");
+      const head=table.createTHead().insertRow();
+      for(const col of ["Currency","Latest","Previous"]) head.append(node("th",col));
+      const body=table.createTBody();
+      for(const r of list.slice(0,6)){
+        const tr=body.insertRow();
+        tr.append(node("td",r.currency),node("td",String(r.rate)),node("td",String(r.previous)));
+      }
+      fx.append(table,link("https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html","ECB · Free reference data ↗"));
+    } else note(fx,"Exchange rates unavailable.");
+    const p=rows("euro-inflation")[0];
+    if(p){
+      inf.append(node("strong",p.annualPct+"% · Euro area inflation"));
+      note(inf,held("euro-inflation")+p.month+" · Annual change in consumer prices"+(p.flag?" · "+(p.flag==="e"?"Estimate":"Flag "+p.flag):""));
+      inf.append(link("https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table?lang=en","Eurostat · EA21 · All items ↗"));
+    } else note(inf,"Eurostat data unavailable.");
+  }
+  function renderSignals() {
+    const host=reset("worldWeather"), n="us-weather", s=feeds[n];
+    if(s?.observedAt) {
+      const old=retained(n)||age(s.observedAt)>1;
+      host.append(node("strong",String(rows(n).reduce((v,r)=>v+r.count,0)),"brief-number"));
+      note(host,(old?"Past snapshot · ":"Snapshot · ")+time(s.observedAt)+" · Severe and extreme messages",old);
+      for (const r of rows(n).slice(0,3)) note(host,r.event+" · "+r.count);
+    } else note(host,"No weather snapshot available.");
+    host.append(link("https://www.weather.gov/","National Weather Service · Check current warnings ↗"));
+    note(host,"Nordl counts messages. Multiple messages may refer to one event.");
+    const v=reset("worldVolume"), a=rows("news-volume")[0];
+    const layers=window.NordlLayers;
+    const current=layers?.feeds["natural-events"]?.sections?.events;
+    if(current?.data?.items?.length) {
+      const events=current.data.items.slice().sort((x,y)=>y.time.localeCompare(x.time));
+      const old=!layers.meta["natural-events"]?.ok || current.status==="carried" || age(current.retrievedAt)>3;
+      note(v,(old?"Retained · ":"Checked ")+time(current.retrievedAt)+" · NASA EONET · Open events observed over 30 days",old);
+      for (const item of events.slice(0,3)) {
+        const entry=node("p",item.title,"event-name");
+        entry.prepend(node("small",item.time.slice(0,10)+"  "));
+        v.append(entry);
+      }
+      v.append(link("https://eonet.gsfc.nasa.gov/","NASA EONET ↗"));
+    }
+    if(a){
+      v.append(node("strong",a.articles+" of "+a.total+" articles","coverage-count"));
+      const old=retained("news-volume") || age(a.interval)>2;
+      note(v,(old?"Older sample · ":"Sample · ")+time(a.interval)+" · 15-minute interval",old);
+      note(v,"Articles matching earthquake, flooding or wildfire in one reported interval. Coverage may have gaps.");
+    } else note(v,"No coverage sample available.");
+    v.append(link("https://www.gdeltproject.org/","GDELT Project · Article counts ↗"));
+  }
+  window.NordlBrief={meta,feeds,names,renderCalendar,renderSignals,
+    async refresh() {
+      await Promise.all(names.map(load));
+      renderCalendar(); renderWire(); renderEconomy(); renderSignals();
+    }};
+})();

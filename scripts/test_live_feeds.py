@@ -30,6 +30,8 @@ def fake_fetch(mapping):
             if key in url:
                 if isinstance(val, Exception):
                     raise val
+                if key in {spec[1] for spec in lf.shared.SOURCES.values()}:
+                    return val
                 if val == "celestrak_stations.csv":
                     return stations()
                 return copy.deepcopy(fx(val) if isinstance(val, str) else val)
@@ -170,6 +172,90 @@ class Parsers(unittest.TestCase):
             lf.parse_celestrak("No GP data found", "stations")
 
 
+
+def shared_samples():
+    def rss(host,path):
+        return ('<rss><channel><item><title>Official statement</title><link>https://' + host + path +
+                '</link><pubDate>Sat, 12 Dec 2026 16:00:00 +0100</pubDate></item></channel></rss>')
+    rates = ''.join('<Cube time="2026-12-%s">%s</Cube>' % (day,
+                    ''.join('<Cube currency="%s" rate="1.1"/>' % code for code in ("NOK","USD","SEK","GBP")))
+                    for day in ("11","10"))
+    axes = {"freq":"M","unit":"RCH_A","coicop18":"TOTAL","geo":"EA21","time":"2026-11"}
+    sample = {
+        "launch-schedule": ('<li><a href="https://www.nasa.gov/event/test/" class="hds-event-item">'
+                            '<span class="hds-event-date" data-event-start-date="2027-12-31">Early 2027</span>'
+                            '<h3 class="hds-event-title">Test mission</h3><span>Launch Schedule</span></a></li>'),
+        "space-releases":rss("www.nasa.gov","/news-release/test/"),
+        "fed-releases":rss("www.federalreserve.gov","/newsevents/pressreleases/monetary20261210a.htm"),
+        "ecb-releases":rss("www.ecb.europa.eu","/press/pr/abc"),
+        "norway-releases":rss("www.norges-bank.no","/en/test"),
+        "euro-rates":'<Envelope>'+rates+'</Envelope>',
+        "euro-inflation":json.dumps(dict(source="ESTAT",id=list(axes),value={"0":3.2},status={"0":"e"},
+            dimension={k:{"category":{"index":{v:0}}} for k,v in axes.items()},updated="2026-12-01T09:00:00+0100")),
+        "us-weather":json.dumps(dict(type="FeatureCollection",updated=lf.iso(NOW),features=[])),
+        "news-volume":json.dumps(dict(query_details={"date_resolution":"15m"},
+            timeline=[{"series":"Article Count","data":[{"date":"20261213T210000Z","value":2,"norm":15}]}])),
+    }
+    return {lf.shared.SOURCES[k][1]:v for k,v in sample.items()}
+
+
+class SharedFeeds(unittest.TestCase):
+    def test_schedule_never_infers_placeholder_time(self):
+        doc=lf.COLLECTORS["launch-schedule"](NOW,fetch=shared_samples().__getitem__)
+        row,=doc["records"]["data"]["items"]
+        self.assertEqual(row["window"],"Early 2027")
+        self.assertEqual(set(row),{"window","title","url"})
+
+    def test_source_and_scope_fences(self):
+        for name in lf.shared.SOURCES:
+            sections=lf.COLLECTORS[name](NOW,fetch=shared_samples().__getitem__)
+            doc=lf.build_document(name,sections,None,NOW)
+            self.assertFalse(doc["use"]["broadcast"])
+            for key, value in [("use",{"web":True,"broadcast":True}),("attribution","wrong")]:
+                with self.assertRaises(lf.FeedError):
+                    lf.validate_document(name,dict(doc,**{key:value}))
+            bad=copy.deepcopy(doc)
+            bad["sections"]["records"]["source"]["url"]="https://example.org/"
+            with self.assertRaises(lf.FeedError):
+                lf.validate_document(name,bad)
+            doc["sections"]["records"]["data"]["items"].append({"html":"<script>"})
+            with self.assertRaises(lf.FeedError):
+                lf.validate_document(name,doc)
+
+    def test_old_rates_and_incorrect_data_cannot_replace_good_pair(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            urls=shared_samples()
+            url=lf.shared.SOURCES["euro-rates"][1]
+            name="euro-rates"
+            def collect(t):
+                return lf.COLLECTORS[name](t,fetch=urls.__getitem__)
+            def run(t):
+                lf.run(tmp,only=[name],now=t,force=True,collectors={name:collect})
+                return lf.read_json(Path(tmp)/(name+".json"))["sections"]["records"]
+            good=run(NOW)
+            for body in (urls[url].replace("-11","-09"),"<bad/>",urls[url].replace("1.1","NaN")):
+                urls[url]=body
+                section=run(NOW+timedelta(hours=3))
+                self.assertEqual(section["status"],"carried")
+                self.assertEqual(section["retrievedAt"],good["retrievedAt"])
+                self.assertEqual(section["data"],good["data"])
+
+    def test_rejects_future_and_untrusted_links(self):
+        url=lf.shared.SOURCES["space-releases"][1]
+        sample=shared_samples()[url]
+        for body in (sample.replace("www.nasa.gov","www.nasa.gov.example.com"),sample.replace("2026","2029"),
+                     "<!DOCTYPE rss>"+sample):
+            doc=lf.COLLECTORS["space-releases"](NOW,fetch=lambda _:body)
+            self.assertEqual(doc["records"]["status"],"unavailable")
+
+    def test_weather_counts_only_current_unique_messages(self):
+        p=dict(status="Actual",messageType="Alert",sender="x@noaa.gov",senderName="NWS Test",event="High Wind Warning",
+               severity="Severe",effective=lf.iso(NOW),expires=lf.iso(NOW+timedelta(hours=1)))
+        rows=[dict(id="1",properties=p)]*2+[dict(id="2",properties=dict(p,status="Test"))]
+        raw=json.dumps(dict(type="FeatureCollection",updated=lf.iso(NOW),features=rows))
+        data,_=lf.shared.parse("us-weather",raw,NOW)
+        self.assertEqual(data,[dict(count=1,event="High Wind Warning",severity="Severe")])
+
 class Pipeline(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -182,7 +268,7 @@ class Pipeline(unittest.TestCase):
         f = fake_fetch(mapping)
         return {n: (lambda now, c=c: c(now, fetch=f)) for n, c in lf.COLLECTORS.items()}
 
-    ALL = dict(SWPC_MAP, **{"2.5_day": "usgs_2.5_day.json", "significant_week": "usgs_2.5_day.json", "eonet": "eonet_open.json", "celestrak": "celestrak_stations.csv"})
+    ALL = dict(SWPC_MAP, **shared_samples(), **{"2.5_day": "usgs_2.5_day.json", "significant_week": "usgs_2.5_day.json", "eonet": "eonet_open.json", "celestrak": "celestrak_stations.csv"})
 
     def test_full_run_writes_valid_files(self):
         due, failed = lf.run(self.out, now=NOW, collectors=self.collectors(self.ALL))
@@ -205,7 +291,7 @@ class Pipeline(unittest.TestCase):
         due, _ = lf.run(self.out, now=NOW + timedelta(minutes=20), collectors=self.collectors(self.ALL))
         self.assertEqual(due, [])
         due, _ = lf.run(self.out, now=NOW + timedelta(minutes=30), collectors=self.collectors(self.ALL))
-        self.assertEqual(set(due), {"earthquakes", "space-weather"})
+        self.assertEqual(set(due), {"earthquakes", "space-weather", "us-weather"})
         due, _ = lf.run(self.out, now=NOW + timedelta(hours=2), collectors=self.collectors(self.ALL))
         self.assertNotIn("satellites", due)        # CelesTrak once a day
         due, _ = lf.run(self.out, now=NOW + timedelta(hours=2), force=True, collectors=self.collectors(self.ALL))
