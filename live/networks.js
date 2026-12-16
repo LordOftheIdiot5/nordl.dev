@@ -1,0 +1,217 @@
+/* Live network overlays use the same projection and clock as Earth.
+   Routes and directional arrows are diagrams, never interpolated vehicle positions. */
+(() => {
+  "use strict";
+  const $=id=>document.getElementById(id);
+  const airports={
+    OSL:[60.2,11.1,"Oslo"],BGO:[60.29,5.22,"Bergen"],SVG:[58.88,5.64,"Stavanger"],TRD:[63.46,10.92,"Trondheim"],
+    CPH:[55.62,12.65,"Copenhagen"],ARN:[59.65,17.92,"Stockholm"],HEL:[60.32,24.96,"Helsinki"],
+    TOS:[69.68,18.92,"Tromsø"],EVE:[68.49,16.68,"Evenes"],BOO:[67.27,14.37,"Bodø"],ALF:[69.98,23.37,"Alta"],
+    AES:[62.56,6.12,"Ålesund"],KRS:[58.2,8.09,"Kristiansand"],KSU:[63.11,7.83,"Kristiansund"],HAU:[59.35,5.21,"Haugesund"],
+    MOL:[62.74,7.26,"Molde"],FDE:[61.39,5.76,"Førde"],HOV:[62.18,6.07,"Ørsta"],RRS:[62.58,11.34,"Røros"],
+    SDN:[61.83,6.11,"Sandane"],SRP:[59.79,5.34,"Stord"],LYR:[78.24,15.47,"Longyearbyen"],KKN:[69.72,29.89,"Kirkenes"],
+    AMS:[52.31,4.76,"Amsterdam"],FRA:[50.04,8.56,"Frankfurt"],MUC:[48.35,11.79,"Munich"],BER:[52.37,13.5,"Berlin"],
+    GDN:[54.38,18.47,"Gdańsk"],WAW:[52.17,20.97,"Warsaw"],DUB:[53.42,-6.27,"Dublin"],KEF:[63.99,-22.61,"Keflavík"],
+    LHR:[51.47,-.46,"London Heathrow"],LGW:[51.15,-.19,"London Gatwick"],MAN:[53.35,-2.27,"Manchester"],
+    CDG:[49.01,2.55,"Paris"],AGP:[36.68,-4.5,"Málaga"],ALC:[38.28,-.56,"Alicante"],LPA:[27.93,-15.39,"Gran Canaria"],
+    PRN:[42.57,21.03,"Pristina"],IST:[41.27,28.75,"Istanbul"],DOH:[25.27,51.61,"Doha"],BKK:[13.69,100.75,"Bangkok"],
+    BRU:[50.9,4.48,"Brussels"],VIE:[48.11,16.57,"Vienna"],ZRH:[47.46,8.55,"Zurich"],LIS:[38.77,-9.13,"Lisbon"],
+    BCN:[41.3,2.08,"Barcelona"],FCO:[41.8,12.25,"Rome"],MAD:[40.47,-3.56,"Madrid"],DXB:[25.25,55.36,"Dubai"],
+    JFK:[40.64,-73.78,"New York"],EWR:[40.69,-74.17,"Newark"],RIX:[56.92,23.97,"Riga"],TLL:[59.41,24.83,"Tallinn"]
+  };
+  const zones={NO1:[60.4,10.7],NO2:[58.8,7.2],NO3:[63.2,10.4],NO4:[68.2,17.1],NO5:[60.7,5.8],
+    SE1:[66.5,22],SE2:[63.2,16.6],SE3:[59.2,15.4],SE4:[56.45,14.3],FI:[62.3,25],DK1:[56.3,9.2],
+    DK2:[55.5,12],EE:[58.7,25.5],LV:[56.9,24.4],LT:[55.4,23.9],DE:[53.5,10],PL:[53.5,18.5],NL:[52.5,5.4],GB:[55,-2],EN:[55,-2]};
+  const countries={NO:"Norway",SE:"Sweden",DK:"Denmark",FI:"Finland",EE:"Estonia",LV:"Latvia",LT:"Lithuania"};
+  const targets={grid:[60.8,14,2.95],air:[59,11,1.91],sea:[62.4,24.8,6.3]};
+  const palette={grid:"#5df6c6",air:"#7dcfff",sea:"#ffbe64"};
+  const fmt=n=>n.toLocaleString("en-GB"), stamp=t=>new Date(t).toISOString().slice(0,16).replace("T"," ")+" UTC";
+  const elapsed=t=>(Date.now()-Date.parse(t))/60000;
+  const canvas=document.createElement("canvas"),outline=document.createElement("canvas");
+  let lastOutline;
+  canvas.id="netOverlay";canvas.setAttribute("aria-hidden","true");
+  let scene,saved,focus,hold,points=[],prev,expired=true;
+  function source(label,url){
+    const a=document.createElement("a");
+    a.href=url; a.textContent=label; a.target="_blank";a.rel="noopener noreferrer";$("netSource").append(a);
+  }
+  function change(i){
+    hold();
+    focus=focus===i?null:i;
+    refresh(true);
+  }
+  function refresh(force=false){
+    if(!scene)return;
+    const grid=scene==="grid", air=scene==="air",key=air?"oslo-flights":"baltic-ships";
+    const brief=window.NordlBrief, live=window.NordlLive;
+    const data=grid?live?.data.energy?.grid:brief?.feeds[key];
+    const date=grid?data?.checkedAt:data?.observedAt;
+    expired=!(grid?live?.meta.energy?.ok:brief?.meta[key]?.ok && data?.status==="ok") ||
+      !(elapsed(date)>=-1 && elapsed(date)<=(grid?90:45));
+    const signature=[scene,date,expired,data?.retrievedAt].join("/");
+    if(prev===signature&&!force)return;
+    if(prev!==signature)focus=null;
+    prev=signature;
+    $("netRows").replaceChildren();$("netSource").replaceChildren();
+    points=[];
+    const rows=data?.data?.items||[];
+    let total=0,stat="",detail="";
+    if (grid) {
+      for (const x of data?.flows||[]){
+        if(!zones[x.from]||!zones[x.to]||!Number.isFinite(x.mw)||x.mw<=0)continue;
+        points.push({a:zones[x.from],b:zones[x.to],name:x.from+" → "+x.to,from:x.from,to:x.to,value:x.mw});
+      }
+      points.sort((a,b)=>b.value-a.value);
+      stat=points[0]?fmt(points[0].value)+" MW":"";
+      detail=points[0]?"Largest mapped flow · "+points[0].name:"";
+      source("Statnett · System overview ↗","https://www.statnett.no/en/for-stakeholders-in-the-power-industry/data-from-the-power-system");
+    } else if(air){
+      for (const x of rows){
+        const b=airports[x.airport];
+        if(!b) continue;
+        const value=x.arrivals+x.departures;total+=value;
+        points.push({a:airports.OSL,b,name:b[2],from:"OSL",to:x.airport,value,
+          note:x.arrivals+" to Oslo · "+x.departures+" from Oslo"});
+      }
+      stat=fmt(total)+" flights";
+      detail=points.length+" mapped routes · Oslo Airport";
+      source("Flight data from Avinor.","https://www.avinor.no/");
+    } else {
+      for (const x of rows){
+        const area=x.lat>63.5?"Bothnian Bay":x.lat>=61?"Bothnian Sea":x.lon>=23?"Gulf of Finland":"Archipelago Sea";
+        points.push({a:[x.lat,x.lon],name:area,note:x.lat+"° N · "+x.lon+"° E",value:x.count});
+        total+=x.count;
+      }
+      stat=fmt(total)+" vessels"; detail=points.length+" groups · Finnish waters and nearby seas";
+      source("Fintraffic / digitraffic.fi","https://www.digitraffic.fi/en/marine-traffic/");
+      $("netSource").append(" · Grouped AIS · ");
+      source("CC BY 4.0","https://creativecommons.org/licenses/by/4.0/");
+      $("netSource").append(" · As provided. Not for navigation.");
+    }
+    const picked=points[focus];
+    $("netStat").textContent=points.length?(picked?fmt(picked.value)+(grid?" MW":air?" flights":" vessels"):stat):"Unavailable";
+    $("netDetail").textContent=picked?picked.name+(picked.note?" · "+picked.note:""):detail;
+    $("netDate").textContent=date?(expired?"Last snapshot · ":"Checked · ")+stamp(date):"Waiting for a valid observation";
+    $("netDate").classList.toggle("warning",expired);
+    $("netLegend").textContent=grid?"Direction and MW · Zone centres":air?"Timetable routes · No aircraft positions":"15 min sample · Groups of 3 or more";
+    $("netExplain").textContent=grid?"Arrows show electricity moving between zones. Select a route to isolate it.":air?
+      "Scheduled arrivals and departures from 3 hours before to 5 hours after the check. Cancelled flights excluded.":
+      "Circle size shows the number of vessels reporting in each grid cell. Locations are approximate.";
+    points.forEach((p,i)=>{
+      const b=document.createElement("button"),n=document.createElement("span"),v=document.createElement("strong");
+      b.type="button";b.setAttribute("aria-pressed",String(focus===i));
+      n.textContent=p.name;v.textContent=fmt(p.value)+(grid?" MW":""); b.append(n,v);
+      if(p.note){const note=document.createElement("small");note.textContent=p.note;b.append(note);}
+      b.onclick=()=>{const top=$("netRows").scrollTop;change(i);$("netRows").scrollTop=top;$("netRows").children[i]?.focus({preventScroll:true});};
+      $("netRows").append(b);
+    });
+    const mix=$("netMix");mix.replaceChildren();mix.hidden=!grid;
+    if(grid && data?.byCountry){
+      for(const [iso,name] of Object.entries(countries)){
+        const c=data.byCountry[iso];
+        if(!c || !Number.isFinite(c.consumption))continue;
+        const gen=["wind","hydro","nuclear","thermal","other"].reduce((a,k)=>a+(Number.isFinite(c[k])?c[k]:0),0);
+        const text=document.createElement("span"); text.textContent=name+" · "+fmt(gen)+" / "+fmt(c.consumption);mix.append(text);
+      }
+      if(mix.children.length)mix.prepend("Generation / demand · MW");
+    }
+  }
+  function draw(earth,now,dt,still){
+    if(!earth||earth.kind==="none")return;
+    const [lat,lon,zoom]=targets[scene],f=still?1:1-Math.exp(-dt/290);
+    const picked=points[focus],dist=picked&&picked.b?Math.hypot(picked.b[0]-lat,(picked.b[1]-lon)*.67):0;
+    earth.lat+=(lat-earth.lat)*f;
+    earth.lon+=(((lon-earth.lon)%360+540)%360-180)*f;
+    earth.opts.scale+=(Math.min(zoom,dist?24/dist:zoom)-earth.opts.scale)*f;
+    earth.draw(now);
+    if(canvas.parentElement!==$("globeBox"))$("globeBox").append(canvas);
+    const k=earth.pxScale||1,w=earth.canvas.width/k,h=earth.canvas.height/k;
+    if(canvas.width!==earth.canvas.width||canvas.height!==earth.canvas.height){canvas.width=earth.canvas.width;canvas.height=earth.canvas.height;}
+    const ctx=canvas.getContext("2d");ctx.setTransform(k,0,0,k,0,0);ctx.clearRect(0,0,w,h);
+    ctx.fillStyle="#04132452";ctx.fillRect(0,0,w,h);
+    const project=a=>{const p=earth.project(...a.slice(0,2));return p&&[p.x/k,p.y/k];};
+    // Re-project simplified regional outlines only while the camera moves.
+    const view=[w,h,k,earth.lat.toFixed(2),earth.lon.toFixed(2),earth.radius.toFixed(1)].join("/");
+    if(window.NordlNorth && view!==lastOutline){
+      lastOutline=view;
+      outline.width=canvas.width;outline.height=canvas.height;
+      const brush=outline.getContext("2d");brush.scale(k,k);
+      for(const [idx,lines] of NordlNorth.entries()){
+        brush.strokeStyle=idx?"#99bad672":"#9ddaff9e";brush.lineWidth=idx ? .7 : 1;
+        brush.setLineDash(idx?[3,4]:[]);brush.beginPath();
+        for(const line of lines){
+          let first=true;
+          for(const xy of line){
+            const p=project(xy);
+            if(!p){first=true;continue;}
+            if(first)brush.moveTo(...p);else brush.lineTo(...p);
+            first=false;
+          }
+        }
+        brush.stroke();
+      }
+    }
+    if(outline.width)ctx.drawImage(outline,0,0,w,h);
+    const color=palette[scene],labels=new Map(),boxes=[];
+    const dot=(x,y,r,c)=>{ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();};
+    const label=(t,x,y,always=false)=>{
+      ctx.font="bold "+(w<480?11:14)+"px system-ui";
+      const tw=ctx.measureText(t).width+12;
+      if(x<0||x>w||y<0||y>h)return;
+      x=Math.max(tw/2,Math.min(w-tw/2,x));y=Math.max(12,Math.min(h-12,y));
+      if(!always&&boxes.some(b=>Math.abs(x-b[0])<(tw+b[2])/2+4 && Math.abs(y-b[1])<25))return;
+      boxes.push([x,y,tw]);ctx.fillStyle="#041528ec";ctx.fillRect(x-tw/2,y-11,tw,22);
+      ctx.fillStyle="white";ctx.textAlign="center";ctx.fillText(t,x,y+5);
+    };
+    for(const p of [...points].reverse()){
+      const a=project(p.a);
+      if(!a)continue;
+      ctx.globalAlpha=picked && p!==picked ? .22 : 1;
+      if(!p.b){
+        const r=Math.max(5,Math.sqrt(p.value)*(w<480?2:3.2));
+        dot(...a,r,color+"50");ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.stroke();dot(...a,3,"white");
+        continue;
+      }
+      const b=project(p.b);if(!b)continue;
+      const [x,y]=a,[dx,dy]=[b[0]-x,b[1]-y];
+      const curve=scene==="air" ? .14 : .035;
+      const path=t=>[x+t*dx-4*curve*t*(1-t)*dy,y+t*dy+4*curve*t*(1-t)*dx];
+      ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+dx/2-2*curve*dy,y+dy/2+2*curve*dx,...b);
+      ctx.strokeStyle=color+"b5";ctx.lineWidth=scene==="air"?1.5:Math.min(7,1+Math.sqrt(p.value)/14);ctx.stroke();
+      if(scene==="grid"){
+        const t=(still||expired) ? .56 : .15+.7*((performance.now()/3200)%1);
+        const q=path(t),d=path(t+.01);
+        ctx.save();ctx.translate(...q);ctx.rotate(Math.atan2(d[1]-q[1],d[0]-q[0]));
+        ctx.beginPath();ctx.moveTo(7,0);ctx.lineTo(-5,-5);ctx.lineTo(-5,5);ctx.closePath();ctx.fillStyle="white";ctx.fill();ctx.restore();
+      }
+      if(!picked||p===picked){labels.set(p.from,a);labels.set(p.to,b);}
+      dot(...a,3,color);dot(...b,3,color);
+    }
+    ctx.globalAlpha=1;
+    if(scene==="sea"){
+      for(const [name,lat,lon] of [["Finland",62.9,25.8],["Sweden",61.5,16.5],["Helsinki",60.35,25.5],["Tallinn",59.25,24.8],["Turku",60.7,22.2],["Oulu",65.15,25.7]]){
+        const p=project([lat,lon]);if(p)label(name,p[0],p[1]-12);
+      }
+      for(const p of picked?[picked]:points.slice(0,6)){
+        const a=project(p.a);if(a)label(String(p.value),...a);
+      }
+    }else{
+      if(scene==="air"&&labels.has("OSL")){
+        const [x,y]=labels.get("OSL");label("Oslo",x,y-17);labels.delete("OSL");
+      }
+      for(const [name,[x,y]] of [...labels].reverse())label(name,x,y-15);
+    }
+  }
+  window.NordlNetworks={
+    enter(id,earth,pause){
+      scene=id;prev=null;focus=null;hold=pause;
+      if(earth)saved=[earth.lat,earth.lon,earth.opts.scale];
+      refresh();
+    },
+    leave(earth){
+      if(scene&&saved&&earth)[earth.lat,earth.lon,earth.opts.scale]=saved;
+      scene=null;canvas.remove();
+    },
+    draw,refresh
+  };
+})();

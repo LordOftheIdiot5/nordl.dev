@@ -134,6 +134,214 @@ def order_updates(rows, old, now):
     rows.sort(key=lambda x:(x["day"],x["addedAt"] or ""),reverse=True)
 
 
+def flights(body, now):
+    root = xml(body)
+    if root.get("name") != "OSL" or root.find("flights") is None:
+        raise ValueError("wrong airport")
+    board = root.find("flights")
+    updated = when(board.attrib["lastUpdate"])
+    if updated < now-timedelta(hours=2):
+        raise ValueError("old flight board")
+    routes, seen = {}, set()
+    for f in board.findall("flight"):
+        uid = f.get("uniqueID") or f.get("uniqueId")
+        if not uid or uid in seen:
+            continue
+        seen.add(uid)
+        airport = f.findtext("airport", "")
+        direction = f.findtext("arr_dep")
+        scheduled = when(f.findtext("schedule_time"))
+        if not re.fullmatch("[A-Z]{3}",airport) or airport=="OSL" or direction not in ("A","D"):
+            continue
+        if not now-timedelta(hours=3)<=scheduled<=now+timedelta(hours=5):
+            continue
+        code = f.find("status")
+        if code is not None and code.get("code")=="C":
+            continue
+        row = routes.setdefault(airport,dict(airport=airport,arrivals=0,departures=0))
+        row["arrivals" if direction=="A" else "departures"] += 1
+    return sorted(routes.values(),key=lambda r:-(r["arrivals"]+r["departures"]))[:128],updated
+
+
+def shipping(body, now):
+    data=json.loads(body)
+    stamp=when(data["dataUpdatedTime"])
+    if data["type"]!="FeatureCollection" or stamp<now-timedelta(minutes=90):
+        raise ValueError("AIS snapshot unavailable")
+    # Discard identities and precise locations after de-duplication. Count a
+    # vessel once, in its newest valid half-degree by one-degree grid cell.
+    latest={}
+    for f in data["features"]:
+        p,g=f.get("properties") or {},f.get("geometry") or {}
+        uid,t=p.get("mmsi"),p.get("timestampExternal")
+        if (type(uid) is not int or not 0<uid<1000000000 or type(t) not in (int,float)
+                or not stamp.timestamp()-900<=t/1000<=stamp.timestamp()+5
+                or g.get("type")!="Point"):
+            continue
+        lon,lat=g["coordinates"][:2]
+        if not (18<=lon<32 and 59<=lat<66.5):
+            continue
+        if uid not in latest or latest[uid][0]<t:
+            latest[uid]=(t,math.floor(lat*2)/2+.25,math.floor(lon)+.5)
+    cells={}
+    for t,y,x in latest.values():
+        cells[y,x]=cells.get((y,x),0)+1
+    rows=[dict(lat=y,lon=x,count=n) for (y,x),n in cells.items() if n>=3]
+    return sorted(rows,key=lambda r:-r["count"])[:128],stamp
+
+
+# Keep the licensed feed separate from the linked newsrooms' content. Use
+# headlines in memory to assign a finite topic, never as copy for the site.
+DESKS = {**PUBLISHERS, "hindustantimes.com":"Hindustan Times", "timesofindia.indiatimes.com":"Times of India",
+         "nzherald.co.nz":"NZ Herald","irishexaminer.com":"Irish Examiner","globalnews.ca":"Global News",
+         "oilprice.com":"OilPrice", "kitco.com":"Kitco", "cna.com.tw":"CNA Taiwan","abcnews.com":"ABC News",
+         "abcnews4.com":"ABC News 4","wsls.com":"WSLS","nbcsandiego.com":"NBC San Diego",
+         "clickorlando.com":"News 6","news.webindia123.com":"Webindia123","fox35orlando.com":"FOX 35",
+         "fox17.com":"FOX 17","perthnow.com.au":"PerthNow","jamaicaobserver.com":"Jamaica Observer",
+         "news.com.au":"News Australia","businesstimes.com.sg":"Business Times","theage.com.au":"The Age",
+         "straitstimes.com":"Straits Times","politico.com":"Politico","euractiv.com":"Euractiv",
+         "rte.ie":"RTÉ","news24.com":"News24","jpost.com":"Jerusalem Post","latimes.com":"LA Times",
+         "thestar.com":"Toronto Star","yahoo.com":"Yahoo News","news.yahoo.com":"Yahoo News",
+         "indiatoday.in":"India Today","ndtv.com":"NDTV","indianexpress.com":"Indian Express",
+         "dawn.com":"Dawn","arabnews.com":"Arab News","economictimes.indiatimes.com":"Economic Times",
+         "marketwatch.com":"MarketWatch","barrons.com":"Barron's","cnbctv18.com":"CNBC TV18"}
+SUBJECTS = {
+    "Flooding":r"flood(?:ing|s|ed)?", "Storms":r"hurricane|cyclone|typhoon|tornado|storm",
+    "Power outages":r"blackout|power (?:cut|failure|outage)s?", "Wildfires":r"wildfires?|bushfires?",
+    "Air travel":r"airports?|airspace|flights?|airlines?", "Shipping":r"shipping|container ship|tanker|cargo ship",
+    "Diplomacy":r"summit|negotiations|peace talks|ceasefire|peace deal|prisoner exchange",
+    "Trade":r"tariffs?|trade deal|trade agreement|sanctions", "Politics":r"resigns?|elections?|referendum|prime minister",
+    "Economy":r"inflation|interest rates?|central bank|economic growth|recession|unemployment|gdp",
+    "Energy":r"oil prices?|crude|electricity|power grid|natural gas|lng|solar power|offshore wind",
+    "Space":r"spacex|nasa|rocket launch", "Public safety":r"evacuat\w+|emergency declaration|landslide",
+    "Public health":r"outbreak|pandemic", "Demonstrations":r"protests?|demonstrations?",
+}
+AREAS = ["United States","China","India","Japan","Brazil","United Kingdom","Australia","New Zealand","Canada",
+         "Germany","France","Norway","Sweden","Finland","Poland","Russia","Ukraine","Israel","Iran","Gaza","Pakistan",
+         "South Korea","Taiwan","Philippines","Indonesia","Mexico","South Africa","Italy","Spain","Egypt","Turkey",
+         "Thailand","Argentina","Venezuela","Sudan","Bangladesh","Lebanon","Syria","Saudi Arabia","Vietnam"]
+AREA_RE = re.compile(r"\b("+"|".join(AREAS)+r")\b")
+WATCH = {
+    "Federal Reserve":("United States",r"(?:us )?(?:federal reserve|fed)"),
+    "Bank of England":("United Kingdom",r"(?:bank of england|boe)"),
+    "Bank of Japan":("Japan",r"(?:bank of japan|boj)"),
+    "European Central Bank":("Germany",r"(?:ecb|european central bank)"),
+    "Bank of Canada":("Canada",r"bank of canada"),
+    "Reserve Bank of Australia":("Australia",r"(?:reserve bank of australia|rba)"),
+    "Norges Bank":("Norway",r"norges bank"),
+}
+def decision(title):
+    title=title.lower().replace("u.s.","us")
+    if re.search(r"[?]|\b(?:if|may|could|false|fact.check|might|after|expected|likely|would|preview|predict\w*|next|last|not|denies|year|rumou?rs?|retract\w*|correction|ago)\b",title):
+        return ""
+    for bank,(_,pattern) in WATCH.items():
+        m=re.match(pattern+r" (cuts|raises|hikes|lifts|lowers) (?:key |benchmark |policy |interest )*rates? (?:by )?(\d{1,3}) ?(?:bps|basis points)\b",title)
+        if m and m[2] in {"10","15","20","25","50","75","100"}:
+            action="cuts" if m[1] in ("cuts","lowers") else "raises"
+            return f"{bank} {action} rates by {m[2]} basis points"
+    return ""
+
+
+# Only a closed vocabulary of explicit actions produces an event sentence.
+# No entity, numeral or phrase from a free-text field is passed to the page.
+LOCATIONS = {**{a:a for a in AREAS}, "US":"United States","UK":"United Kingdom",
+             "Flinders Island":"Australia","California":"United States","Sydney":"Australia",
+             "Tasmania":"Australia","Queensland":"Australia","Texas":"United States",
+             "London":"United Kingdom","Los Angeles":"United States","Manila":"Philippines",
+             "Delhi":"India","Mumbai":"India","Tokyo":"Japan","Kyiv":"Ukraine","Oslo":"Norway",
+             "Paris":"France","Berlin":"Germany","Taipei":"Taiwan","Helsinki":"Finland"}
+ACTIONS = (
+    (r"(?:calls|announces) (?:an? )?(?:snap|early) (?:general )?elections?","Elections","Early election announced in {}"),
+    (r"(?:signs|agrees to) (?:a |the )?ceasefire(?: agreement| deal)?","Diplomacy","Ceasefire agreement reported for {}"),
+    (r"(?:imposes|announces|introduces) new tariffs","Trade","New tariffs announced by {}"),
+    (r"(?:suspends|halts|stops) (?:all )?(?:crude )?oil exports","Oil exports","Oil export suspension reported in {}"),
+    (r"(?:resumes|restarts) (?:crude )?oil exports","Oil exports","Oil exports reported to resume in {}"),
+    (r"(?:suspends|halts|stops) (?:all )?(?:natural )?gas exports","Gas exports","Gas export suspension reported in {}"),
+    (r"(?:declares|announces) (?:a )?(?:national )?public health emergency","Public health","Public health emergency declared in {}"),
+    (r"(?:closes|shuts) (?:its )?airspace","Air travel","Airspace closure reported in {}"),
+    (r"reopens (?:its )?airspace","Air travel","Airspace reopening reported in {}"),
+    (r"declares (?:a )?(?:national )?state of emergency","Public safety","State of emergency declared in {}"),
+    (r"president resigns","Politics","Presidential resignation reported in {}"),
+    (r"(?:pm|prime minister) resigns","Politics","Prime minister resigns in {}"),
+    (r"(?:wildfire|bushfire) (?:now |is )?(?:under control|contained)","Wildfires","Wildfire reported under control in {}"),
+    (r"(?:wildfire|bushfire) (?:forces|prompts) evacuations","Wildfires","Wildfire prompts evacuations in {}"),
+    (r"(?:floods|flooding) (?:force|forces|prompt|prompts) evacuations","Flooding","Flooding prompts evacuations in {}"),
+    (r"(?:airport|international airport) (?:closes|halts flights|suspends flights)","Air travel","Airport operations disrupted in {}"),
+    (r"(?:restores|resumes) (?:electricity|power)","Power outages","Power restoration reported in {}"),
+)
+ALLOWED_FACTS = {sentence.format(place):(area,topic) for _,topic,sentence in ACTIONS
+                 for place,area in LOCATIONS.items()}
+
+
+def fact(title):
+    if re.search(r"(?i)\b(?:if|may|could|might|not|would|rumou?rs?|denies|false|allegedly|last|ago|recalls|expected|before|partial|correction|analysis|anniversary|fact.check|old|fake|retract\w*|unconfirmed|reportedly|claims?|hoax|historical|simulation|drill|except|only|unless|video game)\b|[?]",title):
+        return ""
+    for place in LOCATIONS:
+        if not title.startswith(place+" "):
+            continue
+        for pattern,_,sentence in ACTIONS:
+            if re.match(pattern+r"(?:$|[ ,.:;-])",title[len(place)+1:],re.I):
+                return sentence.format(place)
+    return ""
+
+
+def desk(url):
+    host=urlsplit(url).hostname or ""
+    link(url,host)
+    if len(urlsplit(url).path)<6 or re.search(r"(?i)[?&](url|redirect|target)=",url):
+        raise ValueError("not a news link")
+    return DESKS[host.removeprefix("www.")]
+
+
+def bulletins(body,now):
+    feed=xml(body).find("channel")
+    if not feed.findtext("title","").startswith("GDELT Article List"):
+        raise ValueError("not GAL")
+    built=parsedate_to_datetime(feed.findtext("lastBuildDate"))
+    if built<now-timedelta(hours=1):
+        raise ValueError("stale news index")
+    found,seen=[],set()
+    for item in feed.findall("item")[:30000]:
+        url=item.findtext("link","").strip()
+        try:
+            name=desk(url)
+            t=parsedate_to_datetime(item.findtext("pubDate",""))
+            if not t.tzinfo or t>now or t<now-timedelta(minutes=60):
+                continue
+        except (ValueError,TypeError,KeyError,IndexError):
+            continue
+        title=" ".join(unescape(item.findtext("title","")).split())
+        if not 15<=len(title)<=400 or re.search(r"(?i)\b(?:tag|quiz|opinion|podcast|horoscope|film|movie|soccer|nba|nfl|cricket|football|betting)\b",title):
+            continue
+        result=decision(title)
+        topic="Rate decision" if result else next((key for key,rx in SUBJECTS.items() if re.search(r"\b(?:"+rx+r")\b",title,re.I)),None)
+        event=fact(title)
+        if not (topic or event):
+            continue
+        countries=set(AREA_RE.findall(title))
+        area=next(iter(countries)) if len(countries)==1 else "Global"
+        if result:
+            area=next(place for bank,(place,_) in WATCH.items() if result.startswith(bank+" "))
+        if event:
+            result=event
+            area,topic=ALLOWED_FACTS[event]
+        # Collapse obvious wire copies and outlet suffixes before counting desks.
+        canonical=re.sub("[^a-z0-9]","",re.split(r" [|\-–] ",title.lower())[0])
+        if not canonical or canonical in seen or url in seen:
+            continue
+        seen.update([url,canonical])
+        found.append(dict(url=url,publisher=name,indexed=utc(t),area=area,topic=topic,decision=result))
+    return sorted(found,key=lambda r:(bool(r["decision"]),r["indexed"]),reverse=True)[:96],built
+
+
+def rolling_bulletins(rows,old,now):
+    # Keep the previous hour of pointers. A failed pull is never counted as new evidence.
+    urls={r["url"] for r in rows}
+    rows.extend(r for r in old["data"]["items"] if r["url"] not in urls and not r["decision"]
+                and now-when(r["indexed"])<=timedelta(minutes=60))
+    del rows[128:]
+
+
 def launch_plans(body, now):
     # KSC publishes planning windows, sometimes only a year. No inferred times.
     rows = []
@@ -291,6 +499,15 @@ def news(host):
 NASA = ("NASA", "https://www.nasa.gov/nasa-brand-center/images-and-media/", "Informational facts and source links only")
 ECB = ("ECB", "https://www.ecb.europa.eu/home/disclaimer/html/index.en.html", "Free at the ECB website. Cite ECB. Identify calculations. Additional notices for paid use.")
 SOURCES = {
+    "oslo-flights": (25, "https://asrv.avinor.no/XmlFeed/v1.0?airport=OSL&TimeFrom=3&TimeTo=5", flights, "Flight data from Avinor.",
+                     "https://partner.avinor.no/en/services/flight-data/",
+                     "Link Flight data from Avinor. to https://www.avinor.no/ next to the data. Scheduled route counts only."),
+    "baltic-ships": (25, "https://meri.digitraffic.fi/api/ais/v1/locations", shipping, "Fintraffic / digitraffic.fi",
+                     "https://creativecommons.org/licenses/by/4.0/",
+                     "Fintraffic, CC BY 4.0. Grouped AIS observations. Source https://www.digitraffic.fi/en/marine-traffic/ provided as is. Not for navigation."),
+    "news-desk": (25,"https://data.gdeltproject.org/gdeltv3/gal/feed.rss",bulletins,"Nordl via GDELT",
+                  "https://www.gdeltproject.org/about.html",
+                  "Nordl classifications of GDELT Article List metadata. Credit and link https://www.gdeltproject.org/. Source links only."),
     "world-reports": (25, "https://en.wikipedia.org/wiki/Portal:Current_events", world_reports,
                       "Wikipedia contributors", "https://creativecommons.org/licenses/by-sa/4.0/",
                       "Adapted Current events text under CC BY-SA 4.0. Each row links to its contributors. External reports linked only."),
@@ -320,7 +537,7 @@ SOURCES = {
 
 
 def validate(name, rows, now):
-    if not isinstance(rows,list) or len(rows)>128 or (not rows and name!="us-weather"):
+    if not isinstance(rows,list) or len(rows)>128 or (not rows and name not in ("us-weather","news-desk")):
         raise ValueError("invalid item count")
     def exact(r, fields):
         if not isinstance(r,dict) or set(r)!=set(fields.split()):
@@ -331,7 +548,27 @@ def validate(name, rows, now):
         return t==utc(when(t)) and when(t)<=now+timedelta(minutes=5)
     keys = set()
     for r in rows:
-        if name=="world-reports":
+        if name=="oslo-flights":
+            exact(r,"airport arrivals departures")
+            key=r["airport"]
+            valid=(re.fullmatch(r"[A-Z]{3}",key) and key!="OSL" and all(
+                type(r[k]) is int and 0<=r[k]<=500 for k in ("arrivals","departures"))
+                and r["arrivals"]+r["departures"]>0)
+        elif name=="baltic-ships":
+            exact(r,"lat lon count")
+            key=(r["lat"],r["lon"])
+            valid=(positive(key[0],59,66.5) and positive(key[1],18,32) and key[0]%.5==.25 and key[1]%1==.5
+                   and type(r["count"]) is int and 3<=r["count"]<=10000)
+        elif name=="news-desk":
+            exact(r,"url publisher indexed topic area decision")
+            key=r["url"]
+            valid=(desk(key)==r["publisher"] and stamp(r["indexed"]) and
+                   timedelta(0)<=now-when(r["indexed"])<=timedelta(minutes=60) and
+                   ((not r["decision"] and r["decision"]=="" and r["topic"] in SUBJECTS and r["area"] in AREAS+["Global"])
+                    or (bool(r["decision"]) and ALLOWED_FACTS.get(r["decision"])==(r["area"],r["topic"]))
+                    or (r["topic"]=="Rate decision" and bool(r["decision"]) and decision(r["decision"])==r["decision"]
+                        and any(r["decision"].startswith(bank+" ") and r["area"]==v[0] for bank,v in WATCH.items()))))
+        elif name=="world-reports":
             exact(r,"title topic day url citations addedAt")
             if r["addedAt"] is not None and not stamp(r["addedAt"]):
                 raise ValueError("invalid detection date")

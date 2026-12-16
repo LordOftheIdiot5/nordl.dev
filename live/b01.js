@@ -22,11 +22,15 @@
   ];
   const worldEnabled=webBrief || (P.get("program")||"").split(",").includes("world") || P.get("scene")==="world";
   if (worldEnabled) LIBRARY.push({id:"world",kicker:"WORLD",title:webBrief?"World in focus":"Storm tracks",
-    feeds:webBrief?["world-reports","natural-events"]:["natural-events"],cards:["worldFocus"]});
+    feeds:webBrief?["world-reports","news-desk","natural-events"]:["natural-events"],cards:["worldFocus"]});
+  const network=id=>["grid","air","sea"].includes(id);
   if (webBrief) {
+    for (const [id,title,feed] of [["grid","Electricity flows","energy"],["air","Oslo flight routes","oslo-flights"],["sea","Baltic shipping","baltic-ships"]]){
+      LIBRARY.push({id,title,kicker:"MAP",feeds:[feed],cards:["netStat","netRows"]});
+    }
     LIBRARY.find(s=>s.id==="launches").feeds.push("launch-schedule","launch-plans");
     LIBRARY.push({id:"brief", kicker:"WORLD", title:"World brief",
-      feeds:webBrief.names.filter(n=>!n.startsWith("launch-")),
+      feeds:webBrief.names.filter(n=>!n.startsWith("launch-") && !["oslo-flights","baltic-ships"].includes(n)),
       cards:["worldWire","worldFx","worldInflation","worldWeather","worldVolume"]});
   }
   // A preset orders existing scenes only. Pinning a scene keeps the original controls.
@@ -562,6 +566,7 @@
     if (report) return;
     const name = SCENES[idx].id;
     let lead = "";
+    if (network(name)) lead="Choose a row to highlight the map";
     if (name === "world") lead = webBrief ? "Regional context · Open a source for full reporting" : "NASA EONET · Observed paths";
     if (name === "brief") {
       webBrief.renderSignals();
@@ -589,6 +594,10 @@
 
   let priorView, lastLaunchCheck;
   function launchView(on) {
+    if (globeBox.parentElement.classList.contains("network")){
+      NordlNetworks.leave(earth);
+      $("scene-earth").prepend(globeBox);
+    }
     if (globeBox.parentElement.id==="scene-world") {
       NordlWorld.leave(earth);
       $("scene-earth").prepend(globeBox);
@@ -666,7 +675,7 @@
     if (SCENES.length>1 && SCENES[next].id==="brief") next=(next+1)%SCENES.length;
     return next;
   }
-  const labels = {world:"News",earth:"Earth", energy:"Power", markets:"Stocks", commodities:"Fuels", launches:"Space", brief:"Brief"};
+  const labels = {grid:"Grid",air:"Air",sea:"Ships",world:"News",earth:"Earth", energy:"Power", markets:"Stocks", commodities:"Fuels", launches:"Space", brief:"Brief"};
   dots.innerHTML = SCENES.map((s, k) => '<li title="' + s.title + '" data-k="' + k + '"><i></i>' + (FIXED ? "" : '<button type="button" aria-label="' + s.title + '">' + labels[s.id] + '</button>') + '</li>').join("");
   // Ordinary pages: a tap on a scene bar, a swipe or the controls changes scene and pauses the rotation, so a
   // reader is not moved on mid-scroll. OBS output has no controls and keeps rotating.
@@ -679,13 +688,15 @@
     const scene=SCENES[idx];
     report={q,auto,entered:performance.now(),parent:globeBox.parentElement,sibling:globeBox.nextSibling,
       scroll:scrollY,lat:earth.lat,lon:earth.lon,scale:earth.opts.scale};
-    reports.render(q,auto);
+    $("scene-report").classList.toggle("news-report",!!q.desk);
+    if(q.desk) NordlWorld.bulletin(q.item);
+    else reports.render(q,auto);
     $("scene-"+scene.id).classList.remove("on");
     $("scene-report").prepend(globeBox);
     $("scene-report").classList.add("on");
     $("stage").dataset.scene="report";
-    $("sceneKicker").textContent="USGS";
-    $("sceneTitle").textContent=auto?"Earthquake update":"Map review";
+    $("sceneKicker").textContent=q.desk?"NORDL":"USGS";
+    $("sceneTitle").textContent=q.desk?"Breaking news":auto?"Earthquake update":"Map review";
     $("leadFact").textContent=q.place;
     $("dispatch").hidden=true;
     $("reportReturn").textContent="Return to "+scene.title;
@@ -731,12 +742,17 @@
     if (!btn.hidden) btn.textContent="Map · M"+rows[0].mag.toFixed(1)+" quake";
     if (report) {
       const {q,entered,auto}=report;
+      if(q.desk) $("nextScene").textContent="Resuming in "+Math.max(0,Math.ceil((18000-t+entered)/1000))+"s";
+      if(q.desk){
+        if(!NordlWorld.nextBulletin(q)||t-entered>=18000)returnToScene();
+        return;
+      }
       const current=rows.find(x=>x.id===q.id);
       if (!current || current.updated!==q.updated || current.mag!==q.mag ||
           current.lat!==q.lat || current.lon!==q.lon || (auto && t-entered>=18000)) returnToScene();
     } else if (automatic && !paused && earth?.ready && !document.hidden && scrollY<=45 &&
                !document.querySelector("dialog[open],.nsm-live[open]")) {
-      const q=reports.pick(rows);
+      const q=reports.pick(rows)||NordlWorld.nextBulletin();
       if (q) focusMap(q,true);
     }
     if (!report) reports.wire(webBrief,paused);
@@ -782,6 +798,7 @@
     if (paused) pausedAt = started;
     $("pause").textContent = paused ? "▶︎" : "❚❚";
     $("pause").setAttribute("aria-label", paused ? "Resume rotation" : "Pause rotation");
+    if (network(s.id)) document.querySelector(".network").id="scene-"+s.id;
     document.querySelectorAll(".scene").forEach(n => n.classList.toggle("on", n.id === "scene-" + s.id));
     $("stage").dataset.scene = s.id; $("sceneKicker").textContent = s.kicker; $("sceneTitle").textContent = s.title;
     [...dots.children].forEach((d, k) => { d.className = k < idx ? "done" : ""; d.firstChild.style.width = "0"; });
@@ -794,6 +811,11 @@
       webBrief?.renderCalendar();
     }
     launchView(s.id === "launches");
+    if(network(s.id)){
+      $("scene-"+s.id).prepend(globeBox);
+      NordlNetworks.enter(s.id,earth,()=>{if(!paused)$("pause").click();});
+      sizeGlobe();
+    }
     if (s.id==="world"){
       $("scene-world").prepend(globeBox);
       NordlWorld.enter(earth,!paused,()=>{ if (!paused) $("pause").click(); });
@@ -809,6 +831,7 @@
     $("calendarButton").addEventListener("click",hold);
     $("scene-brief").addEventListener("focusin",hold);
     $("scene-world").addEventListener("focusin",hold);
+    document.querySelector(".network").addEventListener("focusin",hold);
     window.addEventListener("scroll",()=>{ if (scrollY>45) hold(); },{passive:true});
   }
   $("prev").onclick = () => manual(idx - 1);
@@ -844,7 +867,7 @@
       hour = Math.floor(sec / 3600);
       if (data.energy) { run([renderEnergy]); crawlSoon(); }
     }
-    if (sec !== lastSec) { lastSec = sec; if (reports) updateProgramme(t); if (SCENES[idx].id==="world" && !report) NordlWorld.display(); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth") sunText(now); }
+    if (sec !== lastSec) { lastSec = sec; if (reports) updateProgramme(t); if (network(SCENES[idx].id)) NordlNetworks.refresh(); if (SCENES[idx].id==="world" && !report) NordlWorld.display(); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth") sunText(now); }
     if (!paused && !report) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !document.querySelector("dialog[open]")) show(following()); }
     const launch = SCENES[idx].id === "launches";
     if (launch && sec !== lastLaunchCheck) {
@@ -855,9 +878,11 @@
       }
     }
     const world=SCENES[idx].id==="world";
-    if ((report || world || launch || SCENES[idx].id === "earth") && globeVisible && (!tier || t - lastEarth >= 1000 / tier.fps - 4)) {
+    const net=network(SCENES[idx].id);
+    if ((report || world || net || launch || SCENES[idx].id === "earth") && globeVisible && (!tier || t - lastEarth >= 1000 / tier.fps - 4)) {
       const a=performance.now(), step=Math.min(250,t-(lastEarth||t));
-      if (world&&!report) NordlWorld.draw(earth,now,step,STILL);
+      if(net&&!report) NordlNetworks.draw(earth,now,step,STILL);
+      else if (world&&!report) NordlWorld.draw(earth,now,step,STILL);
       else (report ? drawReport : launch ? drawLaunch : drawEarth)(now,step);
       lastEarth=t; adapt(performance.now()-a);
     }

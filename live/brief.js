@@ -8,7 +8,7 @@
     "ecb-releases":"www.ecb.europa.eu", "norway-releases":"www.norges-bank.no",
     "space-releases":"www.nasa.gov", "fed-releases":"www.federalreserve.gov"
   };
-  const names = [...Object.keys(agencies),"launch-schedule","launch-plans","world-reports","euro-rates","euro-inflation","us-weather","news-volume"];
+  const names = [...Object.keys(agencies),"oslo-flights","baltic-ships","news-desk","launch-schedule","launch-plans","world-reports","euro-rates","euro-inflation","us-weather","news-volume"];
   const age = t => (Date.now()-Date.parse(t))/3600000;
   const time = t => t.slice(0,16).replace("T"," ")+" UTC";
   const day = t => /^\d{4}-\d\d-\d\d$/.test(t) && age(t)>=0;
@@ -19,6 +19,11 @@
   };
   function valid(name,r) {
     if (!r || typeof r!=="object") return false;
+    if(name==="oslo-flights") return /^[A-Z]{3}$/.test(r.airport) && [r.departures,r.arrivals].every(n=>Number.isInteger(n)&&n>=0&&n<=500);
+    if(name==="baltic-ships") return Number.isInteger(r.count)&&r.count>=3&&r.count<=10000&&
+      r.lat>=59&&r.lat<66.5&&r.lat%.5===.25&&r.lon>=18&&r.lon<32&&r.lon%1===.5;
+    if(name==="news-desk") return ["publisher","indexed","url","topic","area","decision"].every(k=>typeof r[k]==="string")&&
+      recent(r.indexed)&&/^https:\/\/[a-z0-9.-]+\//.test(r.url) && safe(r.url,new URL(r.url).hostname);
     if (name==="world-reports") return (r.addedAt===null||recent(r.addedAt)) && typeof r.title==="string" && r.title.length>=38 && r.title.length<=425 &&
       typeof r.topic==="string" && day(r.day) && safe(r.url,"en.wikipedia.org") &&
       r.url.startsWith("https://en.wikipedia.org/wiki/Portal:Current_events/") &&
@@ -51,17 +56,18 @@
       if (d.use?.web!==true || d.feed!==name || d.schema!=="nordl.live."+name+".v1" ||
           !["ok","carried"].includes(s?.status) || !recent(s.retrievedAt) ||
           (s.observedAt!==null && !recent(s.observedAt)) ||
-          !Array.isArray(rows) || (!rows.length && name!=="us-weather") || rows.length>128 ||
+          !Array.isArray(rows) || (!rows.length && !["us-weather","news-desk"].includes(name)) || rows.length>128 ||
           !rows.every(r=>valid(name,r)) || (feeds[name] && s.retrievedAt<feeds[name].retrievedAt))
         throw Error("Rejected");
-      feeds[name]={...s,credit:d.attribution};
+      if (["oslo-flights","baltic-ships","news-desk"].includes(name) && !recent(s.observedAt)) throw Error("Missing timestamp");
+      feeds[name]={...s,credit:d.attribution,interrupt:d.use.automaticInterrupt===true};
       meta[name]={ok:true,carried:s.status==="carried"};
     } catch { meta[name]={ok:false}; }
     finally {clearTimeout(timeout);}
   }
   const rows = name => feeds[name]?.data.items || [];
   const retained = name => !meta[name]?.ok || meta[name].carried ||
-    (feeds[name] && age(feeds[name].retrievedAt)>({"us-weather":1,"news-volume":2,"launch-schedule":12,"launch-plans":12,"uk-diplomacy":2,"eu-releases":2,"euro-inflation":36}[name] || 6));
+    (feeds[name] && age(feeds[name].retrievedAt)>({"us-weather":1,"news-volume":2,"launch-schedule":12,"launch-plans":12,"news-desk":.8,"uk-diplomacy":2,"eu-releases":2,"euro-inflation":36}[name] || 6));
   function node(tag,text,cls) {
     const e=document.createElement(tag);
     if (text!==undefined) e.textContent=text;
@@ -123,9 +129,11 @@
     // Give both desks a turn even during a run of statements from one publisher.
     const second=list.findIndex(r=>r.k!==list[0].k);
     if (second>1) list.splice(1,0,...list.splice(second,1));
+    const lead=NordlWorld.newsroom().map(r=>({title:r.title,url:r.url,
+      source:(r.corroborated?"Breaking":"Reported")+" · Nordl via GDELT · "+time(r.indexed)}));
     const press=NordlWorld.reports().filter(r=>!r.old).slice(0,8);
-    if (press.length) return press.map(r=>({
-      title:r.title, url:r.url, source:(r.recent?"New · ":"")+"Wikipedia contributors · Adapted · CC BY-SA 4.0 · "+r.day}));
+    if (press.length || lead.length) return lead.concat(press.map(r=>({
+      title:r.title, url:r.url, source:(r.recent?"New · ":"")+"Wikipedia contributors · Adapted · CC BY-SA 4.0 · "+r.day})));
     return list.slice(0,8).map(r=>({title:r.title,url:r.url,
       source:feeds[r.k].credit+(r.updated?" · Updated ":" · ")+time(r.date)}));
   }
@@ -138,6 +146,23 @@
   };
   let expanded=false;
   function digest(){
+    const pulse=reset("deskPulse"), key="news-desk";
+    const current=feeds[key] && !retained(key) && age(feeds[key].observedAt)<.8;
+    const incoming=current?rows(key).filter(r=>age(r.indexed)>=0 && age(r.indexed)<1):[];
+    note(pulse,current?"Recent coverage · Index checked "+time(feeds[key].retrievedAt):"Waiting for a fresh news index.");
+    const matched=NordlWorld.newsroom();
+    for(const item of matched.slice(0,3)){
+      const a=link(item.url,item.title);a.className="wire-link";
+      a.prepend(node("small",(item.corroborated?"Breaking":"Reported")+" · "+item.place));pulse.append(a);
+    }
+    if(incoming.length){
+      note(pulse,"Coverage links by topic. Index times can differ from publication times.");
+      for(const r of incoming.filter(r=>!r.decision).slice(0,4)){
+        const a=link(r.url,r.topic+" · "+r.publisher+" ↗");
+        a.className="desk-link";a.append(node("small",time(r.indexed)));pulse.append(a);
+      }
+    }
+    pulse.append(link("https://www.gdeltproject.org/","GDELT Project · Article index ↗"));
     const host=reset("worldDigest"), list=NordlWorld.reports();
     if(!list.length){note(host,"No recent reports available.");return;}
     for(const r of list.slice(0,4)){

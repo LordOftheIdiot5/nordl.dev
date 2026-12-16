@@ -92,3 +92,9 @@ The interactive site opens on News. Brief remains a manually selected reading vi
 The default fixed layout retains its five existing scenes. For an opt-in 1080p map rehearsal, use `?obs=1&program=world,earth,launches&dwell=20`. World in fixed mode draws historical storm tracks from the existing NASA EONET observations. It excludes the new text feed and all video embeds. A globe and daylight caption remain available when recent tracks are missing. This preview does not grant distribution rights for fixed sources, the crawl or any streams.
 
 Run `python scripts/live_browser_3a.py --public-inputs` for public-feed replay after publication. The channel tests intercept player requests. Check actual availability separately. See [Part 3F sources](../docs/NORDL-LIVE-FEEDS.md#part-3f--world-reporting-and-player-permissions).
+
+## Part 3G · News, Grid, Air and Ships
+
+Open the [web programme](https://nordl.dev/live/) for Nordl bulletins. The News globe distinguishes developing stories, corroborated updates, general coverage links and dated community reporting. Follow the publisher links to read the source. The website can interrupt automatic playback for recent matching reports. Manual programmes, pinned scenes, paused readers and fixed output stay outside automatic interruptions.
+
+Try [the three maps](https://nordl.dev/live/?program=grid,air,sea&dwell=20) or choose Grid, Air or Ships from the navigation. Pick a row to focus the map. Flight routes show the Oslo timetable, and shipping shows groups observed around Finland. Grid arrows show the direction of measured power transfer. These interactive scenes stay off the fixed programme. See [source notes](../docs/NORDL-LIVE-FEEDS.md#part-3g--website-bulletins-and-network-maps).

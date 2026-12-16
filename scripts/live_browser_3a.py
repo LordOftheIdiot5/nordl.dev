@@ -207,6 +207,26 @@ def test_browser(docs, shots):
                 assert page.evaluate("Object.values({...NordlLive.meta,...NordlLayers.meta}).every(m=>m.ok)")
                 print("HTTP failures, malformed JSON objects, partial feeds, misaligned slots and recovery passed",flush=True)
             page.close()
+        for w,h in ((1440,900),(390,844),(320,740),(1920,1080)):
+            page=browser.new_page(viewport={"width":w,"height":h})
+            page.route("**/*",route)
+            page.on("pageerror",lambda error:errors.append(str(error)))
+            page.goto(ORIGIN+"live/?scene=grid&motion=0")
+            for scene in ("grid","air","sea"):
+                page.locator("#dots button").nth({"grid":6,"air":7,"sea":8}[scene]).click()
+                page.wait_for_selector("#netRows button",timeout=7500)
+                page.wait_for_timeout(800)
+                print(scene,w,page.locator("#netStat").text_content(),page.locator("#netDetail").text_content(),flush=True)
+                assert page.locator("#netOverlay").is_visible()
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+                if shots and w in (390,1440):
+                    page.screenshot(path=str(shots/f"{scene}-{w}.png"),full_page=True,style="footer.crawl{position:static!important}")
+                page.locator("#netRows button").first.click()
+                assert page.locator("#netRows button").first.get_attribute("aria-pressed")=="true"
+                page.locator("#netRows button").first.click()
+            page.locator("#dots button").first.click()
+            assert page.locator("#scene-earth #globeBox").count()==1
+            page.close()
         for w,h in ((1440,900),(390,844),(320,760),(1920,1080)):
             page=browser.new_page(viewport={"width":w,"height":h})
             page.route("**/*",route)
@@ -225,7 +245,7 @@ def test_browser(docs, shots):
                 assert page.locator("#worldFocus").bounding_box()["y"]+page.locator("#worldFocus").bounding_box()["height"]<1016
             else:
                 page.wait_for_selector("#focusLinks a")
-                page.wait_for_function("document.getElementById('focusCredit').textContent.includes('CC BY-SA')")
+                page.wait_for_function("/CC BY-SA|GDELT/.test(document.getElementById('focusCredit').textContent)")
                 page.wait_for_timeout(1500)
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
                 assert not any("youtube" in u for u in requests)
@@ -260,6 +280,42 @@ def test_browser(docs, shots):
                 assert page.locator("#stage").get_attribute("data-scene")=="earth"
             page.close()
             print("World",w,"passed",flush=True)
+        page=browser.new_page(viewport={"width":1360,"height":860})
+        page.route("**/*",route)
+        page.on("pageerror",lambda error:errors.append(str(error)))
+        page.goto(ORIGIN+"live/?dwell=120&motion=0")
+        page.wait_for_function("window.NordlLive && Object.keys(NordlBrief.meta).length===NordlBrief.names.length")
+        page.locator("#pause").click()
+        page.evaluate("""()=>{
+          const iso=m=>new Date(Date.now()-m*60000).toISOString().slice(0,19)+'Z';
+          NordlLayers.meta.earthquakes={ok:false};
+          NordlBrief.meta['news-desk']={ok:true};
+          const desk=NordlBrief.feeds['news-desk']={status:'ok',interrupt:true,observedAt:iso(4),retrievedAt:iso(2),data:{items:[]}};
+          const one={publisher:'AP',url:'https://apnews.com/article/fixture1',topic:'Air travel',
+                     decision:'Airspace closure reported in Japan',area:'Japan',indexed:iso(5)};
+          const two={...one,publisher:'BBC',url:'https://www.bbc.com/news/fixture2'};
+          const check=()=>NordlWorld.newsroom().some(r=>r.corroborated);
+          for(const item of [one,{...two,indexed:iso(45)},{...two,url:one.url},{...two,decision:'Airspace reopening reported in Japan'}]){
+            desk.data.items=[one,item];if(check())throw Error('unsafe news interruption');
+          }
+          desk.data.items=[one,two];
+          desk.status='carried';if(check())throw Error('retained bulletin');
+          desk.status='ok';if(!check())throw Error('corroboration');
+        }""")
+        page.wait_for_timeout(1400)
+        assert not page.locator("#scene-report").is_visible()
+        page.locator("#pause").click()
+        page.wait_for_selector("#scene-report.news-report.on",timeout=6000)
+        assert page.locator("#newsProof a").count()==3
+        assert page.locator("#reportSource").is_hidden()
+        assert "Japan" in page.locator("#reportPlace").inner_text()
+        page.evaluate("NordlBrief.feeds['news-desk'].status='carried'")
+        page.wait_for_selector("#scene-world.on",timeout=4000)
+        page.evaluate("NordlBrief.feeds['news-desk'].status='ok'")
+        page.wait_for_timeout(1200)
+        assert not page.locator("#scene-report").is_visible()
+        page.close()
+        print("News corroboration, disagreement, expiry, opt-out, correction and return passed",flush=True)
         # Rehearse only against in-memory projections. A synthetic report never reaches a public asset.
         page=browser.new_page(viewport={"width":1440,"height":900})
         page.route("**/*",route)

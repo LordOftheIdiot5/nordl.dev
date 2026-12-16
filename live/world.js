@@ -36,6 +36,83 @@
         recent:!old && r.addedAt && age(r.addedAt)>=0 && age(r.addedAt)<1};
     });
   }
+  // Reporting can lead the web programme. Interruptions require two separate
+  // approved newsrooms matching the same complete structured event, not just topic.
+  const trusted = new Map(Object.entries({
+    "apnews.com":"AP","reuters.com":"Reuters","bbc.com":"BBC","bbc.co.uk":"BBC",
+    "cnbc.com":"CNBC","ft.com":"Financial Times","bloomberg.com":"Bloomberg",
+    "cbc.ca":"CBC","abc.net.au":"ABC Australia","news.sky.com":"Sky News",
+    "france24.com":"France 24","dw.com":"DW","theguardian.com":"The Guardian",
+    "thehindu.com":"The Hindu","aljazeera.com":"Al Jazeera","nytimes.com":"New York Times"
+  }));
+  const context={
+    "Elections":"An early vote shortens the campaign. The election authority can confirm the timetable.",
+    "Trade":"The impact depends on which goods are covered, the tariff rates and when they take effect.",
+    "Diplomacy":"An agreement can set a timetable for a pause. Its start time and implementation still need confirmation.",
+    "Oil exports":"The impact on supply depends on the volumes involved, available stocks and alternative routes.",
+    "Gas exports":"Storage levels and alternative suppliers can affect how much of the disruption reaches customers.",
+    "Public health":"Emergency measures vary by region. Check the local health authority for current guidance.",
+    "Rate decision":"A rate change can affect borrowing costs. The effect on households depends on how lenders respond.",
+    "Air travel":"Check the airport or airline before travelling. The extent and duration of disruption can change.",
+    "Public safety":"The scope and duration of the emergency may change. Follow the local authorities for guidance.",
+    "Power outages":"The number of customers affected and the time to full restoration remain uncertain.",
+    "Politics":"The next step depends on the national succession process.",
+    "Flooding":"Travel conditions can change quickly. The extent of the flooding is still uncertain.",
+    "Wildfires":"Conditions can change. The affected area and any remaining restrictions need local confirmation."
+  };
+  function newsroom(){
+    const s=web && window.NordlBrief?.feeds["news-desk"];
+    if(!s || s.status!=="ok" || !NordlBrief.meta["news-desk"]?.ok ||
+       ![s.retrievedAt,s.observedAt].every(t=>age(t)>=0&&age(t)<.8))return [];
+    const groups=new Map();
+    for(const x of s.data.items){
+      if(!x.decision || !regions[x.area] || !Object.hasOwn(context,x.topic) || !(age(x.indexed)>=0&&age(x.indexed)<1))continue;
+      const id=[x.area,x.topic,x.decision].join("|");
+      if(!groups.has(id))groups.set(id,[]);
+      const members=groups.get(id);
+      if(!members.some(r=>r.publisher===x.publisher||r.url===x.url))members.push(x);
+    }
+    const stories=[];
+    for(const [id,members] of groups){
+      const first=members[0];
+      const sources=members.filter(x=>age(x.indexed)<.5 &&
+        trusted.get(new URL(x.url).hostname.replace(/^www\./,""))===x.publisher);
+      const related=[...groups.values()].filter(m=>m[0].area===first.area&&m[0].topic===first.topic);
+      if(related.length!==1)continue;
+      const corroborated=s.interrupt && age(s.observedAt)<.5 && age(s.retrievedAt)<.5 &&
+        sources.length>=2;
+      const citations=(corroborated?sources:members).slice(0,3);
+      stories.push({key:id,desk:true,corroborated,topic:first.topic,title:first.decision,
+        place:first.area,at:regions[first.area],checked:s.retrievedAt,url:citations[0].url,
+        indexed:citations[0].indexed,citations,meaning:context[first.topic]});
+    }
+    return stories.sort((a,b)=>Number(b.corroborated)-Number(a.corroborated)||b.indexed.localeCompare(a.indexed));
+  }
+  const shown=new Set();
+  let lastStory=-Infinity;
+  function nextBulletin(active){
+    const current=newsroom().filter(r=>r.corroborated);
+    if(active)return current.find(r=>r.key===active.id && r.citations.map(c=>c.url).join("|")===active.updated);
+    if(Date.now()-lastStory<180000)return null;
+    const item=current.find(r=>!shown.has(r.key));
+    if(!item)return null;
+    shown.add(item.key);lastStory=Date.now();
+    if(shown.size>128)shown.delete(shown.values().next().value);
+    return {id:item.key,desk:true,lat:item.at[0],lon:item.at[1],place:item.place,
+      updated:item.citations.map(c=>c.url).join("|"),item};
+  }
+  function deskCredit(host){
+    host.append("Nordl · Coverage indexed by ");link(host,"GDELT","https://www.gdeltproject.org/");
+  }
+  function bulletin(item){
+    $("reportLabel").textContent="Breaking · "+item.topic;
+    $("reportPlace").textContent=item.title;
+    $("reportWhen").textContent=item.place+" · Regional view · Indexed "+utc(item.indexed);
+    $("reportContext").textContent=item.meaning;
+    const links=$("newsProof");links.replaceChildren();
+    for(const ref of item.citations)link(links,ref.publisher+" ↗",ref.url);
+    const credit=document.createElement("small");deskCredit(credit);links.append(credit);
+  }
   function tracks(){
     const n="natural-events", s=window.NordlLayers?.feeds[n]?.sections?.events;
     if(!s) return [];
@@ -53,9 +130,30 @@
     a.href=url; a.target="_blank"; a.rel="noopener noreferrer"; a.textContent=label;
     node.append(a);
   }
+  // The index measures coverage. A topic link never asserts an event.
+  function coverage(){
+    const host=$("deskNow"), feed=window.NordlBrief?.feeds["news-desk"];
+    const current=feed?.status==="ok" && NordlBrief.meta["news-desk"]?.ok &&
+      [feed.observedAt,feed.retrievedAt].every(t=>age(t)>=0 && age(t)<.8);
+    const rows=current?feed.data.items.filter(x=>!x.decision&&age(x.indexed)>=0&&age(x.indexed)<1):[];
+    const picks=[];
+    for(const row of rows){
+      if(!picks.some(p=>p.topic===row.topic || p.publisher===row.publisher))picks.push(row);
+      if(picks.length===2)break;
+    }
+    const key=JSON.stringify(picks);
+    if(host.dataset.key===key)return;
+    host.dataset.key=key;host.replaceChildren();host.hidden=!picks.length;
+    if(!picks.length)return;
+    const label=document.createElement("small");
+    label.append("Also in the news · Indexed by ");link(label,"GDELT","https://www.gdeltproject.org/");
+    host.append(label);
+    for(const r of picks)link(host,r.topic+" · "+r.publisher+" · "+r.indexed.slice(11,16)+" UTC ↗",r.url);
+  }
   let selected, mode=false, cursor=0, saved, lastKey, start, pagePaused;
   function display(step=0,advance=false){
-    const news=reports(), storms=tracks(), storm=!!storms.length&&(mode||!news.length);
+    if(web)coverage();
+    const news=[...newsroom(),...reports()], storms=tracks(), storm=!!storms.length&&(mode||!news.length);
     const list=storm?storms:news;
     const i=list.findIndex(r=>r.key===selected?.key);
     const index=((advance?cursor++:Math.max(0,i))+step+list.length)%(list.length||1);
@@ -85,6 +183,16 @@
       $("focusCopy").textContent=strength+"Follow "+r.path.length+" observations from "+utc(r.path[0].time)+" to the latest position in this track.";
       credit.textContent="NASA EONET · Observed positions only. No forecast.";
       if(web && /^EONET_\d+$/.test(r.id)) link(links,"NASA event ↗","https://eonet.gsfc.nasa.gov/api/v3/events/"+r.id);
+      return;
+    }
+    if(r.desk){
+      $("focusTopic").textContent="NORDL  /  "+(r.corroborated?"Breaking":"Developing");
+      $("focusDate").textContent=(r.corroborated?"Corroborated reports":"Source report")+" · Indexed "+utc(r.indexed);
+      const title=document.createElement("strong");title.textContent=r.title;
+      const explanation=document.createElement("span");explanation.textContent=r.meaning;
+      $("focusCopy").replaceChildren(title,explanation);
+      for(const c of r.citations)link(links,c.publisher+" ↗",c.url);
+      deskCredit(credit);
       return;
     }
     $("focusDate").textContent=(r.old?"Retained · ":"")+"Reported "+r.day+" · Checked "+utc(r.checked);
@@ -151,7 +259,7 @@
   $("previousStory").onclick=()=>{pagePaused();display(-1);};
   $("nextStory").onclick=()=>{pagePaused();display(1);};
   $("weatherStory").onclick=()=>{pagePaused();mode=!mode;display();};
-  window.NordlWorld={enter,leave,draw,display,reports};
+  window.NordlWorld={enter,leave,draw,display,reports,newsroom,nextBulletin,bulletin};
 })();
 
 /* Nothing connects to YouTube until the viewer chooses a player. */
