@@ -1,10 +1,10 @@
 import {DurableObject} from "cloudflare:workers";
-import {shipWeather,ferries,flights,families,regionalBatch,publicAir,brisbane,toulon} from "./traffic.mjs";
+import {bostonFerries,shipWeather,ferries,flights,families,regionalBatch,publicAir,brisbane,toulon} from "./traffic.mjs";
 import {news,marine,desks,posts,combine,taiwan,britishGrid} from "./source.mjs";
 const shipsURL="https://www.ndbc.noaa.gov/ship_obs.php?time=3";
 const rss="https://data.gdeltproject.org/gdeltv3/gal/feed.rss";
 const ais="https://meri.digitraffic.fi/api/ais/v1/";
-const headers={"User-Agent":"NordlLive/3M (+https://nordl.dev/live/)","Digitraffic-User":"NordlLive/nordl.dev"};
+const headers={"User-Agent":"NordlLive/3N (+https://nordl.dev/live/)","Digitraffic-User":"NordlLive/nordl.dev"};
 async function read(url,max,etag,key,binary=false){
   const requestHeaders={...headers,Accept:url===rss?"application/rss+xml, application/xml, */*":"application/json","Accept-Encoding":"gzip"};
   if(url.startsWith("https://api.entur.io/"))requestHeaders["ET-Client-Name"]="nordl-live";
@@ -52,8 +52,9 @@ export class Desk extends DurableObject{
       const model=families[(prev?.airStep||0)%families.length];
       const checkGB=now>=(prev?.nextGB||0);
       const checkFR=now>=(prev?.nextFR||0);
+      const checkBoston=now>=(prev?.nextBoston||0);
       const checkOcean=now>=(prev?.nextOcean||0);
-      const [head,sea,wire,market,norway,air,regions,aus,fr,gb,ocean]=await Promise.allSettled([
+      const [head,sea,wire,market,norway,air,regions,aus,fr,gb,ocean,ma]=await Promise.allSettled([
         read(rss,16000000,prev?.etag).then(x=>{
           if(!x)return {desk:{...prev.desk,retrievedAt:new Date().toISOString()},etag:prev.etag};
           const desk=news(x.body,Date.now());
@@ -79,7 +80,9 @@ export class Desk extends DurableObject{
           .then(r=>toulon(r.body,Date.now())):null,
         checkGB?Promise.all(["generation","intensity"].map(k=>read("https://api.carbonintensity.org.uk/"+k,18000)
           .then(r=>JSON.parse(r.body)))).then(([g,c])=>britishGrid(g,c,Date.now(),prev?.britain)):null,
-        checkOcean?read(shipsURL,2700000).then(r=>shipWeather(r.body,Date.now())):null
+        checkOcean?read(shipsURL,2700000).then(r=>shipWeather(r.body,Date.now())):null,
+        checkBoston?read("https://api-v3.mbta.com/vehicles?filter%5Broute_type%5D=4",150000)
+          .then(r=>bostonFerries(JSON.parse(r.body),Date.now())):null
       ]);
       for(const item of [head,sea,market,ocean])if(item.status==="rejected")console.warn("Live source failed",String(item.reason?.message).slice(0,90));
       if(regions.value?.failed)console.warn("Regional samples unavailable",regions.value.failed,regions.value.retry||0);
@@ -96,7 +99,7 @@ export class Desk extends DurableObject{
         return {total:n,count:fresh.length,items:combine(fresh.map(r=>r.value))};
       }
       // Existing clients validate the original sixteen desks.
-      const press=assemble(16),international=assemble(desks.length);
+      const press=assemble(16),international=assemble(22),globalPress=assemble(desks.length);
       const tw=market.status==="fulfilled"?market.value:prev?.tw;
       // One global aircraft type per four minutes at most. Honour longer
       // Retry-After windows and pause a full day on unspecified rate limits.
@@ -116,7 +119,9 @@ export class Desk extends DurableObject{
       const nextGB=checkGB?backoff(gb,gb.value?Math.max(240000,Date.parse(gb.value.to)+1800000-at):240000):prev.nextGB;
       const marineWeather=ocean.value&&ocean.value.through>=(prev?.marineWeather?.through||0)?ocean.value:prev?.marineWeather||null;
       const nextOcean=checkOcean?backoff(ocean,900000):prev.nextOcean;
-      const state={...update,marineWeather,nextOcean,at,ok,press,international,provence,nextFR,britain,nextGB,queensland,nextAus,regions:regions.status==="fulfilled"?regions.value:null,sky:sky||null,boats,nextAir,nextFerry,airStep,tw:tw||null,twAttempt:checkTW?now:prev.twAttempt,marineOK:ships.length>0,ships};
+      const nextBoston=checkBoston?backoff(ma,ma.status==="fulfilled"?0:900000):prev.nextBoston;
+      const boston=ma.value??(prev?.boston||[]).filter(p=>at-p[2]<300000);
+      const state={...update,boston,nextBoston,marineWeather,nextOcean,at,ok,press,globalPress,international,provence,nextFR,britain,nextGB,queensland,nextAus,regions:regions.status==="fulfilled"?regions.value:null,sky:sky||null,boats,nextAir,nextFerry,airStep,tw:tw||null,twAttempt:checkTW?now:prev.twAttempt,marineOK:ships.length>0,ships};
       await this.ctx.storage.put("public",state);
       this.snap=state;
     }finally{this.busy=false;}
@@ -130,8 +135,8 @@ export class Desk extends DurableObject{
     const current=row=>Date.now()-row[2]<300000;
     const flightSamples=publicAir(this.snap?.regions,Date.now());
     const aircraft=sky?{model:sky.model,points:sky.points.filter(current)}:null;
-    const {international,provence=[],britain}=this.snap||{};
-    return {version:1,marineWeather:this.snap?.marineWeather||null,international:project(international),provence:provence.filter(current),britain:britain||null,queensland:queensland.filter(current),flightSamples,press:project(press),tw,boats:boats.filter(current),aircraft,at:at||0,ok:!!ok,desk:project(desk)||null,marineOK:!!marineOK&&!!ships.length,ships:ships.filter(p=>Date.now()-p[2]<300000)};
+    const {globalPress,international,boston=[],provence=[],britain}=this.snap||{};
+    return {version:1,boston:boston.filter(current),marineWeather:this.snap?.marineWeather||null,globalPress:project(globalPress),international:project(international),provence:provence.filter(current),britain:britain||null,queensland:queensland.filter(current),flightSamples,press:project(press),tw,boats:boats.filter(current),aircraft,at:at||0,ok:!!ok,desk:project(desk)||null,marineOK:!!marineOK&&!!ships.length,ships:ships.filter(p=>Date.now()-p[2]<300000)};
   }
 }
 const desk=env=>env.DESK.get(env.DESK.idFromName("world"));

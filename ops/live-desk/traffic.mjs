@@ -203,7 +203,10 @@ export function shipWeather(html,now){
   if(!top||+top[1]>8000)throw Error("Marine header");
   const from=parse(top[2],top[3]),through=parse(top[4],top[5],top[6]);
   if(through>now||now-through>3600000||through-from<10800000||through-from>=14400000)throw Error("Marine time");
-  const bins=new Map(),hours=new Set();
+  const bins=new Map(),hours=new Set(),places=new Map();
+  // One completed observation hour. Never join identifiers or infer movement.
+  const hourEnd=Math.floor(through/3600000)*3600000;
+  const hourStart=hourEnd-3600000;
   let total=0;
   for(const block of html.matchAll(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi)){
     const group=block[1].match(/class="obs-hour-count">(\d+) ship observations? reported for (\d\d)00 GMT/);
@@ -219,6 +222,10 @@ export function shipWeather(html,now){
       if(+m[1]!==hour||Math.abs(lat)>90||Math.abs(lon)>180)throw Error("Marine coordinates");
       count++;total++;
       if(!lat&&!lon)continue;
+      if(at===hourStart&&/^\s*SHIP\s/.test(line)){
+        const position=[Math.round(lat*10)/10,Math.round(lon*10)/10];
+        places.set(position.join("/"),position);
+      }
       const y=Math.min(89,2*Math.floor(lat/2)+1),x=Math.min(179,2*Math.floor(lon/2)+1);
       const k=y+"/"+x,p=bins.get(k)||[y,x,0,0];
       p[2]++;p[3]=Math.max(p[3],at);bins.set(k,p);
@@ -226,5 +233,25 @@ export function shipWeather(html,now){
     if(count!==+group[1])throw Error("Marine count "+count+"/"+group[1]);
   }
   if(!bins.size||total!==+top[1]||bins.size>4500)throw Error("Marine totals");
-  return {from,through,cells:[...bins.values()].sort((a,b)=>b[2]-a[2]),source:"NOAA NDBC"};
+  const hour=places.size&&places.size<=2500?{start:hourStart,points:[...places.values()]}:null;
+  return {from,through,hour,cells:[...bins.values()].sort((a,b)=>b[2]-a[2]),source:"NOAA NDBC"};
+}
+
+// MassDOT ferry routes from the type 4 route directory. Discard all trip
+// and vehicle identifiers after selecting the freshest fixes in this frame.
+const boatRoutes=new Set(["Boat-F4","Boat-F1","Boat-F2H","Boat-EastBoston","Boat-Lynn","Boat-F6","Boat-F7","Boat-F10"]);
+export function bostonFerries(frame,now){
+  if(!Array.isArray(frame?.data)||frame.data.length>100)throw Error("Boston frame");
+  const byBoat=new Map();
+  for(const entry of frame.data){
+    const attrs=entry?.attributes,route=entry?.relationships?.route?.data;
+    if(entry?.type!=="vehicle"||typeof entry.id!=="string"||!entry.id||!attrs||attrs.revenue===false||
+        !entry.relationships?.trip?.data?.id||!boatRoutes.has(route?.id))continue;
+    const {latitude:y,longitude:x,updated_at:observed}=attrs;
+    const t=Date.parse(observed);
+    if(!Number.isFinite(y)||!Number.isFinite(x)||y<42.215||y>42.475||x< -71.075||x> -70.865||
+       typeof observed!=="string"||!/(?:Z|[+-]\d\d:\d\d)$/.test(observed)||!(t<=now&&now-t<300000))continue;
+    if((byBoat.get(entry.id)?.[2]||0)<t)byBoat.set(entry.id,[+y.toFixed(3),+x.toFixed(3),t,12]);
+  }
+  return [...byBoat.values()].sort((a,b)=>b[2]-a[2]);
 }

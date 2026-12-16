@@ -4,7 +4,7 @@
   const $=id=>document.getElementById(id);
   const modes={
     grid:{main:"Flows",mix:"Generation",gas:"Gas storage",hydro:"Reservoirs",usa:"US peaks",plants:"Power plants"},
-    sea:{main:"Positions",ocean:"Ship weather",ports:"Ports"},
+    sea:{main:"Positions",hour:"Global reports",ocean:"Ship weather",ports:"Ports"},
     air:{main:"Traffic",airports:"Airports"}
   };
   const centres={NO:[62,8],SE:[60,16],FI:[63,26],DK:[56,10],EE:[59,25],LT:[55,24],LV:[57,25],
@@ -22,6 +22,11 @@
   const ne=["Natural Earth","https://www.naturalearthdata.com/"];
   const finite=Number.isFinite;
   const ref=window.NordlReference||{};
+  // Rectangles are camera windows. Counts refer to these bounds only.
+  const windows=[["North Atlantic",39,-39,28,40],["South Atlantic",-24,-15,29,30],
+    ["North Pacific",30,173,29,52],["South Pacific",-29,-150,28,54],
+    ["Indian Ocean",-13,74,34,32],["East Asia",29,122,17,14],["Northern Europe",56,5,11,17],
+    ["Mediterranean",36,18,6,20],["Caribbean",20,-75,10,19],["Oceania",-28,148,19,23]];
   function describe(layer){
     const live=NordlLive,e=live.data.energy,g=e?.grid,us=live.data.usgrid;
     const rows=[],links=[ne];
@@ -68,7 +73,21 @@
       links.push(["Global Energy Observatory, Google, KTH, Enipedia & WRI · Global Power Plant Database v1.3.0","https://datasets.wri.org/datasets/global-power-plant-database"],["Nordl subset · CC BY 4.0",cc]);
     }else{
       kind=layer;
-      if(layer==="ocean"){
+      if(layer==="hour"){
+        const s=NordlBrief.shipHour();
+        title="Global ship reports";
+        points=s?.points||[];
+        when=s?"Observation hour · "+time(s.start):"";
+        hero=fmt(points.length)+" reporting locations";
+        note="One dot per reported location, rounded to 0.1°. These are hourly ship weather observations. Regions can overlap. Use Positions for recent vessel traffic.";
+        links.push(["NOAA NDBC · Ship observations","https://www.ndbc.noaa.gov/ship_obs.php?time=3"]);
+        if(s)for(const [name,y,x,dy,dx] of windows){
+          const matches=points.filter(([lat,lon])=>Math.abs(lat-y)<=dy&&Math.abs((lon-x+540)%360-180)<=dx);
+          rows.push({at:[y,x],name,show:fmt(matches.length),value:matches.length,matches,
+            scale:Math.min(2.2,24/Math.max(dx,dy))});
+        }
+        rows.sort((a,b)=>b.value-a.value);
+      }else if(layer==="ocean"){
         const s=NordlBrief.shipWeather();
         title="Ship weather reports";points=s?.cells||[];
         when=s?(Date.now()-s.through>2700000?"Last valid · ":"")+time(s.from).slice(0,-4)+" – "+time(s.through):"";
@@ -82,7 +101,7 @@
         note=air?"Large airports with scheduled service. Labels show IATA codes.":"Selected port locations. Use Positions for current vessel reports.";
         if(air)links.push(["OurAirports","https://ourairports.com/data/"]);
       }
-      if(points.length)for(const [name,y,x] of regions)rows.push({at:[y,x],name,show:"Explore",value:0});
+      if(layer!=="hour"&&points.length)for(const [name,y,x] of regions)rows.push({at:[y,x],name,show:"Explore",value:0});
     }
     if(kind==="metric")rows.sort((a,b)=>b.value-a.value);
     return {layer,camera,title,when,note,hero,kind,points,links,rows};
@@ -115,15 +134,18 @@
     if(hash===signature)return true;
     if(signature)chosen=-1;
     signature=hash;view=a;
-    const item=a.rows[chosen];
-    if(item)a.camera=[...item.at,a.kind==="metric"?Math.max(4,a.camera[2]):.99];
+    const item=a.rows[chosen];a.focused=!!item;
+    if(item){
+      a.camera=[...item.at,item.scale||(a.kind==="metric"?Math.max(4,a.camera[2]):.99)];
+      if(item.matches)a.points=item.matches;
+    }
     const host=$("atlasPanel"),scroll=host.querySelector(".atlasRows")?.scrollTop||0;
     host.replaceChildren();
     $("sceneTitle").textContent=a.title;
     node("small",host,a.when||"Waiting for data");
-    a.caption=!a.rows.length?"No current sample":item?item.name+" · "+item.show:a.hero||a.rows[0].name+" · "+a.rows[0].show;
+    a.caption=!a.rows.length?"No current sample":item?item.name+" · "+item.show+(item.matches?" locations":""):a.hero||a.rows[0].name+" · "+a.rows[0].show;
     node("h2",host,a.caption);node("p",host,a.note);
-    $("netLegend").textContent=a.title+(item?" · "+item.name:"");
+    $("netLegend").textContent=a.title+(item?" · "+item.name:"")+(item?.matches?" · Gold marks ports":"");
     const list=node("div",host);list.className="atlasRows";
     a.rows.slice(0,tv()?5:undefined).forEach((r,i)=>{
       const b=node("button",list);b.type="button";b.disabled=tv();
@@ -141,10 +163,16 @@
     return true;
   }
   function tour(ms){
-    if(!tv()||turned||ms<10400||scene==="air")return;
+    if(!tv()||scene==="air"||ms<10400)return;
+    if(turned){
+      if(!document.body.classList.contains("still")&&scene==="sea"&&layer==="hour"&&ms>=15200&&chosen<0&&view?.rows[0]?.value){
+        chosen=0;signature=null;refresh();
+      }
+      return;
+    }
     turned=true;
     const layers=["mix","usa","hydro","gas","plants"];
-    const next=scene==="sea"?(NordlBrief.shipWeather()?"ocean":"ports"):layers[cycle++%layers.length];
+    const next=scene==="sea"?(NordlBrief.shipHour()?"hour":NordlBrief.shipWeather()?"ocean":"ports"):layers[cycle++%layers.length];
     if(describe(next).rows.length){select(next);refresh();}
   }
   const map=document.createElement("canvas");
@@ -176,7 +204,7 @@
         wash.addColorStop(0,"#0e3952");wash.addColorStop(1,"#06182c");
         pen.fillStyle=wash;pen.fillRect(0,0,w,h);
         const mesh=[];
-        const [y,x]=harbour==="Brisbane"?[-27.47,153.04]:[43.1,5.92];
+        const [y,x]=harbour==="Boston"?[42.35,-70.97]:harbour==="Brisbane"?[-27.47,153.04]:[43.1,5.92];
         for(let i=-20;i<=20;i++){
           mesh.push([[y-.2,x+i/100],[y+.2,x+i/100]],[[y+i/100,x-.2],[y+i/100,x+.2]]);
         }
@@ -212,13 +240,22 @@
       let names=0;const captions=[];
       for(const r of a.points){
         const p=project(r);if(!inside(p))continue;
-        if(a.kind==="ocean"){
+        if(a.kind==="hour"){
+          dot(...p,5,"#41e9ef33");dot(...p,2.1,"#69fff3");
+        }else if(a.kind==="ocean"){
           const size=2+Math.min(14,Math.sqrt(r[2])*2);
           dot(...p,size,"#2ce4deb0");dot(...p,1.8,"#fff");
           if(names++<6)captions.push([r[2]+" · "+time(r[3]).slice(11),p[0],p[1]-size-10]);
         }else{
           dot(...p,2.4,a.kind==="airports"?"#87e2ff":"#ffce87");
           if(names++<(w<500?15:45))captions.push([r[2],p[0],p[1]-14]);
+        }
+      }
+      if(a.kind==="hour"&&chosen>=0){
+        for(const [lat,lon,name,rank] of ref.ports||[]){
+          if(rank>2)break;
+          const p=project([lat,lon]);if(!inside(p))continue;
+          dot(...p,3.8,"#ffca73");label(name,p[0],p[1]-14);
         }
       }
       for(const caption of captions)label(...caption);

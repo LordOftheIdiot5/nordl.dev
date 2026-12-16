@@ -19,7 +19,7 @@ const subjects=Object.entries(policy.subjects).map(([name,rx])=>[name,new RegExp
 const places=new RegExp("^("+Object.keys(policy.locations).join("|")+") ");
 const location=new RegExp("\\b("+policy.areas.join("|")+")\\b","g");
 const risk=/[?]|\b(if|may|could|possible|plans?|might|not|would|rumou?rs?|denies|false|allegedly|last|ago|recalls|expected|before|partial|correction|analysis|anniversary|fact.check|old|fake|retract\w*|unconfirmed|reportedly|claims?|hoax|historical|simulation|drill|except|only|unless|video game|next|likely|predict\w*|preview|misleading|satire|opinion|years?|yesterday|weeks?|months?|denial|202[0-9])\b/i;
-const eventFact=extractor([...policy.areas,...Object.keys(policy.locations)]);
+const eventFact=extractor(["Hong Kong","United Arab Emirates","Ireland","Singapore","Greece","Netherlands","Belgium","Portugal","Kenya","Morocco",...policy.areas,...Object.keys(policy.locations)]);
 function describe(title){
   const limited=/\b(?:only|except|partial|exercise|drill|unconfirmed|hoax|deny|denied|denies|never|false|rumou?r|reportedly|simulation|retract\w*)\b|airspace (?:to |for (?!\d))|\?/i.test(title);
   if(!limited&&!risk.test(title)){
@@ -111,7 +111,13 @@ export const desks=[
   ["news.abc.net.au","ABC Australia","7v6ep3lckb5f2uaw62b4khev"],
   ["thejournal.ie","The Journal","qjaqauwzfmqz3uzauuufhrc4"],
   ["theglobeandmail.com","The Globe and Mail","y3xrmnwvkvsq4tqcsgwch4na"],
-  ["politico.eu","POLITICO Europe","bak7f4b3jsiqlpyo6o4ejaji"]
+  ["politico.eu","POLITICO Europe","bak7f4b3jsiqlpyo6o4ejaji"],
+  ["hongkongfp.com","Hong Kong Free Press","ayvwywv74nznrdd5nxera5wa"],
+  ["thenationalnews.com","The National","4d3enxq3fk4ukwwupihczbjg"],
+  ["kyivindependent.com","The Kyiv Independent","yazbevg3wkzp5llnzb44tqgh"],
+  ["globalnews.ca","Global News","dl733qoamovlx7pxkcymfbvi"],
+  ["rte.ie","RTÉ","ilo5g7lh5xvh7ppgl7xqygpk"],
+  ["politico.com","POLITICO","yf6hctt2ug3qyfty4in64yob"]
 ];
 const subjectsExtra=[
  ["Diplomacy",/\b(diplomat|foreign minister|embassy|summit|hostages?|cease-fire|negotiators?|peace agreement)\b/i],

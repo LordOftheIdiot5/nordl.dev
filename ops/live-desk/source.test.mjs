@@ -181,3 +181,43 @@ test("Infrastructure reports cannot trigger a country-wide breaking alert",()=>{
   for(const text of ["Rail traffic was never halted in Canada","A drill in Spain simulated a fire at a gas terminal","A fire broke out at a gas terminal in Canada and Spain","Rail traffic was halted in Canada last year"])
     assert.equal(parse(text),null);
 });
+
+test("Only anonymous locations from the last completed hour reach the world layer",()=>{
+  const now=Date.UTC(2026,1,1,0,10);
+  const html='<b class="obs-count">5 observations from 01/31/2026 2100 GMT to 02/01/2026 0010 GMT</b>'+
+    '<pre><b class="obs-hour-count">4 ship observations reported for 2300 GMT</b> HOUR LAT LON\nSHIP 23 -11.2 150.7 5\nSHIP 23 -11.2 150.7 6\nSHIP 23 10.1 -160.1 3\nPRIVATE 23 7.7 8.8 5\n</pre>'+
+    '<pre><b class="obs-hour-count">1 ship observation reported for 0000 GMT</b> HOUR LAT LON\nSHIP 00 8.7 11.1 4\n</pre>';
+  const report=shipWeather(html,now);
+  assert.deepEqual(report.hour,{start:Date.UTC(2026,0,31,23),points:[[-11.2,150.7],[10.1,-160.1]]});
+  assert.equal(report.cells.reduce((n,r)=>n+r[2],0),5);
+  assert.ok(!JSON.stringify(report).includes("PRIVATE"));
+});
+test("New international desks require exact account identity and local events remain report-only",()=>{
+  assert.equal(desks.length,28);
+  assert.equal(new Set(desks.map(d=>d[2])).size,28);
+  const stamp=new Date(now).toISOString();
+  for(const d of desks.slice(22)){
+    const did="did:plc:"+d[2];
+    const row=(text,handle=d[0])=>posts({feed:[{post:{author:{handle,did},record:{$type:"app.bsky.feed.post",createdAt:stamp,text},
+      indexedAt:stamp,uri:"at://"+did+"/app.bsky.feed.post/3klavmfcrpt26"}}]},d,now)[0];
+    const event="A cargo ship ran aground in Ireland";
+    assert.equal(row(event).reportOnly,true);
+    assert.equal(row(event).area,"Ireland");
+    assert.equal(row(event,"example.com"),undefined);
+    assert.equal(row("Typhoon Ling made landfall in Hong Kong").reportOnly,true);
+    for(const text of ["A cargo ship ran aground in Ireland and Spain","A cargo ship ran aground in Ireland last year",
+      "If a cargo ship ran aground in Ireland","Correction: "+event,"A drill: "+event])assert.ok(!row(text)?.decision);
+  }
+});
+
+import {bostonFerries} from "./traffic.mjs";
+test("Boston requires fresh active MassDOT ferry trips, rounded once, without identities",()=>{
+  const entry=(id,route,t,lat=42.34123)=>({id,type:"vehicle",attributes:{updated_at:new Date(t).toISOString(),
+    latitude:lat,longitude:-71.03619},relationships:{route:{data:{id:route}},trip:{data:{id:"private"}}}});
+  const a=entry("private","Boat-F1",now-1000);
+  const inactive=entry("z","Boat-F1",now);inactive.relationships.trip.data=null;
+  const data=[a,entry("private","Boat-F1",now-2000),inactive,entry("b","Boat-Lynn",now-300000),
+    entry("c","Boat-F10",now+1),entry("d","bus",now),entry("e","Boat-F2H",now,41.9)];
+  assert.deepEqual(bostonFerries({data},now),[[42.341,-71.036,now-1000,12]]);
+  assert.throws(()=>bostonFerries({data:Array(101)},now));
+});

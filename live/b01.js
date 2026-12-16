@@ -788,7 +788,27 @@
         line="Wind "+gb.mix.wind+"%   /   Gas "+gb.mix.gas+"%   /   Estimated "+gb.actual+" gCO₂/kWh";
       }
     }
-    if(id!=="report"&&id!=="world"&&!paused&&Math.floor(Date.now()/1000)%24<9){
+    const atlas=network(id)&&NordlAtlas.view;
+    if(id==="report"&&report?.q.desk&&performance.now()-report.entered>=9200){
+      label=report.q.item.place+"  /  Context";
+      line=report.q.item.meaning;
+    }else if(id==="world"){
+      const story=NordlWorld.story();
+      if(story)[label,line]=story;
+    }else if(id==="sea"&&atlas?.layer==="hour"&&atlas.rows.length){
+      const region=atlas.rows[0];
+      label="NOAA  /  Ship observations  ·  "+atlas.when.slice(-9);
+      line=!atlas.focused?
+        "Ships reported weather from "+atlas.points.length+" locations worldwide.":
+        region.name+" led the selected regions with "+region.value+" reporting locations.";
+    }else if(id==="grid"&&atlas?.rows.length){
+      const top=atlas.rows[0];
+      if(atlas.layer==="usa")line=top.name+" had the largest regional peak at "+top.show+".";
+      if(atlas.layer==="mix")line=top.name+" led reported generation at "+top.show+".";
+      if(atlas.layer==="plants")line="The 2021 inventory lists "+atlas.rows.length+" European plants rated at least one gigawatt.";
+      if(atlas.layer==="gas"||atlas.layer==="hydro")line=atlas.caption.replace(" · "," was ");
+    }
+    if(id!=="report"&&id!=="world"&&!atlas&&!paused&&Math.floor(Date.now()/1000)%24<9){
       const news=NordlWorld.newsroom().slice(0,4);
       const r=news[Math.floor(Date.now()/24000)%news.length];
       if(r){
@@ -801,9 +821,11 @@
     if($("tvLabel").textContent!==label)$("tvLabel").textContent=label;
     if($("tvLine").textContent!==line){
       $("tvLine").textContent=line;
+      $("tvLine").classList.toggle("longCue",line.length>88);
       if(!STILL)$("tvLine").animate?.([{opacity:.4,transform:"translateX(-12px)"},{opacity:1,transform:"none"}],{duration:320,easing:"ease-out"});
     }
     window.NordlVoice?.cue(line,paused);
+    $("tvBand").classList.toggle("voiced",$("narrate").getAttribute("aria-pressed")==="true");
   }
   function tvCue(id){
     if(!TV)return;
