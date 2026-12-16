@@ -118,7 +118,7 @@
   }
   // TV and map scenes share this tab's playback history. Only completed cues enter history.
   const heard=new Map();
-  let current,activeKey="",lastEnd=-Infinity;
+  let current,activeKey="",lastEnd=-Infinity,spokenScene;
   const normalize=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
   function storyKey(row){
     const text=normalize(row.title);
@@ -160,7 +160,10 @@
     }
     // Leave room between sentences. Scene statistics are optional and should
     // never keep up a running commentary on every change in a counter.
-    if(!story&&!meta.urgent&&now-lastEnd<13000)return;
+    if(!story&&!meta.urgent){
+      if(now-lastEnd<13000||meta.remaining<6500)return;
+      if(meta.scene!==undefined&&meta.scene===spokenScene)return;
+    }
     const v=voice();
     if(!v){update();return;}
     const words=line.replace(/\s+\/\s+/g,". ").replace(/\bISS\b/g,"International Space Station")
@@ -173,7 +176,7 @@
     u.onend=()=>{
       if(utterance!==u)return;
       remember(key,!!confirmed,story?30*60000:meta.ttl||8*60000);
-      lastEnd=performance.now();utterance=null;duck(false);
+      spokenScene=meta.scene;lastEnd=performance.now();utterance=null;duck(false);
     };
     u.onerror=()=>{
       if(utterance!==u)return;

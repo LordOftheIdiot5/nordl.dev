@@ -688,7 +688,7 @@
     ctx.restore();
   }
   function orbitView(now){
-    if(TV&&!orbitChoice&&!paused&&performance.now()-orbitEntry>9300&&!orbitIndex)setOrbit(1+orbitCycle%3);
+    if(TV&&!orbitChoice&&!paused&&!window.NordlVoice?.active&&performance.now()-orbitEntry>9300&&!orbitIndex)setOrbit(1+orbitCycle%3);
     const frame=orbitIndex+"|"+Math.floor(+now/1000);
     if(orbitFrame===frame)return orbitSample;
     orbitFrame=frame;
@@ -962,6 +962,10 @@
     // A verified, still-current bulletin can finish over a scene transition.
     // Never hold a withdrawn item over its correction or a new alert.
     const holding=band.dataset.headline;
+    // Keep an ordinary sentence with its caption while a map refreshes.
+    // Breaking news, corrections and the pause control retain priority.
+    if(!paused&&!front&&!bulletin&&!holding&&id!=="report"&&band.dataset.scene===id&&
+       window.NordlVoice?.active)return;
     if(!paused&&holding&&window.NordlVoice?.active&&id!=="report"&&!front&&state!=="Breaking"&&
        NordlWorld.newsroom().some(r=>r.url===holding&&r.title===band.dataset.title&&r.status===band.dataset.bulletin))return;
     band.dataset.scene=id;
@@ -972,7 +976,7 @@
       band.dataset.bulletin=state;
       flag.textContent=state;
     }
-    const meta={story:bulletin,urgent:id==="report"};
+    const meta={story:bulletin,urgent:id==="report",scene:started,remaining:DWELL-performance.now()+started};
     let voice=front?.notice?"":line;
     if(bulletin){
       line=bulletin.title;
@@ -998,6 +1002,20 @@
     }else if(!front&&network(id)){
       meta.key=id+"|"+(atlas?.layer||"overview")+"|"+(atlas?.focused?atlas.caption:"");
       meta.ttl=4*60000;
+      const stat=$("netStat").textContent,detail=$("netDetail").textContent;
+      if(!atlas){
+        const number=stat.match(/^[\d,]+/)?.[0];
+        if(!number)voice="";
+        else if(id==="sea"&&/ ships?$/.test(stat)){
+          const cargo=detail.match(/Cargo ([\d,]+)/)?.[1];
+          voice="The regional sample shows "+stat+(cargo?", including "+cargo+" cargo vessels":"")+".";
+        }else if(id==="sea")voice="The Finnish sample covers "+stat+".";
+        else if(id==="grid"&&stat.endsWith(" MW"))voice="The largest mapped electricity flow is "+stat+".";
+        else if(id==="air"){
+          const regions=detail.match(/^(\d+) regions reporting/)?.[1];
+          voice="The sample covers "+stat+(regions?" across "+regions+" regions":detail.includes("Oslo Airport")?" at Oslo Airport":"")+".";
+        }
+      }
     }else if(!front&&id==="world"&&!worldLead&&!line.endsWith(".")&&line.includes("   /   ")){
       voice="";
     }
@@ -1233,7 +1251,7 @@
       if (data.energy) { run([renderEnergy]); crawlSoon(); }
     }
     if (sec !== lastSec) { lastSec = sec; if (reports) updateProgramme(t); if (network(SCENES[idx].id)) NordlNetworks.refresh(); if(TV)cueLine($("stage").dataset.scene); if (SCENES[idx].id==="world" && !report) NordlWorld.display(0,false,!paused); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth"){sunText(now);overview();} }
-    if (!paused && !report) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !document.querySelector("dialog[open]")) show(following()); }
+    if (!paused && !report) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !(TV&&window.NordlVoice?.active) && !document.querySelector("dialog[open]")) show(following()); }
     const launch = SCENES[idx].id === "launches";
     if (launch && sec !== lastLaunchCheck) {
       lastLaunchCheck = sec;
