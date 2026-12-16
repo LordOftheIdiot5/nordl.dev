@@ -31,7 +31,9 @@
   ];
   const $ = id => document.getElementById(id);
   const archiveDate = m => m.launched.slice(0,10);
-  const current = m => !!m.launched || (Date.now() >= Date.parse(m.reviewed) && Date.now() < Date.parse(m.scheduled || m.reviewBy));
+  const current = m => m.dynamic ?
+    (Date.now()-Date.parse(m.dynamic)<12*3600000 && +m.target.match(/\b20\d\d\b/)[0]>=new Date().getUTCFullYear()) :
+    !!m.launched || (Date.now() >= Date.parse(m.reviewed) && Date.now() < Date.parse(m.scheduled || m.reviewBy));
   const timing = m => m.target || (m.launched || m.scheduled).slice(0,16).replace("T"," · ") + " UTC";
   const source = m => m.source || "NASA";
   let selected, choose, cursor = 0, available;
@@ -54,6 +56,10 @@
     selected = m;
     countdown();
     available = missions.filter(current).length;
+    if (web) {
+      $("missionHint").hidden=false;
+      $("missionHint").textContent=available+" missions · Scroll to explore plans and past launches";
+    }
     $("launchType").textContent = m.launched ? "Archive  /  Liftoff" : m.scheduled ? "Scheduled  /  Subject to change" : "Planned  /  Date uncertain";
     $("launchName").textContent = m.name;
     $("launchTime").textContent = timing(m);
@@ -69,18 +75,60 @@
     [...$("launchList").children].forEach((button,i) => {
       button.hidden = !current(missions[i]);
       button.setAttribute("aria-pressed", String(missions[i] === m));
+      if (web && missions[i] === m && !$("launchList").hidden) {
+        const list=$("launchList");
+        const y=button.getBoundingClientRect().top-list.getBoundingClientRect().top;
+        if (y<0 || y+button.offsetHeight>list.clientHeight) list.scrollTop+=y;
+      }
     });
   }
-  missions.forEach(m => {
-    const b = document.createElement("button");
-    b.type = "button";
-    [m.name, m.provider, m.launched ? "Archive · " + m.launched.slice(0,4) : m.scheduled ? m.scheduled.slice(0,10) : "Planned"].forEach(value => {
-      const t = document.createElement("span"); t.textContent = value; b.append(t);
-    });
-    b.onclick = () => { if (current(m)) { select(m); choose(); } };
-    $("launchList").append(b);
+  // Web programme only. Match reviewed mission, location and rocket together.
+  const profiles = {
+    "COSI":["Cape Canaveral Space Force Station, FL",[28.5,-80.6],"Where elements form","A gamma-ray telescope will look for the signatures of elements created by stars."],
+    "JPSS-4":["Vandenberg Space Force Base, CA",[34.7,-120.6],"Weather from pole to pole","Global observations from polar orbit will help forecasters track developing weather."],
+    "NEO Surveyor":["Cape Canaveral Space Force Station, FL",[28.5,-80.6],"Searching for near-Earth objects","An infrared telescope will search for asteroids and comets passing near Earth."]
+  };
+  const web = document.body.dataset.layout==="fluid";
+  if (web) missions.push({
+    name:"NISAR", provider:"ISRO", vehicle:"GSLV", region:"Sriharikota, India", at:[13.7,80.2],
+    launched:"2025-07-30T12:10:00Z", summary:"Measuring changes on Earth",
+    detail:"India and the United States launched a radar observatory to measure how land and ice move over time.",
+    url:"https://www.nasa.gov/news-release/nasa-isro-satellite-lifts-off-to-track-earths-changing-surfaces/"
   });
+  function updatePlans(plans, calendar) {
+    if (!web) return;
+    const next = missions.filter(m=>!m.dynamic);
+    if (plans) for (const r of plans.data.items) {
+      const profile = Object.hasOwn(profiles,r.title) && profiles[r.title];
+      if (!profile || profile[0]!==r.site || r.vehicle!=="SpaceX Falcon 9") continue;
+      next.push({name:r.title, provider:"SpaceX", vehicle:"Falcon 9", region:r.site, at:profile[1],
+        target:r.window, summary:profile[2], detail:profile[3], url:r.url,
+        dynamic:plans.retrievedAt, reviewed:plans.retrievedAt.slice(0,10)});
+    }
+    const cargo=calendar?.data.items.find(m=>m.url==="https://www.nasa.gov/event/jaxa-htv-x2/");
+    if (cargo) next.push({name:"HTV-X2",provider:"JAXA",vehicle:"Station cargo",region:"Tanegashima, Japan",at:[30.4,131],
+      target:cargo.window, summary:"Cargo for the space station",
+      detail:"Japan plans to deliver scientific experiments and supplies to the crew in orbit.",
+      url:cargo.url, dynamic:calendar.retrievedAt, reviewed:calendar.retrievedAt.slice(0,10)});
+    missions.splice(0,missions.length,...next.sort(sortByTarget));
+    buttons();
+    if (selected) select(missions.find(m=>m.name===selected.name && current(m)) || missions.find(current));
+  }
+  function buttons() {
+    $("launchList").replaceChildren();
+    missions.forEach(m => {
+      const b = document.createElement("button");
+      b.type = "button";
+      [m.name, m.provider, m.launched ? "Archive · " + m.launched.slice(0,4) : m.scheduled ? m.scheduled.slice(0,10) : "Planned"].forEach(value => {
+        const t = document.createElement("span"); t.textContent = value; b.append(t);
+      });
+      b.onclick = () => { if (current(m)) { select(m); choose(); } };
+      $("launchList").append(b);
+    });
+  }
+  buttons();
   window.NordlLaunches = {
+    updatePlans,
     enter(onChoose, rotate) {
       choose = onChoose;
       const choices = missions.filter(current);

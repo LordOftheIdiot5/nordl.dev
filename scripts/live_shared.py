@@ -43,6 +43,42 @@ def xml(body):
     return ET.fromstring(body)
 
 
+def launch_plans(body, now):
+    # KSC publishes planning windows, sometimes only a year. No inferred times.
+    rows = []
+    for card in body.split('<h3 class="wp-block-heading">')[1:]:
+        if "Launch Date:" not in card:
+            continue
+        name = clean(unescape(re.sub("<[^>]*>", "", card.split("</h3>")[0])), 100)
+        info = card.split("Launch Date:", 1)[1].split("</p>")[0]
+        parts = re.split(r"<br\s*/?>\s*Launch (?:Site|Vehicle):", info)
+        window, site, vehicle = [clean(unescape(p), 110) for p in parts]
+        year = re.search(r"\b20\d\d\b", window)
+        if not year:
+            raise ValueError("unrecognized window")
+        if int(year[0]) >= now.year:
+            rows.append(dict(title=name, window=window, site=site, vehicle=vehicle,
+                             url=SOURCES["launch-plans"][1]))
+    return rows, None
+
+
+def diplomacy(body, now):
+    ns = "{http://www.w3.org/2005/Atom}"
+    feed = xml(body)
+    if "FCDO" not in feed.findtext(ns+"title", ""):
+        raise ValueError("unexpected publisher")
+    items = {}
+    for e in feed.findall(ns+"entry"):
+        url = link(e.find(ns+"link[@rel='alternate']").attrib["href"], "www.gov.uk")
+        if not url.startswith("https://www.gov.uk/government/"):
+            continue
+        updated = utc(datetime.fromisoformat(e.findtext(ns+"updated").replace("Z", "+00:00")))
+        items.setdefault(url, dict(title=clean(unescape(e.findtext(ns+"title")), 240),
+                                   updated=updated, url=url))
+    rows = sorted(items.values(), key=lambda r:r["updated"], reverse=True)[:16]
+    return rows, when(rows[0]["updated"])
+
+
 def missions(body, now):
     # NASA's hidden date can be the last second of a placeholder YEAR.
     # Only the visible date range is published. Never infer an exact launch.
@@ -69,6 +105,8 @@ def releases(body, now, host):
     for item in xml(body).findall("./channel/item")[:50]:
         url = item.findtext("link", "").strip()
         if urlsplit(url).netloc != host:
+            continue
+        if host == "ec.europa.eu" and not url.startswith("https://ec.europa.eu/commission/presscorner/detail/en/"):
             continue
         if host == "www.nasa.gov" and "/news-release/" not in url:
             continue
@@ -162,6 +200,14 @@ def news(host):
 NASA = ("NASA", "https://www.nasa.gov/nasa-brand-center/images-and-media/", "Informational facts and source links only")
 ECB = ("ECB", "https://www.ecb.europa.eu/home/disclaimer/html/index.en.html", "Free at the ECB website. Cite ECB. Identify calculations. Additional notices for paid use.")
 SOURCES = {
+    "launch-plans": (345, "https://public.ksc.nasa.gov/lspeducation/upcoming-missions/", launch_plans, *NASA),
+    "uk-diplomacy": (25, "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=foreign-commonwealth-development-office&order=updated-newest",
+                     diplomacy, "UK FCDO", "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+                     "Contains public sector information licensed under the Open Government Licence v3.0. Atom update times."),
+    "eu-releases": (25, "https://ec.europa.eu/commission/presscorner/api/rss?language=en",
+                    news("ec.europa.eu"), "European Commission", "https://creativecommons.org/licenses/by/4.0/",
+                    "European Union, CC BY 4.0. Original release titles with UTC dates and direct links."),
+
     "launch-schedule": (345, "https://www.nasa.gov/event-type/launch-schedule/", missions, *NASA),
     "space-releases": (115, "https://www.nasa.gov/feed/", news("www.nasa.gov"), *NASA),
     "fed-releases": (55, "https://www.federalreserve.gov/feeds/press_all.xml", news("www.federalreserve.gov"),
@@ -191,7 +237,18 @@ def validate(name, rows, now):
         return t==utc(when(t)) and when(t)<=now+timedelta(minutes=5)
     keys = set()
     for r in rows:
-        if name=="launch-schedule":
+        if name=="launch-plans":
+            exact(r,"title window vehicle site url")
+            key=clean(r["title"],100)
+            for field in ("window","vehicle","site"):
+                clean(r[field],110)
+            valid=r["url"]==SOURCES[name][1] and bool(re.search(r"\b20\d\d\b",r["window"]))
+        elif name=="uk-diplomacy":
+            exact(r,"title updated url")
+            clean(r["title"],240)
+            key=link(r["url"],"www.gov.uk")
+            valid=stamp(r["updated"]) and key.startswith("https://www.gov.uk/government/")
+        elif name=="launch-schedule":
             exact(r,"title window url")
             clean(r["title"],130)
             clean(r["window"],70)
@@ -201,7 +258,8 @@ def validate(name, rows, now):
             exact(r,"title published url")
             clean(r["title"],240)
             key=link(r["url"],urlsplit(SOURCES[name][1]).hostname)
-            valid=stamp(r["published"])
+            valid=stamp(r["published"]) and (name!="eu-releases" or
+                  key.startswith("https://ec.europa.eu/commission/presscorner/detail/en/"))
         elif name=="euro-rates":
             exact(r,"day currency rate previousDay previous")
             key=r["currency"]

@@ -79,6 +79,9 @@ For a Nordl website or report renderer, read [the public catalog](https://nordl.
 
 | Feed | Minimum interval in minutes | Output and limits |
 |---|---:|---|
+| uk-diplomacy | 25 | [FCDO](https://www.gov.uk/government/organisations/foreign-commonwealth-development-office) via GOV.UK Atom. Titles, direct links and update times under [OGL v3](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). These timestamps can represent amendments. |
+| eu-releases | 25 | [Commission Press Corner RSS](https://ec.europa.eu/commission/presscorner/api/rss?language=en). Original titles, UTC dates and links credited to the European Union under [CC BY 4.0](https://commission.europa.eu/legal-notice_en). |
+| launch-plans | 345 | [NASA Launch Services](https://public.ksc.nasa.gov/lspeducation/upcoming-missions/) mission, site, vehicle and published planning window. Informational facts with a source link. |
 | launch-schedule | 345 | [NASA schedule](https://www.nasa.gov/event-type/launch-schedule/) with visible windows and source links. Hidden timestamps are often placeholders. No inferred launch time or outcome. |
 | space-releases | 115 | [NASA](https://www.nasa.gov/feed/) official release links and titles only, as available in the general feed. |
 | ecb-releases | 55 | [ECB](https://www.ecb.europa.eu/rss/press.html) release titles and links. |

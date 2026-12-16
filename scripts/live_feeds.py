@@ -783,6 +783,12 @@ def run(out_dir, only=None, force=False, now=None, collectors=COLLECTORS):
         if name in shared.SOURCES:
             entry.update(LICENCES[name], schema="nordl.live.%s.v1" % name,
                          minimumMinutes=min_age, section="records")
+        if not force and name in shared.SOURCES and (entry.get("errors") or {}).get("records") == "HTTP 429":
+            attempt = parse_time(entry["lastAttemptAt"])
+            if timedelta(0) <= now - attempt < timedelta(hours=6):
+                entry["skipped"] = "rate limited, retry after six hours"
+                feeds_index[name] = entry
+                continue
         last_ok = previous and previous.get("retrievedAt")
         if not force and last_ok and now - parse_time(last_ok) < timedelta(minutes=min_age):
             entry["skipped"] = "younger than %d min" % min_age

@@ -76,3 +76,11 @@ The music control starts the 48-second original Polar Light loop only on request
 ## Part 3D · Shared web data
 
 The interactive website adds `?scene=brief` and the NASA schedule button in Space. Scrolling or choosing a view pauses rotation. The existing fixed and OBS programs stay at five scenes and skip the new feeds entirely. See [the shared catalog and reuse rules](../docs/NORDL-LIVE-FEEDS.md#shared-web-feeds--part-3d). The browser replay now loads the shared projections as well as the original ten inputs.
+
+## Part 3E · Web programme
+
+The headline strip alternates dated Commission and UK foreign affairs updates during playback. These are official statements. A statement, article count or countdown cannot trigger a map report. The programme excludes retained headlines and stops using the news strip when the feed is older than two hours or the update is older than two days. Shared HTTP 429 responses defer normal retries for six hours.
+
+The Earth map can take over the default programme for 18 seconds for a USGS-reviewed earthquake of M6.5 or above within 90 minutes of origin. Both the observation and retrieval must be current within 45 minutes. The programme remembers the previous scene and camera. A change to the reviewed observation or loss of current data ends the report. A revision needs a magnitude change of at least 0.3 and a newer timestamp to repeat. The three-minute cooldown and event memory are local to this page session. Viewers can disable these interruptions, pause, or open a manual map review from Brief. Custom programmes, pinned scenes and fixed output never interrupt automatically.
+
+Space links NASA's calendar with launch services data. Only reviewed combinations of mission, site and vehicle get a globe profile. Additional NASA plans remain in the schedule. Plans older than 12 hours are excluded from automatic profiles. There is no inference of liftoff, global completeness or video rights.

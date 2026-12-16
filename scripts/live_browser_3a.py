@@ -8,6 +8,7 @@ import mimetypes
 import live_shared
 from pathlib import Path
 from urllib.parse import urlsplit
+from urllib.error import HTTPError
 from urllib.request import urlopen, Request
 from concurrent.futures import ThreadPoolExecutor
 from playwright.sync_api import sync_playwright
@@ -73,7 +74,7 @@ def test_browser(docs, shots):
             assert page.evaluate("NordlLive.status().every(s=>s.cards.every(id=>document.getElementById(id)))")
             scenes = ["earth","energy","markets","commodities","launches"]
             if not fixed:
-                page.wait_for_function("Object.keys(NordlBrief.meta).length===9")
+                page.wait_for_function("Object.keys(NordlBrief.meta).length===NordlBrief.names.length")
                 assert page.locator("#calendarButton").get_attribute("hidden") is None
                 page.locator("#dots button").last.click()
                 assert page.locator("#stage").get_attribute("data-scene")=="brief"
@@ -206,6 +207,61 @@ def test_browser(docs, shots):
                 assert page.evaluate("Object.values({...NordlLive.meta,...NordlLayers.meta}).every(m=>m.ok)")
                 print("HTTP failures, malformed JSON objects, partial feeds, misaligned slots and recovery passed",flush=True)
             page.close()
+        # Rehearse only against in-memory projections. A synthetic report never reaches a public asset.
+        page=browser.new_page(viewport={"width":1440,"height":900})
+        page.route("**/*",route)
+        page.on("pageerror",lambda error:errors.append(str(error)))
+        page.goto(ORIGIN+"live/?dwell=90")
+        page.wait_for_function("window.NordlReports && NordlLayers.meta.earthquakes?.ok && !document.getElementById('dispatch').hidden")
+        page.locator("#pause").click()
+        page.evaluate("""()=>{
+            const section=NordlLayers.feeds.earthquakes.sections.m25Day;
+            const iso=ms=>new Date(Date.now()-ms).toISOString().slice(0,19)+'Z';
+            window.sample=(fields={},status='ok')=>{
+              const q={id:'test0001',url:'https://earthquake.usgs.gov/earthquakes/eventpage/test0001',
+                lat:28,lon:-95,depthKm:19,mag:6.7,time:iso(420000),updated:iso(60000),
+                status:'reviewed',place:'Rehearsal only',...fields};
+              NordlLayers.feeds.earthquakes.sections.m25Day={...section,status,
+                observedAt:iso(10000),retrievedAt:iso(5000),data:{items:[q]}};
+              return NordlReports.pick(NordlReports.reviewed());
+            };
+            for(const fields of [{mag:6.4},{status:'automatic'},{time:iso(7200000)},{updated:iso(-60000)},
+                                 {url:'https://example.org/'},{lat:92}]){
+              if(sample(fields)) throw Error('unsafe interruption');
+            }
+            if(sample({},'carried') || !sample()) throw Error('freshness gate');
+        }""")
+        page.wait_for_timeout(1300)
+        assert page.locator("#stage").get_attribute("data-scene")=="earth"
+        page.locator("#interruptions").click()
+        page.locator("#pause").click()
+        page.wait_for_timeout(1300)
+        assert page.locator("#stage").get_attribute("data-scene")=="earth"
+        page.locator("#interruptions").click()
+        page.wait_for_selector("#scene-report.on .locked",timeout=9000)
+        assert "6.7" in page.locator("#reportMagnitude").inner_text()
+        if shots:
+            page.screenshot(path=str(shots/"rehearsal-1440.png"))
+        page.wait_for_selector("#scene-earth.on #globeBox",timeout=23000)
+        assert page.evaluate("!NordlReports.pick(NordlReports.reviewed())")
+        page.set_viewport_size({"width":390,"height":844})
+        page.locator("#dots button").last.click()
+        page.locator("#wireFilter").click()
+        assert page.locator("#worldWire a").count()>0
+        page.locator("#mapReview").click()
+        page.wait_for_selector("#scene-report.on .locked")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+        if shots:
+            page.screenshot(path=str(shots/"rehearsal-390.png"),full_page=True,style="footer.crawl{position:static!important}")
+        page.evaluate("sample({status:'automatic'})")
+        page.wait_for_selector("#scene-brief.on",timeout=4000)
+        page.evaluate("sample()")
+        page.locator("#mapReview").click()
+        page.locator("#reportReturn").click()
+        assert page.locator("#stage").get_attribute("data-scene")=="brief"
+        assert page.locator("#pause").get_attribute("aria-label")=="Resume rotation"
+        page.close()
+        print("Map priority, freshness, pause, opt-out, zoom, timed return and withdrawal passed",flush=True)
         page=browser.new_page(viewport={"width":1920,"height":1080})
         page.route("**/*",route)
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -248,4 +304,11 @@ if __name__=="__main__":
         args.screenshots.mkdir(exist_ok=True)
     with ThreadPoolExecutor(5) as pool:
         urls=URLS+list(SHARED.values())
-        test_browser(dict(zip(urls,pool.map(grab,urls))),args.screenshots)
+        def optional_volume(url):
+            try:
+                return grab(url)
+            except HTTPError as exc:
+                if url==SHARED["news-volume"] and exc.code==404:
+                    return b"{}"
+                raise
+        test_browser(dict(zip(urls,pool.map(optional_volume,urls))),args.screenshots)

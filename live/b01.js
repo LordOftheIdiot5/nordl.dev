@@ -21,9 +21,9 @@
     {id: "launches", kicker: "SPACE", title: "Space launches", feeds: [], cards: ["launchCard", "launchList"]}
   ];
   if (webBrief) {
-    LIBRARY.find(s=>s.id==="launches").feeds.push("launch-schedule");
+    LIBRARY.find(s=>s.id==="launches").feeds.push("launch-schedule","launch-plans");
     LIBRARY.push({id:"brief", kicker:"WORLD", title:"World brief",
-      feeds:webBrief.names.filter(n=>n!=="launch-schedule"),
+      feeds:webBrief.names.filter(n=>!n.startsWith("launch-")),
       cards:["worldWire","worldFx","worldInflation","worldWeather","worldVolume"]});
   }
   // A preset orders existing scenes only. Pinning a scene keeps the original controls.
@@ -142,7 +142,7 @@
     lastRefresh = Date.now();
     const jobs = Object.keys(FEEDS).map(k => load(k).then(() => { run(RENDERS[k]()); crawlSoon(); }));
     if (window.NordlLayers) jobs.push(NordlLayers.refresh(crawlSoon));
-    if (webBrief) jobs.push(webBrief.refresh().then(crawlSoon));
+    if (webBrief) jobs.push(webBrief.refresh().then(()=>{ reports?.wire(webBrief,paused); crawlSoon(); }));
     pending = Promise.all(jobs).finally(() => { pending = null; });
     return pending;
   }
@@ -556,11 +556,12 @@
 
   /* ---------- crawl ---------- */
   function headline() {
+    if (report) return;
     const name = SCENES[idx].id;
     let lead = "";
     if (name === "brief") {
       webBrief.renderSignals();
-      lead = "Central banks, space and weather · Dated source reports";
+      lead = "World news · Official updates, markets and weather";
     }
     if (name === "earth") lead = window.NordlLayers?.quakeLead() || "";
     if (name === "launches") lead = NordlLaunches.lead();
@@ -655,6 +656,98 @@
   dots.innerHTML = SCENES.map((s, k) => '<li title="' + s.title + '" data-k="' + k + '"><i></i>' + (FIXED ? "" : '<button type="button" aria-label="' + s.title + '">' + labels[s.id] + '</button>') + '</li>').join("");
   // Ordinary pages: a tap on a scene bar, a swipe or the controls changes scene and pauses the rotation, so a
   // reader is not moved on mid-scroll. OBS output has no controls and keeps rotating.
+  // Suspend the current scene in place, including the selected mission, camera and dwell time.
+  let report=null;
+  const reports=webBrief && window.NordlReports;
+  let automatic=!!reports && !P.has("scene") && !P.has("program");
+  function focusMap(q,auto) {
+    if (!earth?.ready || report) return;
+    const scene=SCENES[idx];
+    report={q,auto,entered:performance.now(),parent:globeBox.parentElement,sibling:globeBox.nextSibling,
+      scroll:scrollY,lat:earth.lat,lon:earth.lon,scale:earth.opts.scale};
+    reports.render(q,auto);
+    $("scene-"+scene.id).classList.remove("on");
+    $("scene-report").prepend(globeBox);
+    $("scene-report").classList.add("on");
+    $("stage").dataset.scene="report";
+    $("sceneKicker").textContent="USGS";
+    $("sceneTitle").textContent=auto?"Earthquake update":"Map review";
+    $("leadFact").textContent=q.place;
+    $("dispatch").hidden=true;
+    $("reportReturn").textContent="Return to "+scene.title;
+    sizeGlobe();
+    scrollTo({top:0,behavior:"instant"});
+    if (!auto) $("reportReturn").focus({preventScroll:true});
+  }
+  function returnToScene() {
+    if (!report) return;
+    const r=report, scene=SCENES[idx];
+    report=null;
+    globeBox.classList.remove("locked");
+    r.parent.insertBefore(globeBox,r.sibling);
+    earth.lat=r.lat; earth.lon=r.lon; earth.opts.scale=r.scale;
+    $("scene-report").classList.remove("on");
+    $("scene-"+scene.id).classList.add("on");
+    $("stage").dataset.scene=scene.id;
+    $("sceneKicker").textContent=scene.kicker;
+    $("sceneTitle").textContent=scene.title;
+    if (!paused) started+=performance.now()-r.entered;
+    sizeGlobe();
+    if (scene.id==="earth") drawEarth(new Date(),0);
+    if (scene.id==="launches") drawLaunch(new Date(),0);
+    headline();
+    reports.wire(webBrief,paused);
+    if (!r.auto && !$("mapReview").hidden) $("mapReview").focus({preventScroll:true});
+    scrollTo({top:r.scroll,behavior:"instant"});
+  }
+  function drawReport(now,dt) {
+    const {lat,lon}=report.q;
+    const f=STILL?1:1-Math.exp(-dt/300);
+    const delta=((lon-earth.lon)%360+540)%360-180;
+    earth.lon+=delta*f;
+    earth.lat+=(lat-earth.lat)*f;
+    earth.opts.scale+=(.78-earth.opts.scale)*f;
+    earth.draw(now);
+    globeBox.classList.toggle("locked",Math.abs(delta*(1-f))+Math.abs(earth.lat-lat)<.1);
+  }
+  function updateProgramme(t) {
+    const rows=reports.reviewed(), btn=$("mapReview");
+    btn.hidden=!rows.length || !earth?.ready;
+    if (!btn.hidden) btn.textContent="Map · M"+rows[0].mag.toFixed(1)+" quake";
+    if (report) {
+      const {q,entered,auto}=report;
+      const current=rows.find(x=>x.id===q.id);
+      if (!current || current.updated!==q.updated || current.mag!==q.mag ||
+          current.lat!==q.lat || current.lon!==q.lon || (auto && t-entered>=18000)) returnToScene();
+    } else if (automatic && !paused && earth?.ready && !document.hidden && scrollY<=45 &&
+               !document.querySelector("dialog[open],.nsm-live[open]")) {
+      const q=reports.pick(rows);
+      if (q) focusMap(q,true);
+    }
+    if (!report) reports.wire(webBrief,paused);
+    const upcoming=SCENES[(idx+1)%SCENES.length].title;
+    const seconds=ms=>Math.max(0,Math.ceil(ms/1000))+"s";
+    $("nextScene").textContent=report ? (report.auto?"Resuming in "+seconds(18000-t+report.entered):"Map review") :
+      paused?"Paused":"Next · "+upcoming+" · "+seconds(DWELL-t+started);
+  }
+  if (reports) {
+    $("programme").hidden=false;
+    $("interruptions").hidden=!automatic;
+    $("interruptions").onclick=()=>{
+      automatic=!automatic;
+      $("interruptions").setAttribute("aria-pressed",String(automatic));
+      $("interruptions").textContent=automatic?"Map alerts on":"Map alerts off";
+      if (!automatic && report?.auto) returnToScene();
+    };
+    $("mapReview").onclick=()=>{
+      const q=reports.reviewed()[0];
+      if (!q) return;
+      if (!paused) $("pause").click();
+      focusMap(q,false);
+    };
+    $("reportReturn").onclick=returnToScene;
+    addEventListener("keydown",e=>{ if(e.key==="Escape" && report) returnToScene(); });
+  }
   function manual(i) {
     if (!FIXED && !paused) $("pause").click();
     show(i);
@@ -668,6 +761,7 @@
     if (Math.abs(dx) > 70 && Math.abs(dx) > 1.6 * Math.abs(dy)) manual(idx + (dx < 0 ? 1 : -1));
   }, {passive: true});
   function show(i) {
+    returnToScene();
     idx = (i + SCENES.length) % SCENES.length; started = performance.now();
     const s = SCENES[idx];
     if (paused) pausedAt = started;
@@ -698,7 +792,7 @@
   }
   $("prev").onclick = () => manual(idx - 1);
   $("next").onclick = () => manual(idx + 1);
-  $("pause").onclick = () => { paused = !paused; if (paused) pausedAt = performance.now(); else started += performance.now() - pausedAt; $("pause").textContent = paused ? "▶︎" : "❚❚"; $("pause").setAttribute("aria-label", paused ? "Resume rotation" : "Pause rotation"); };
+  $("pause").onclick = () => { returnToScene(); paused = !paused; if (paused) pausedAt = performance.now(); else started += performance.now() - pausedAt; $("pause").textContent = paused ? "▶︎" : "❚❚"; $("pause").setAttribute("aria-label", paused ? "Resume rotation" : "Pause rotation"); };
   addEventListener("keydown", e => {
     if (e.defaultPrevented || e.target.closest?.("button, input, select, textarea, dialog, a") || document.querySelector("dialog[open]")) return;
     if (e.key === "ArrowRight") manual(idx + 1); else if (e.key === "ArrowLeft") manual(idx - 1); else if (e.key === " ") { e.preventDefault(); $("pause").click(); } });
@@ -729,8 +823,8 @@
       hour = Math.floor(sec / 3600);
       if (data.energy) { run([renderEnergy]); crawlSoon(); }
     }
-    if (sec !== lastSec) { lastSec = sec; $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth") sunText(now); }
-    if (!paused) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !document.querySelector("dialog[open]")) show(idx + 1); }
+    if (sec !== lastSec) { lastSec = sec; if (reports) updateProgramme(t); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth") sunText(now); }
+    if (!paused && !report) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !document.querySelector("dialog[open]")) show(idx + 1); }
     const launch = SCENES[idx].id === "launches";
     if (launch && sec !== lastLaunchCheck) {
       lastLaunchCheck = sec;
@@ -739,8 +833,8 @@
         renderCrawl();
       }
     }
-    if ((launch || SCENES[idx].id === "earth") && globeVisible && (!tier || t - lastEarth >= 1000 / tier.fps - 4)) {
-      const a = performance.now(); (launch ? drawLaunch : drawEarth)(now, Math.min(250, t - (lastEarth || t))); lastEarth = t; adapt(performance.now() - a);
+    if ((report || launch || SCENES[idx].id === "earth") && globeVisible && (!tier || t - lastEarth >= 1000 / tier.fps - 4)) {
+      const a = performance.now(); (report ? drawReport : launch ? drawLaunch : drawEarth)(now, Math.min(250, t - (lastEarth || t))); lastEarth = t; adapt(performance.now() - a);
     }
     requestAnimationFrame(frame);
   }
