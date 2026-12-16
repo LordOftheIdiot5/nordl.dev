@@ -272,3 +272,23 @@ Fixed OBS does not enable these controls or receive the TV news feed.
 The private Stockwatch company maps and signed-in dashboards are separate.
 Do not infer a supplier relationship or financial exposure from sector
 similarity. No dependency on unreleased company, widget or account data.
+
+## Part 3V - Shared data and delivery timing
+
+The web player reads existing public projections. Compare observation times
+as well as collection times. Keep dated, last valid observations on failures.
+EIA readings older than 72 hours carry a last available label. The Brent
+chart must end on the same date and value as the reported observation.
+
+Use an explicit company mention in eligible topics and a unique public
+directory match. A Cboe Europe price pair is market context only. If the
+pair is missing, show the listing venue alone. No geographic exposure,
+supplier, or causation inference. The TV strips reuse the grid and Cboe
+samples already in the player. No private dashboard dependency.
+
+Time a report from its original publication to visible fact and explanation
+in the current tab. Where the first matching feed receipt is known, split
+that interval into desk check, delivery to the tab, and presentation delay.
+Keep up to 256 arrival records in memory for 30 minutes. A publisher link
+alone does not qualify. Civil transport and outage explanations in the
+dated briefing cannot trigger a breaking interruption.

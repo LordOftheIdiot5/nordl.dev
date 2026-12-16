@@ -321,6 +321,8 @@
     $("weatherStory").setAttribute("aria-pressed",String(storm));
     $("focusControls").hidden=!web || !r;
     $("previousStory").disabled=$("nextStory").disabled=list.length<2;
+    // The story can stay the same while a newer market or fuel file arrives.
+    if(web)window.NordlLive?.storyEvidence?.($("storyEvidence"),r);
     const key=JSON.stringify([r,index,list.length]);
     if(key===lastKey) return;
     lastKey=key; start=performance.now();
@@ -461,6 +463,10 @@
     if(toll&&r.place)return ["In "+r.place+", the reported death toll from "+toll[1]+" has risen to "+toll[2]+".",
       "That’s the total reported after "+toll[3]+", including deaths counted earlier."];
     if(t.length>170||!/[.!?]$/.test(t)||r.topic==="Armed conflicts and attacks")return null;
+    if(/\b(?:suspends?|suspended|suspending) (?:all )?(?:passenger )?(?:flights|ferry services|rail services|train services)\b/i.test(t)&&!/\b(?:may|could|might|plans?|not|never|if|unless|expected|proposes?)\b/i.test(t))
+      return [t,"For passengers, the next update to watch is when the operator confirms services can resume."];
+    if(/\b(?:power outages?|power cuts?|without electricity)\b/i.test(t)&&/\b(?:homes|customers|households)\b/i.test(t))
+      return [t,"The number of homes or accounts affected can differ from the number of people without power."];
     if(/\bvote to elect \d+ members\b/i.test(t))return [t,"Voters are choosing representatives. The result is still to be reported in this briefing."];
     if(/\bbringing the death toll\b/.test(t))return [t,"The total includes the deaths just reported."];
     return [t,""];

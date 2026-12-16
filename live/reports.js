@@ -99,13 +99,16 @@
       $("screenDelay").textContent=values.length?"Post to screen · Fact + context within 2 min · "+["Reported","Breaking","Corroborated"].map(stats).join(" · "):
         "Already posted when this tab opened · "+seconds+" s old at first display";
       if(!inSession)return;
-      const check=Date.parse(item.checked);
-      const split=check>=start&&check<=seen?" · To desk "+Math.ceil((check-start)/1000)+" s · To screen "+Math.ceil((seen-check)/1000)+" s":"";
+      const arrival=window.NordlBrief?.arrival?.(url);
+      const measured=arrival?.posted===start&&arrival.received<=seen;
+      const check=measured?arrival.check:Date.parse(item.checked);
+      const split=measured?" · Desk "+Math.round((check-start)/1000)+" s · Delivery "+
+        Math.round((arrival.received-check)/1000)+" s · Presentation "+Math.round((seen-arrival.received)/1000)+" s":"";
       const li=document.createElement("li"),a=document.createElement("a");
       a.href=url;a.textContent=title;a.target="_blank";a.rel="noopener noreferrer";
       const clock=t=>new Date(t).toISOString().slice(11,19);
       li.append(a,document.createElement("br"),status+" · "+seconds+" s · Post "+clock(stamp)+
-        (Number.isFinite(Date.parse(item.checked))?" · Check "+clock(item.checked):"")+" · Screen "+clock(seen)+" UTC"+split);
+        (Number.isFinite(check)?" · Check "+clock(check):"")+" · Screen "+clock(seen)+" UTC"+split);
       const list=$("proofList");list.prepend(li);
       if(list.children.length>100)list.lastChild.remove();
     }));

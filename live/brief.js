@@ -59,7 +59,10 @@
           !["ok","carried"].includes(s?.status) || !recent(s.retrievedAt) ||
           (s.observedAt!==null && !recent(s.observedAt)) ||
           !Array.isArray(rows) || (!rows.length && !["us-weather","news-desk"].includes(name)) || rows.length>128 ||
-          !rows.every(r=>valid(name,r)) || (feeds[name] && s.retrievedAt<feeds[name].retrievedAt))
+          !rows.every(r=>valid(name,r)) ||
+          (feeds[name] && Date.parse(s.retrievedAt)<Date.parse(feeds[name].retrievedAt)) ||
+          (name!=="news-desk"&&feeds[name]?.observedAt&&
+            (!s.observedAt||Date.parse(s.observedAt)<Date.parse(feeds[name].observedAt))))
         throw Error("Rejected");
       if (["oslo-flights","baltic-ships","news-desk"].includes(name) && !recent(s.observedAt)) throw Error("Missing timestamp");
       feeds[name]={...s,credit:d.attribution,interrupt:d.use.automaticInterrupt===true};
@@ -261,8 +264,8 @@
       v.append(link("https://eonet.gsfc.nasa.gov/","NASA EONET ↗"));
     }
     if(a){
-      v.append(node("strong",a.articles+" of "+a.total+" articles","coverage-count"));
       const old=retained("news-volume") || age(a.interval)>2;
+      v.append(node("strong",(old?"Last available · ":"")+a.articles+" of "+a.total+" articles","coverage-count"));
       note(v,(old?"Older sample · ":"Sample · ")+time(a.interval)+" · 15-minute interval",old);
       note(v,"Articles matching earthquake, flooding or wildfire in one reported interval. Coverage may have gaps.");
     } else note(v,"No coverage sample available.");
@@ -302,6 +305,19 @@
   }
   const elapsedGB=t=>(Date.now()-Date.parse(t))/60000;
   let inFlight=false,lastAt=0,lastPress=0,ships=[],fastUntil=0;
+  // Retain first arrival, not a later re-check. Only public IDs and timings
+  // for visible reports in this tab, never post bodies or browsing history.
+  const arrivals=new Map();
+  function noteArrivals(items,check,received){
+    for(const [url,t] of arrivals)if(received-t.received>1800000)arrivals.delete(url);
+    for(const item of items){
+      if(!item.decision&&!item.summary||!NordlWorld.direct(item))continue;
+      if(arrivals.has(item.url))continue;
+      const posted=Date.parse(item.indexed);
+      if(posted<=check&&check<=received)arrivals.set(item.url,{check,received,posted});
+    }
+    while(arrivals.size>256)arrivals.delete(arrivals.keys().next().value);
+  }
   function mark(){
     const host=by("deskClock"), feed=feeds["news-desk"];
     if(!host)return;
@@ -371,6 +387,7 @@
         !s.items.every(r=>valid(name,r)&&Date.parse(r.indexed)<=Date.parse(s.observedAt)))throw Error("Bad sample");
       if(v.at===lastAt&&pressAt===lastPress&&feeds[name]?.fast&&meta[name]?.ok)return;
       if(!feeds[name]?.press&&Date.parse(feeds[name]?.observedAt)>Date.parse(s.observedAt))return;
+      if(direct)noteArrivals(press.items,pressAt,now);
       lastAt=v.at;lastPress=pressAt;fastUntil=(direct?pressAt:v.at)+125000;
       feeds[name]={status:"ok",fast:true,press:direct,interrupt:true,observedAt:s.observedAt,retrievedAt:s.retrievedAt,data:{items:s.items}};
       meta[name]={ok:true,carried:false};
@@ -419,7 +436,7 @@
     window.addEventListener("nordl-desk-ready",align);
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll();});
   }
-  window.NordlBrief={investigations:()=>investigations&&Date.now()-investigations.checked<86400000?investigations:null,taiwan:()=>taiwan,meta,feeds,names,news,start,liveShips,liveAir,gbGrid,shipWeather,shipHour,renderCalendar,renderSignals,
+  window.NordlBrief={arrival:url=>arrivals.get(url),investigations:()=>investigations&&Date.now()-investigations.checked<86400000?investigations:null,taiwan:()=>taiwan,meta,feeds,names,news,start,liveShips,liveAir,gbGrid,shipWeather,shipHour,renderCalendar,renderSignals,
     async refresh() {
       await Promise.all(names.map(load));
       const fresh = name => retained(name) ? null : feeds[name];

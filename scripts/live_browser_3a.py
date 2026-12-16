@@ -352,6 +352,29 @@ def test_browser(docs, shots):
         page.goto(ORIGIN+"live/?tv=1&dwell=90")
         page.wait_for_function("window.NordlLive && NordlBrief.feeds['news-desk']?.fast")
         assert page.locator("#tvBand").is_visible()
+        page.wait_for_function("NordlLive.data.listings && NordlLive.data.econ")
+        # No relationship or impact claim from a place, a partial token or an
+        # expired story. Render only an exact, unambiguous directory match.
+        assert page.evaluate("""()=>{
+          const el=document.createElement("div");
+          const data=NordlLive.data;
+          const original=data.listings;
+          data.listings={...original,generated:"fixture",records:[{name:"Nokia",id:"test",mic:"XHEL"}]};
+          try{
+            const draw=(title,topic="Business",old=false)=>NordlLive.storyEvidence(el,{title,topic,old});
+            draw("Nokia announced an update");
+            if(el.hidden||!el.innerText.includes("Nokia")||!el.innerText.includes("XHEL"))return false;
+            draw("Nokian reports results");
+            if(!el.hidden)return false;
+            draw("Nokia announced an update","Business",true);
+            if(!el.hidden)return false;
+            draw("Nokia","Flooding");
+            if(!el.hidden)return false;
+            draw("Exports resumed","Oil exports");
+            const brent=data.econ.series.find(s=>s.key==="eia:RBRTE");
+            return !el.hidden&&el.textContent.includes(brent.period)&&!!el.querySelector("svg");
+          }finally{data.listings=original;}
+        }""")
         assert page.locator("#glView,#cityGrid").count()==0
         assert page.evaluate("NordlBrief.liveShips().length===1 && !NordlWorld.nextBulletin()")
         page.evaluate("NordlLayers.meta.earthquakes={ok:false}")
@@ -438,6 +461,7 @@ def test_browser(docs, shots):
         assert page.evaluate("!NordlWorld.nextBulletin()")
         assert page.evaluate("NordlBrief.feeds['news-desk'].press==='1/60' && NordlWorld.newsroom()[0].meaning.includes('port authority')")
         assert page.locator("#tvFlag").inner_text().lower()=="reported"
+        assert page.evaluate("url=>NordlBrief.arrival(url)?.check>0",pulse["url"])
         assert page.locator("#narrate").is_visible()
         page.wait_for_function("document.querySelector('#screenDelay').innerText.includes('screen') || document.querySelector('#screenDelay').innerText.includes('display')")
         assert "port authority" in page.locator("#tvWhy").inner_text()
