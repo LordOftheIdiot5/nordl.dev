@@ -14,7 +14,6 @@ import statistics
 import sys
 import urllib.request
 from datetime import date, datetime, timezone
-from email.utils import parsedate_to_datetime
 from html import escape
 
 SOURCES = {
@@ -65,33 +64,11 @@ def finding(fid, domain, observed, title, fact, score, sources, context=None, en
             "context": context, "score": round(float(score), 3), "sources": sources, "entities": list(entities)}
 
 
-def clean(text):
-    """Collapse whitespace and drop invisible characters from source headlines."""
-    if not isinstance(text, str):
-        return None
-    text = "".join(ch for ch in text if ch not in "\u200b\u200c\u200d\u2060\ufeff")
-    return " ".join(text.split()) or None
-
-
 def robust_sd(values):
     """Spread of typical moves: median absolute deviation, so one old spike does not hide new ones."""
     med = statistics.median(values)
     mad = statistics.median(abs(v - med) for v in values) * 1.4826
     return mad or statistics.pstdev(values)
-
-
-def pub_date(value):
-    """Date (UTC) of an ISO or RFC 2822 timestamp, or None."""
-    if not isinstance(value, str) or not value:
-        return None
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc).date().isoformat()
-    except ValueError:
-        pass
-    try:
-        return parsedate_to_datetime(value).astimezone(timezone.utc).date().isoformat()
-    except (TypeError, ValueError):
-        return None
 
 
 # ---------------------------------------------------------------- Stockwatch
@@ -103,18 +80,9 @@ def stock_findings(sig):
     market = sig.get("marketPct")
     rows = [c for c in sig.get("companies") or [] if c.get("date") == session and c.get("priceStatus") == "reported"
             and not c.get("thin") and num(c.get("changePct"))]
-    alerts = sig.get("alerts") or []
-    out, used_alerts = [], set()
-
-    def same_day_story(c):
-        # Only issuer disclosures and news Stockwatch rated highly material (3); level-2 news is mostly brand chatter.
-        cands = [a for a in alerts if a.get("ticker") == c["ticker"] and pub_date(a.get("published")) == session
-                 and (a.get("kind") == "disclosure" or (a.get("material") or 0) >= 3)]
-        cands += [s for s in c.get("stories") or [] if pub_date(s.get("published")) == session
-                  and (s.get("kind") == "disclosure" or (s.get("material") or 0) >= 3)]
-        cands.sort(key=lambda a: (a.get("kind") != "disclosure", -(a.get("material") or 0)))
-        return cands[0] if cands else None
-
+    # Public aggregate only. Alerts and stories have independent reuse terms.
+    # Reviewed filings enter outside this feed and never enter its public JSON.
+    out = []
     for c in rows:
         z, rv = c.get("excessSigma"), c.get("rvol")
         if not num(z):
@@ -126,21 +94,11 @@ def stock_findings(sig):
         mkt = f" while the median company moved {market:+.2f}%" if num(market) else ""
         fact = (f'{c["name"]} ({c.get("exchange", "?")}) closed {c["changePct"]:+.2f}% on {session}{mkt}. '
                 f"That is {z:+.1f}σ from its usual day{vol}.")
-        ctx, srcs = None, [{"label": "Stockwatch", "url": STOCKWATCH}]
-        story = same_day_story(c)
-        if story:
-            head = clean(story.get("english")) or clean(story.get("headline"))
-            if head:
-                ctx = (f'Reported the same day: "{head}" ({story.get("publisher") or "source"}). '
-                       "Same timing only; not shown to be the cause.")
-                if isinstance(story.get("url"), str) and story["url"].startswith("https://"):
-                    srcs.append({"label": story.get("publisher") or "Report", "url": story["url"]})
-                if story.get("key"):
-                    used_alerts.add(story["key"])
+        srcs = [{"label": "Stockwatch", "url": STOCKWATCH}]
         score = min(abs(z), 8) / STOCK_SIGMA * (1 + min(rv, 10) / 10)
         out.append(finding(f'stock-move:{c["ticker"]}:{session}', "Markets", session,
                            f'{c["name"]} {"jumped" if z > 0 else "fell"} {abs(c["changePct"]):.1f}%',
-                           fact, score, srcs, ctx, [c["ticker"]]))
+                           fact, score, srcs, entities=[c["ticker"]]))
 
     sectors = {}
     for c in rows:
@@ -160,26 +118,6 @@ def stock_findings(sig):
             out.append(finding(f"sector-spread:{session}", "Markets", session, f"{top} led, {low} lagged",
                                fact, spread / 2, [{"label": "Stockwatch sectors", "url": STOCKWATCH}]))
 
-    issuers = {}
-    for a in alerts:
-        if a.get("kind") != "disclosure" or (a.get("material") or 0) < 3 or a.get("key") in used_alerts:
-            continue
-        head = clean(a.get("english")) or clean(a.get("headline"))
-        if pub_date(a.get("published")) != session or not head:
-            continue
-        issuers.setdefault(a.get("ticker") or a.get("name") or head, []).append((head, a))
-    for who, items in issuers.items():
-        a0 = items[0][1]
-        name = a0.get("name") or a0.get("ticker") or "Issuer"
-        srcs = [{"label": "Stockwatch", "url": STOCKWATCH}]
-        for _, a in items[:3]:
-            if isinstance(a.get("url"), str) and a["url"].startswith("https://"):
-                srcs.append({"label": a.get("publisher") or "Disclosure", "url": a["url"]})
-        heads = " · ".join(h for h, _ in items[:3])
-        title = name if len(items) == 1 else f"{name}: {len(items)} disclosures"
-        out.append(finding("disclosure:" + "+".join(sorted(str(a.get("key")) for _, a in items)), "Company disclosures", session, title,
-                           f'{heads} ({a0.get("publisher") or "issuer disclosure"}, {session}).', 1.0 + 0.1 * min(len(items), 3), srcs,
-                           "Company announcement; price effect not assessed.", [a0["ticker"]] if a0.get("ticker") else []))
     return out, []
 
 
@@ -331,6 +269,8 @@ def build(edition, loader=fetch_json, previous=None):
             except Exception as exc:
                 gaps.append(f"{name} findings failed validation ({type(exc).__name__}); none shown.")
     chosen, repeats, seen = rank(found, previous, edition)
+    # Do not carry previous third-party alert keys into another public edition.
+    seen = [pair for pair in seen if not pair[0].startswith("disclosure:")]
     return {"schema": 1, "edition": edition, "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "findings": chosen, "candidates": len(found), "repeatsDropped": repeats, "gaps": gaps,
             "sources": status, "seen": seen}
@@ -348,16 +288,16 @@ def render(doc):
         cards.append(f'<article class="ic-lead ic-finding" data-finding="{e(f["id"])}"><div class="ic-tag">{e(f["domain"])} · {e(f["observed"])}</div>'
                      f'<h3>{e(f["title"])}</h3><div class="ic-fact">{e(f["fact"])}</div>{ctx}<div class="ic-links">{links}</div></article>')
     if not cards:
-        cards.append('<p role="status" class="ic-quiet"><b>No material change today.</b> Nothing in the published data passed the thresholds '
-                     'below that an earlier edition had not already reported.</p>')
+        cards.append('<p role="status" class="ic-quiet"><b>No new aggregate findings.</b> '
+                     'The available market, economic and energy checks produced no new items.</p>')
     note = (f'{doc["candidates"]} candidate{"s" if doc["candidates"] != 1 else ""} checked; {doc["repeatsDropped"]} already reported in an earlier edition and left out. '
             f"Rules: company moves of {STOCK_SIGMA}σ or more against the market with {STOCK_RVOL}× volume (or {STOCK_SIGMA_ALONE}σ alone); "
-            f"sector spread of {SECTOR_SPREAD} pp or more; issuer disclosures rated material; economic series moving {ECON_SIGMA_DAILY}σ (daily) "
+            f"sector spread of {SECTOR_SPREAD} pp or more; economic series moving {ECON_SIGMA_DAILY}σ (daily) "
             f"or {ECON_SIGMA_MONTHLY}σ (monthly) against their own history; Nordic day-ahead prices changing {POWER_JUMP * 100:.0f}% or more; "
             "reservoirs 10 pp or more below normal. Not investment advice.")
     gaps = "".join(f"<li>{e(g)}</li>" for g in doc["gaps"])
     gap_html = f'<div class="ic-gaps"><h3>Missing from this edition</h3><ul>{gaps}</ul></div>' if gaps else ""
-    return ('<section class="ic-intro" id="what-changed"><div class="ic-heading"><div><p class="ic-kicker">01 / WHAT CHANGED</p>'
+    return ('<section class="ic-intro" id="what-changed" data-aggregate-version="2"><div class="ic-heading"><div><p class="ic-kicker">01 / WHAT CHANGED</p>'
             '<h2>What changed since the last edition</h2></div><p>New, measured changes in the data Nordl publishes, largest first. '
             'Each item is reported once.</p></div><div class="ic-leads">' + "".join(cards) + '</div>'
             f'<p class="ic-method">{e(note)}</p>{gap_html}</section>')

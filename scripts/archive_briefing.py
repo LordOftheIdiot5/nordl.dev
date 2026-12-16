@@ -142,13 +142,26 @@ def refresh_lists(base):
             "catalog": write_if_changed(base / "editions.json", catalog(base))}
 
 
+def without_daily_filings(page, day):
+    """A weekly snapshot covers the previous week. Today's filings belong only to the daily copy."""
+    if 'id="daily-filings"' not in page:
+        return page
+    start = f'<section class="ic-intro" id="daily-filings" data-edition="{day}">'
+    before, marker, rest = page.partition(start)
+    body, end, after = rest.partition("</section>")
+    if (not marker or not end or "<section" in body or page.count('id="daily-filings"') != 1):
+        raise ValueError("invalid daily filing section")
+    return before + after
+
+
 def archive(page, root=ROOT):
     day, week = parse(page)
+    weekly = without_daily_filings(page, day)
     base = root / "intelligence" / "archive"
     wrote = {"daily": write_once(base / day / "index.html", edition(page, "daily · " + day))}
     if week:
         wrote["weekly"] = write_once(base / f"week-{week[0]}" / "index.html",
-                                     edition(page, f"weekly · {week[0]} to {week[1]} (published {day})"))
+                                     edition(weekly, f"weekly · {week[0]} to {week[1]} (published {day})"))
     wrote.update(refresh_lists(base))
     return {"date": day, "week": week[0] if week else None, **wrote}
 

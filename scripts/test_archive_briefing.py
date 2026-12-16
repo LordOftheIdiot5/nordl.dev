@@ -16,6 +16,27 @@ def page(d="2026-12-06", w1="2026-11-23", w2="2026-11-29"):
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_daily_filings_do_not_become_last_weeks_facts(self):
+        block = ('<section class="ic-intro" id="daily-filings" data-edition="2026-12-06">'
+                 '<article>Daily-only accession</article></section>')
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "intelligence/archive"
+            ab.archive(page().replace("</main>", block + "</main>"), Path(tmp))
+            self.assertIn(block, (base / "2026-12-06/index.html").read_text())
+            weekly = (base / "week-2026-11-23/index.html").read_text()
+            self.assertNotIn("Daily-only accession", weekly)
+            self.assertIn("Completed week", weekly)
+
+    def test_bad_filings_section_aborts_before_either_archive_write(self):
+        start = '<section class="ic-intro" id="daily-filings" data-edition="2026-12-06">'
+        for block in (start, start + "</section>" + start + "</section>",
+                      start.replace("12-06", "12-05") + "</section>",
+                      start + "<section></section></section>"):
+            with self.subTest(block=block), tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaises(ValueError):
+                    ab.archive(page().replace("</main>", block + "</main>"), Path(tmp))
+                self.assertFalse((Path(tmp) / "intelligence").exists())
+
     def test_parse_date_and_week(self):
         self.assertEqual(ab.parse(page()), ("2026-12-06", ("2026-11-23", "2026-11-29")))
 
