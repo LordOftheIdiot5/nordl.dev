@@ -372,6 +372,35 @@ def test_browser(docs, shots):
         page.close()
         del inputs[endpoint]
         print("20-second feed contract, TV bulletin, camera, withdrawal and individual ship passed",flush=True)
+        now=int(time.time()*1000)
+        snap.update(at=now,boats=[[62.1,6.4,now-1000,9]],
+                    aircraft=dict(model="A320",points=[[52.4,10.1,now-5000,113],[54.5,5.5,now-301000,200]]))
+        snap["press"]["items"]=[dict(second,decision="",reportOnly=True,summary="A train derailment was reported in Japan"),
+                                dict(second,decision="",reportOnly=True,summary="A train derailment was reported in Japan",
+                                     publisher="AP",url="https://bsky.app/profile/apnews.com/post/3klavmfcrpt26")]
+        inputs[endpoint]=json.dumps(snap).encode()
+        page=browser.new_page(viewport={"width":390,"height":844})
+        page.route("**/*",route)
+        page.on("pageerror",lambda error:errors.append(str(error)))
+        page.add_init_script("""const native=window.setInterval;
+          window.setInterval=(f,d,...args)=>{if(d===20000)window.refreshDesk=f;return native(f,d,...args)}""")
+        page.goto(ORIGIN+"live/?scene=earth")
+        page.wait_for_function("window.NordlLive && NordlBrief.liveAir().points.length===1")
+        page.wait_for_function("Number(document.querySelector('#trafficLayer')?.dataset.air)>0 && Number(document.querySelector('#trafficLayer')?.dataset.ships)>0")
+        assert page.evaluate("NordlBrief.liveShips().length===2 && !NordlWorld.nextBulletin()")
+        assert "train derailment" in page.evaluate("NordlBrief.news()[0].title")
+        page.locator("#airCount").click()
+        page.wait_for_selector("#scene-air.on")
+        assert "A320" in page.locator("#netDetail").inner_text()
+        page.locator("#netRows button").first.click()
+        assert page.locator("#netRows button").first.get_attribute("aria-pressed")=="true"
+        snap.update(at=now+10,aircraft=None,boats=[])
+        inputs[endpoint]=json.dumps(snap).encode()
+        page.evaluate("refreshDesk()")
+        page.wait_for_function("!NordlBrief.liveAir().points.length && document.querySelector('#netLegend').textContent.includes('Timetable')")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+        page.close()
+        print("Native positions, expiry, air fallback and single-source story controls passed",flush=True)
         # Rehearse only against in-memory projections. A synthetic report never reaches a public asset.
         page=browser.new_page(viewport={"width":1440,"height":900})
         page.route("**/*",route)

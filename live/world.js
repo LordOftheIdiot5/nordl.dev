@@ -54,6 +54,10 @@
     return !!m&&trusted.get(m[1])===r.publisher;
   }
   const context={
+    "Justice":"A charge is an allegation. The court record establishes the latest stage of a case.",
+    "Transport disruption":"Service changes and the timing of reopening need confirmation from the operator.",
+    "Mine accident":"The operator and local authorities can confirm the extent of the disruption.",
+    "Industrial fire":"The extent of damage and impact on nearby operations are still unclear.",
     "Elections":"An early vote shortens the campaign. The election authority can confirm the timetable.",
     "Trade":"The impact depends on which goods are covered, the tariff rates and when they take effect.",
     "Diplomacy":"An agreement can set a timetable for a pause. Its start time and implementation still need confirmation.",
@@ -73,15 +77,24 @@
     if(!s || s.status!=="ok" || !NordlBrief.meta["news-desk"]?.ok ||
        ![s.retrievedAt,s.observedAt].every(t=>age(t)>=0&&age(t)<.8))return [];
     if(s.fast&&age(s.retrievedAt)>125/3600)return [];
-    const groups=new Map();
+    const groups=new Map(),stories=[];
+    const singles=new Set();
     for(const x of s.data.items){
-      if(!x.decision || !regions[x.area] || !Object.hasOwn(context,x.topic) || !(age(x.indexed)>=0&&age(x.indexed)<1))continue;
+      if(x.reportOnly===true && typeof x.summary==="string" && x.summary.length>8 && x.summary.length<=145 &&
+          regions[x.area] && Object.hasOwn(context,x.topic) && age(x.indexed)>=0 && age(x.indexed)<.5 &&
+          (direct(x)||trusted.get(new URL(x.url).hostname.replace(/^www\./,""))===x.publisher)){
+        if(!singles.has(x.summary))stories.push({key:x.url,desk:true,corroborated:false,topic:x.topic,title:x.summary,
+          place:x.area,at:regions[x.area],checked:s.retrievedAt,url:x.url,indexed:x.indexed,citations:[x],
+          meaning:"Reported by "+x.publisher+". Nordl has one source for this update."});
+        singles.add(x.summary);
+        continue;
+      }
+      if(x.reportOnly||!x.decision || !regions[x.area] || !Object.hasOwn(context,x.topic) || !(age(x.indexed)>=0&&age(x.indexed)<1))continue;
       const id=[x.area,x.topic,x.decision].join("|");
       if(!groups.has(id))groups.set(id,[]);
       const members=groups.get(id);
       if(!members.some(r=>r.publisher===x.publisher||r.url===x.url))members.push(x);
     }
-    const stories=[];
     for(const [id,members] of groups){
       const first=members[0];
       const sources=members.filter(x=>age(x.indexed)<.5 &&
@@ -146,7 +159,7 @@
     const host=$("deskNow"), feed=window.NordlBrief?.feeds["news-desk"];
     const current=feed?.status==="ok" && NordlBrief.meta["news-desk"]?.ok &&
       [feed.observedAt,feed.retrievedAt].every(t=>age(t)>=0 && age(t)<.8);
-    const rows=current?feed.data.items.filter(x=>!x.decision&&age(x.indexed)>=0&&age(x.indexed)<1):[];
+    const rows=current?feed.data.items.filter(x=>!x.decision&&!x.summary&&age(x.indexed)>=0&&age(x.indexed)<1):[];
     const picks=[];
     for(const row of rows){
       if(!picks.some(p=>p.topic===row.topic || p.publisher===row.publisher))picks.push(row);
@@ -158,18 +171,21 @@
     if(!picks.length)return;
     const label=document.createElement("small");
     label.append("Also in the news · ");
-    if(picks.some(direct))label.append("Direct newsroom posts ");
+    if(picks.some(direct))label.append(picks.every(direct)?"Direct newsroom posts":"Direct posts + ");
     if(!picks.every(direct))link(label,"GDELT index","https://www.gdeltproject.org/");
     host.append(label);
     for(const r of picks)link(host,r.topic+" · "+r.area+" · "+r.publisher+(direct(r)?" · Posted ":" · Indexed ")+r.indexed.slice(11,16)+" UTC ↗",r.url);
   }
-  let selected, mode=false, cursor=0, saved, lastKey, start, pagePaused;
+  let selected, lastLead="", mode=false, cursor=0, saved, lastKey, start, pagePaused;
   function display(step=0,advance=false){
     if(web)coverage();
     const news=[...newsroom(),...reports()], storms=tracks(), storm=!!storms.length&&(mode||!news.length);
     const list=storm?storms:news;
     const i=list.findIndex(r=>r.key===selected?.key);
-    const index=((advance?cursor++:Math.max(0,i))+step+list.length)%(list.length||1);
+    const lead=(!storm&&news[0]?.desk)?news[0].key:"";
+    const newLead=lead&&lead!==lastLead;
+    lastLead=lead;
+    const index=newLead&&advance?(cursor=1,0):((advance?cursor++:Math.max(0,i))+step+list.length)%(list.length||1);
     selected=list[index];
     const r=selected, links=$("focusLinks"), credit=$("focusCredit");
     $("weatherStory").hidden=!news.length||!storms.length;

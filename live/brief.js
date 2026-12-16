@@ -132,13 +132,9 @@
     const second=list.findIndex(r=>r.k!==list[0].k);
     if (second>1) list.splice(1,0,...list.splice(second,1));
     const lead=NordlWorld.newsroom().map(r=>({priority:true,title:r.title,url:r.url,
-      source:(r.corroborated?"Breaking":"Reported")+" · Nordl via "+r.citations.map(c=>c.publisher).join(" + ")+" · "+time(r.indexed)}));
-    const feed=feeds["news-desk"];
-    if(feed?.press&&fastUntil>Date.now()&&meta["news-desk"]?.ok)
-      for(const r of feed.data.items.filter(x=>!x.decision&&x.url.startsWith("https://bsky.app/")&&age(x.indexed)<.25).slice(0,2)){
-        lead.push({priority:true,title:r.topic+" · "+(r.area==="Global"?"World":r.area)+" coverage from "+r.publisher+" ↗",
-          url:r.url,source:"Newsroom link · Posted "+time(r.indexed)});
-      }
+      source:(r.corroborated?"Breaking":"Reported")+" · Nordl via "+r.citations.map(c=>c.publisher).join(" + ")+(NordlWorld.direct(r.citations[0])?" · Posted ":" · Indexed ")+time(r.indexed)}));
+    // Topic-only links stay in the reading panel. The programme carries
+    // actual event descriptions, with the originating publisher and clock.
     const press=NordlWorld.reports().filter(r=>!r.old).slice(0,8);
     if (press.length || lead.length) return lead.concat(press.map(r=>({
       title:r.title, url:r.url, source:(r.recent?"New · ":"")+"Wikipedia contributors · Adapted · CC BY-SA 4.0 · "+r.day})));
@@ -165,7 +161,7 @@
     }
     if(incoming.length){
       note(pulse,"Coverage links by topic. Index times can differ from publication times.");
-      for(const r of incoming.filter(r=>!r.decision).slice(0,4)){
+      for(const r of incoming.filter(r=>!r.decision&&!r.summary).slice(0,4)){
         const a=link(r.url,r.topic+" · "+r.area+" · "+r.publisher+" ↗");
         a.className="desk-link";a.append(node("small",(r.url.startsWith("https://bsky.app/")?"Posted ":"Indexed ")+time(r.indexed)));pulse.append(a);
       }
@@ -263,6 +259,7 @@
   }
   // Refresh only the two fast layers. A slow Pages refresh cannot replace newer signals.
   const fastURL="https://nordl-live-desk.gauchovidar.workers.dev/v1/live";
+  let air=null,ferries=[];
   let inFlight=false,lastAt=0,ships=[],fastUntil=0;
   function mark(){
     const host=by("deskClock"), feed=feeds["news-desk"];
@@ -286,6 +283,13 @@
       if(v.marineOK && Array.isArray(v.ships) && v.ships.length<=1200 && v.ships.every(p=>
         Array.isArray(p)&&p.length===4&&p.every(Number.isFinite)&&p[0]>=59&&p[0]<66.5&&p[1]>=18&&p[1]<32&&p[2]<=v.at&&[6,7,8].includes(p[3])))ships=v.ships;
       else ships=[];
+      const fresh=t=>Number.isSafeInteger(t)&&t<=v.at&&t>0;
+      const good=(r,n,s,w,e)=>Array.isArray(r)&&r.length===4&&r.every(Number.isFinite)&&fresh(r[2])&&
+        r[0]>=s&&r[0]<=n&&r[1]>=w&&r[1]<=e;
+      ferries=Array.isArray(v.boats)&&v.boats.length<=400&&v.boats.every(p=>good(p,72,57,4,32)&&p[3]===9)?v.boats:[];
+      const a=v.aircraft;
+      air=a&&["A320","B738","A20N","A21N"].includes(a.model)&&Array.isArray(a.points)&&a.points.length<=3500&&
+        a.points.every(p=>good(p,90,-90,-180,180)&&Number.isInteger(p[3])&&p[3]>=-1&&p[3]<360)?a:null;
       window.NordlGlobal?.update(v.tw);
       const name="news-desk",press=v.press;
       let s=v.desk, direct="";
@@ -315,14 +319,18 @@
   }
   function liveShips(){
     const now=Date.now();
-    return ships.filter(p=>p[2]<=now && now-p[2]<300000);
+    return ships.concat(ferries).filter(p=>p[2]<=now && now-p[2]<300000).sort((a,b)=>b[2]-a[2]);
+  }
+  function liveAir(){
+    const now=Date.now();
+    return {model:air?.model||"",points:air?.points.filter(p=>p[2]<=now&&now-p[2]<300000)||[]};
   }
   function start(){
     poll();
     setInterval(poll,20000);
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll();});
   }
-  window.NordlBrief={meta,feeds,names,news,start,liveShips,renderCalendar,renderSignals,
+  window.NordlBrief={meta,feeds,names,news,start,liveShips,liveAir,renderCalendar,renderSignals,
     async refresh() {
       await Promise.all(names.map(load));
       const fresh = name => retained(name) ? null : feeds[name];

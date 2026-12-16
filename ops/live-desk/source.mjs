@@ -1,4 +1,5 @@
 // One public index, using the same publishers and event vocabulary as live_shared.py.
+import {extractor} from "./facts.mjs";
 import policy from "./rules.json" with {type:"json"};
 const banks=Object.entries(policy.banks).map(([name,[area,rx]])=>[name,area,new RegExp("^(?:"+rx+") (cuts|raises|hikes|lifts|lowers) (?:key |benchmark |policy |interest )*rates? (?:by )?(10|15|20|25|50|75|100) ?(?:bps|basis points)\\b","i")]);
 const events=policy.actions.map(([rx,topic,title])=>[new RegExp("^(?:"+rx+")(?:$|[ ,.:;-])","i"),topic,title]);
@@ -18,8 +19,14 @@ const subjects=Object.entries(policy.subjects).map(([name,rx])=>[name,new RegExp
 const places=new RegExp("^("+Object.keys(policy.locations).join("|")+") ");
 const location=new RegExp("\\b("+policy.areas.join("|")+")\\b","g");
 const risk=/[?]|\b(if|may|could|possible|plans?|might|not|would|rumou?rs?|denies|false|allegedly|last|ago|recalls|expected|before|partial|correction|analysis|anniversary|fact.check|old|fake|retract\w*|unconfirmed|reportedly|claims?|hoax|historical|simulation|drill|except|only|unless|video game|next|likely|predict\w*|preview|misleading|satire|opinion|years?|yesterday|weeks?|months?|denial|202[0-9])\b/i;
+const eventFact=extractor([...policy.areas,...Object.keys(policy.locations)]);
 function describe(title){
-  if(!risk.test(title)){
+  const limited=/\b(?:only|except|partial|exercise|drill|unconfirmed|hoax|deny|denied|denies|never|false|rumou?r|reportedly|simulation|retract\w*)\b|airspace (?:to |for (?!\d))|\?/i.test(title);
+  if(!limited&&!risk.test(title)){
+    const specific=eventFact(title);
+    if(specific)return specific;
+  }
+  if(!limited&&!risk.test(title)){
     for(const [bank,area,rx] of banks){
       const match=title.replace(/^U\.S\. /i,"US ").match(rx);
       if(match&&!/\bafter\b/i.test(title)){
