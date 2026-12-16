@@ -63,28 +63,44 @@
   const timings=new Map(),pending=new WeakMap();
   function measure(element,item){
     if(item.notice)return;
-    const stamp=item.postedAt||(item.citations?.[0]&&NordlWorld.direct(item.citations[0])?item.indexed:null);
+    const refs=item.citations?.filter(c=>NordlWorld.direct(c)).sort((a,b)=>a.indexed.localeCompare(b.indexed));
+    const stamp=refs?.[0]?.indexed||item.postedAt;
+    const status=item.status||"Reported",key=status+"|"+(refs?.[0]?.url||item.url);
+    const visible=()=>{
+      const r=element.getBoundingClientRect();
+      if(!r.width||!r.height||r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth||
+        document.hidden||document.querySelector("dialog[open]")||getComputedStyle(element).visibility!=="visible"||
+        !element.textContent.includes(item.title))return false;
+      const front=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+      return !!front&&(element.contains(front)||front.contains(element));
+    };
     const start=Date.parse(stamp);
-    if(!Number.isFinite(start)||timings.has(item.url)||!item.url||pending.has(element))return;
-    const url=item.url,title=item.title;
+    if(!Number.isFinite(start)||timings.has(key)||!item.url||pending.has(element))return;
+    const url=refs?.[0]?.url||item.url,title=item.title;
     pending.set(element,url);
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
       pending.delete(element);
-      const rect=element.getBoundingClientRect();
-      if(timings.has(url)||document.hidden||!element.textContent.includes(title)||!rect.width||!rect.height||
-        rect.bottom<=0||rect.top>=innerHeight||rect.left>=innerWidth||rect.right<=0||
-        getComputedStyle(element).visibility!=="visible"||document.querySelector("dialog[open]"))return;
+      if(timings.has(key)||!visible())return;
       const seen=Date.now(),seconds=Math.ceil((seen-start)/1000);
       if(seconds<0)return;
       const inSession=start>=performance.timeOrigin;
-      timings.set(url,{seconds,inSession,stamp,seen});
+      timings.set(key,{seconds,inSession,stamp,seen,status});
       if(timings.size>100)timings.delete(timings.keys().next().value);
       const values=[...timings.values()].filter(r=>r.inSession);
-      const text=values.length?"Post to screen · Latest "+values.at(-1).seconds+" s · "+
-        values.filter(r=>r.seconds<=120).length+" of "+values.length+" within 2 min this session":
+      const stats=kind=>{
+        const rows=values.filter(r=>r.status===kind);
+        return kind+" "+rows.filter(r=>r.seconds<=120).length+"/"+rows.length;
+      };
+      $("screenDelay").textContent=values.length?"Post to screen · Within 2 min · "+["Reported","Breaking","Corroborated"].map(stats).join(" · "):
         "Already posted when this tab opened · "+seconds+" s old at first display";
-      $("screenDelay").textContent=text;
-      $("screenDelay").title="Direct newsroom posts only. Includes verification, rotation and time off screen.";
+      if(!inSession)return;
+      const li=document.createElement("li"),a=document.createElement("a");
+      a.href=url;a.textContent=title;a.target="_blank";a.rel="noopener noreferrer";
+      const clock=t=>new Date(t).toISOString().slice(11,19);
+      li.append(a,document.createElement("br"),status+" · "+seconds+" s · Post "+clock(stamp)+
+        (Number.isFinite(Date.parse(item.checked))?" · Check "+clock(item.checked):"")+" · Screen "+clock(seen)+" UTC");
+      const list=$("proofList");list.prepend(li);
+      if(list.children.length>100)list.lastChild.remove();
     }));
   }
   let flash,expires=0;
@@ -97,11 +113,11 @@
     const key=x=>x.url+"|"+x.title;
     if(flash&&now<expires){
       const current=live.find(x=>key(x)===key(flash));
-      if(current&&(!current.notice||live[0].notice))return {...current,contextTurn:expires-now<5500};
+      if(current&&(!current.notice||live[0].notice))return {...current,contextTurn:expires-now<8500};
     }
     flash=live.find(x=>!flashed.has(key(x)));
     if(!flash)return;
-    expires=now+14000;
+    expires=now+17000;
     flashed.add(key(flash));
     if(flashed.size>120)flashed.delete(flashed.values().next().value);
     return flash;

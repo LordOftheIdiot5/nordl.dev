@@ -128,9 +128,21 @@ export const desks=[
   ["wsj.com","The Wall Street Journal","i3fhjvvkbmirhyu4aeihhrnv"],
   ["lemonde.fr","Le Monde","qqxqxgdu5z3he2piqfbfaku4"],
   ["elpais.com","El País","u6mkbcgviwlbhuwqirmhcgu3"],
-  ["franceinfo.fr","franceinfo","vb7d3zz6khc7zqcg7743eqiq"]
+  ["franceinfo.fr","franceinfo","vb7d3zz6khc7zqcg7743eqiq"],
+  ["theverge.com","The Verge","7exlcsle4mjfhu3wnhcgizz6"],
+  ["techcrunch.com","TechCrunch","vtpyqvwce4x6gpa5dcizqecy"],
+  ["arstechnica.com","Ars Technica","wld6fad6xsm4tz4kfkoikun2"],
+  ["esa.int","ESA","yqfmy2p54vqgekrcz5zzykhl"],
+  ["space.com","Space.com","7rwabpmvyln22hq5vbsuq2ks"],
+  ["eldiario.es","elDiario.es","sv2ivxvf7fxchmo2xamo3wwx"],
+  ["liberation.fr","Lib\u00e9ration","uo4didwt5qe4onrscbmqwvwm"],
+  ["bfmtv.com","BFMTV","wb4ovhhcrif6cp66oe2pqx7i"],
+  ["rfi.fr","RFI","vvlpfarso2eojm2xpzc7qrd7"],
+  ["spiegel.de","DER SPIEGEL","6xofcnvvojjnmggqx43zghwh"]
 ];
 const subjectsExtra=[
+ ["Spaceflight",/\b(?:SpaceX|Starlink|NASA|ESA|Ariane|Falcon 9|Rocket Lab|orbit|satellite|spacecraft)\b/i],
+ ["Technology",/\b(?:OpenAI|Apple|Nvidia|Samsung|Nintendo|Microsoft|Google|GPT-\d|AI companies)\b/i],
  ["Diplomacy",/\b(diplomat|foreign minister|embassy|summit|hostages?|cease-fire|negotiators?|peace agreement)\b/i],
  ["Politics",/\b(vote|parliament|veto|resignation|coup|president|cabinet|election|senate)\b/i],
  ["Markets",/\b(wall street|nasdaq|s&p 500|stocks|equities|yields|bitcoin|markets?|bonds?)\b/i],

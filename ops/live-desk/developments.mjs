@@ -31,6 +31,7 @@ const labels=new Map([["Wall St","US stocks"],["Wall Street","US stocks"],["Dow"
 export function development(text,publisher){
   if(!publisher||blocked.test(text)||/\b(?:proposed|historical|recap|retrospective|past|previous|before|during|deny|didn't|speculation|reversed|falsely|incorrect|noted|this day|fiction|possible|threatens?|prepares?|weeks? ago|citing|attributed to)\b/i.test(text))return null;
   const lead=text.replace(/^LIVE:\s*/i,'').replace(/^(?:The |the )/,"").replaceAll("’","'");
+  const alert=bulletin(lead);if(alert)return alert;
   // Distinguish an agreement to hear an appeal from a judgment. A
   // shared court alone does not establish that the cases are the same.
   const court=/^(?:(?:(?:U\.S\.|US) )?Supreme Court|SCOTUS) (?:has )?(?:(?:agrees|agreed|decides|decided) to (?:hear|review|take up)|takes up|took up)\b/i;
@@ -132,5 +133,74 @@ function international(lead){
   }
   if(/^(?:La BCE|La Banque centrale européenne|El BCE|El Banco Central Europeo) (?:maintient ses taux (?:directeurs )?inchangés|mantiene (?:sin cambios )?los tipos de interés sin cambios|mantiene sin cambios los tipos de interés)[.!]?$/iu.test(lead))
     return fact("Germany","Rates on hold","European Central Bank kept rates unchanged","The policy rate stays at its previous level. Future decisions remain open.");
+  return null;
+}
+
+// Constrained event frames. Context never adds a claim about a specific outcome.
+const regions=new Map(Object.entries({
+  Ukraine:"Ukraine",Ucrania:"Ukraine",Gaza:"Gaza",Sudan:"Sudan",Soudan:"Sudan","Sudán":"Sudan",
+  Lebanon:"Lebanon",Liban:"Lebanon","Líbano":"Lebanon",Syria:"Syria",Syrie:"Syria",Siria:"Syria",
+  Israel:"Israel",Iran:"Iran",Myanmar:"Myanmar",Haiti:"Haiti",Yemen:"Yemen",Somalia:"Somalia"
+}));
+const civil=[
+  [/^(?:Thousands of |Hundreds of )?(?:civilians|people|residents) (?:have |are )?(?:fled|flee|evacuated|displaced) (?:in|across|parts of|their homes in) ([\p{L}]+)/iu,"People have left their homes in "],
+  [/^(?:Humanitarian )?[Aa]id (?:convoys?|trucks?) (?:have )?(?:arrived in|enter|entered|reach|reached) ([\p{L}]+)/u,"Aid deliveries reached "],
+  [/^(?:Des )?[Cc]onvois humanitaires (?:arrivent|sont arrivés) (?:à|au|en) ([\p{L}]+)/u,"Aid deliveries reached "],
+  [/^Llegan convoyes de ayuda humanitaria a ([\p{L}]+)/u,"Aid deliveries reached "],
+  [/^(?:A |Un |El |Le )?(?:cease-?fire|cessez-le-feu|alto el fuego) (?:takes effect|comes into force|entre en vigueur|entra en vigor) (?:in|en|à|au) ([\p{L}]+)/iu,"A ceasefire has taken effect in "]
+];
+function bulletin(lead){
+  if(/\b(?:tomorrow|next|scheduled|ahead of|rumored|rumoured|leak\w*|preview\w*|report:|claim\w*|ne|pas|demain|hier|pourrait|selon|ayer|según|mañana|al parecer|niega|nicht|morgen|soll|gestern)\b|[¿«»]/iu.test(lead))return null;
+  for(const [pattern,label] of civil){
+    const place=regions.get(lead.match(pattern)?.[1]);
+    if(place && !/\b(?:at|on|by|later|midnight|tonight|starting|starts|from|will|après|desde|hoy)\b|\d{1,2}:\d\d/i.test(lead))
+      return fact(place,"Civilian impact",label+place,"Conditions can vary across the region. Local access and the duration of any changes remain uncertain.");
+  }
+  const branded=lead.match(/^(Apple|Google|Microsoft|Samsung|Nvidia|OpenAI|Sony|Nintendo) (?:has )?(?:unveils|unveiled|announces|announced|introduces|introduced|launches|launched|releases|released) (?:its |the |new )*(iPhone \d{1,2}(?: Pro Max| Pro| Plus| Air)?|Pixel \d{1,2}(?: Pro XL| Pro|a)?|Galaxy S\d{2}(?: Ultra)?|GPT-\d(?:\.\d)?|GeForce RTX \d{4}(?: Ti)?|Surface Pro \d{1,2}|PlayStation \d(?: Pro)?|Switch \d)(?=$|[,!]|[.](?:\s|$)| (?:with|at|for|in) )/i);
+  if(branded){
+    const [,brand,name]=branded;
+    const target={Apple:["iPhone","United States"],Google:["Pixel","United States"],Microsoft:["Surface","United States"],Samsung:["Galaxy","South Korea"],Nvidia:["GeForce","United States"],OpenAI:["GPT","United States"],Sony:["PlayStation","Japan"],Nintendo:["Switch","Japan"]}[brand];
+    if(target&&name.startsWith(target[0]))return fact(target[1],"Product announcement",brand+" announced "+name,
+      "The map marks the company's home country. Prices and release dates may vary by market.");
+  }
+  const rocket=lead.match(/^(SpaceX|Rocket Lab|Arianespace|ISRO) (?:has )?(?:launches|launched) (?:a |an |its )?(Falcon 9|Falcon Heavy|Electron|Ariane 6|PSLV|GSLV)\b(?: rocket)?(?: from| carrying| with| into|[.!]|$)/);
+  if(rocket){
+    const [,company,vehicle]=rocket;
+    const place={"SpaceX":"United States","Rocket Lab":"United States","Arianespace":"France","ISRO":"India"}[company];
+    if(({SpaceX:["Falcon 9","Falcon Heavy"],"Rocket Lab":["Electron"],Arianespace:["Ariane 6"],ISRO:["PSLV","GSLV"]})[company].includes(vehicle))
+      return fact(place,"Spaceflight",company+" launched "+vehicle,"The map shows the operator's home country. Payload deployment needs separate confirmation.");
+  }
+  // National-level, attributed humanitarian reporting. Never emit unit,
+  // position, weapon, attribution of responsibility or casualty counts.
+  const incident=lead.match(/^[^.!?]{0,62}\b(?:kills?|injures?|wounds?) (?:\d+|one|two|three|four|five|several|multiple|dozens of) (UN peacekeepers?|aid workers?|civilians|journalists|medical workers)\b(?: and (?:injures?|wounds?) [\w ]{1,32})? in ([\p{L}]+)(?:,|\.|$)/iu);
+  if(incident&&regions.has(incident[2])&&!/\b(?:after|since|will|warns?|fears?|attempts?|tries|threat|might|drill|risk|accused)\b/i.test(lead)){
+    const place=regions.get(incident[2]);
+    const group=/peacekeeper/i.test(incident[1])?"UN peacekeepers":/aid worker/i.test(incident[1])?"aid workers":incident[1].toLowerCase();
+    return fact(place,"Civilian impact","Casualties reported among "+group+" in "+place,
+      "This is a preliminary report. The number affected and the circumstances need independent confirmation.");
+  }
+  const displacement=lead.match(/^(?:Fighting|Violence|Conflict|Floods|Wildfires) (?:in ([\p{L}]+) )?(?:has |have )?(?:displaced|displaces) (?:more than |over |at least )?(?:\d[\d,]*|thousands of|hundreds of) (?:people|residents|civilians)(?: to flee)?(?: in ([\p{L}]+))?/iu);
+  const displaced=regions.get(displacement?.[1]||displacement?.[2]);
+  if(displaced)return fact(displaced,"Civilian impact","People have been displaced in "+displaced,
+    "The number affected and the availability of shelter need further confirmation.");
+  const lawsuit=lead.match(/^(?:The )?(?:US |U\.S\. )?(Justice Department|Federal Trade Commission|SEC|FTC|Department of Justice) (?:has )?(?:sues|sued|filed (?:a )?(?:lawsuit|suit) against) (Google|Apple|Amazon|Microsoft|OpenAI|Meta|Tesla|Nvidia|SpaceX|Samsung|Intel)(?:[, .!]|$)/);
+  if(lawsuit)return fact("United States","Justice","The "+lawsuit[1]+" filed suit against "+lawsuit[2],
+    "A lawsuit sets out allegations. The court has yet to determine liability.");
+  const govt=lead.match(/^(US Senate|US House|U\.S\. Senate|U\.S\. House|European Parliament|UK Parliament|German parliament|French parliament|Bundestag) (?:has )?(?:passes|passed|approves|approved|adopts|adopted) (?:a |the |an )?(?:new )?(budget|spending|tax|energy|trade|emergency aid|climate|healthcare|immigration) (?:bill|package|plan)\b/i);
+  if(govt){
+    const place=/^(?:US|U\.S\.)/i.test(govt[1])?"United States":/European/i.test(govt[1])?"European Union":
+      /French/i.test(govt[1])?"France":/UK/i.test(govt[1])?"United Kingdom":"Germany";
+    return fact(place,"Budget","The "+govt[1]+" approved a measure on "+govt[2].toLowerCase(),
+      "Further votes or formal approval may be needed before the measure can take effect.");
+  }
+  const legal=lead.match(/^(?:[A-Z][a-z]+|\d+) (?:US|U\.S\.) states (?:sue|sued|file suit against) .{0,55}\b(?:AI companies|AI giants|AI firms|artificial intelligence companies)\b/i);
+  if(legal)return fact("United States","Justice","US states filed suit against artificial intelligence companies","The filings set out allegations. The courts have yet to determine liability.");
+  const cabinet=lead.match(/^(?:Le gouvernement (français)|El Gobierno (español)|Die (Bundesregierung)) (?:a adopté|aprueba|ha aprobado|beschließt) (?:le budget|los presupuestos|den Haushalt)\b/i);
+  if(cabinet){
+    const place=cabinet[1]?"France":cabinet[2]?"Spain":"Germany";
+    return fact(place,"Budget","The government of "+place+" approved a budget","Cabinet approval is one step. Parliamentary votes and implementation may still be pending.");
+  }
+  const power=lead.match(/^(?:Ukraine|Lebanon|Sudan|Gaza|Israel|Syria|Iran|Cuba|Spain|Portugal|France|Germany|India|Pakistan) (?:reports|faces|experiences|suffers) (?:a )?(?:major |widespread |nationwide )?(?:power outages?|blackouts?)\b/i);
+  if(power)return fact(lead.split(" ")[0],"Power outages","Power disruptions were reported in "+lead.split(" ")[0],"The operator has the latest restoration times. A regional report does not establish a nationwide outage.");
   return null;
 }

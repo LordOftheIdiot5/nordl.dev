@@ -329,5 +329,21 @@
     const old = a.status === "carried" ? "Retained · " : mins(a.observedAt)>60 || mins(q.time)>1440 ? "Stale · " : "";
     return old + "M" + fmt(q.mag,1) + " " + (q.place || "earthquake") + " · USGS " + q.time.slice(0,10) + " " + hhmm(q.time) + " UTC";
   }
-  window.NordlLayers = {quakeLead, refresh, draw, crawl, feeds, meta, setQuality};
+  function orbit(index,now){
+    const id=[25544,48274,20580][index];
+    const r=satRecords()?.find(x=>x.o.NORAD_CAT_ID===id);
+    if(!r)return null;
+    const epoch=r.o.EPOCH.replace(/Z$/,"")+"Z",age=now-Date.parse(epoch);
+    if(!(age>=0&&age<72*3600000))return null;
+    const pts=[];
+    try{
+      for(let m=-45;m<=45;m++){
+        const p=geo(r.rec,new Date(+now+m*60000));
+        if(!p||![p.lat,p.lon,p.alt].every(fin)||p.alt<100||p.alt>1000)return null;
+        pts.push({...p,m});
+      }
+    }catch{return null;}
+    return {...pts[45],pts,epoch,retained:!meta.satellites?.ok||sec("satellites",r.key)?.status!=="ok"};
+  }
+  window.NordlLayers = {orbit, projector, quakeLead, refresh, draw, crawl, feeds, meta, setQuality};
 })();

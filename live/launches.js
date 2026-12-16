@@ -156,6 +156,7 @@
       select(choices[rotate ? cursor % choices.length : 0]);
       if (rotate) cursor++;
     },
+    sites(){return [...new Map(missions.filter(current).map(m=>[m.region,{region:m.region,at:m.at}])).values()];},
     get mission() { return selected; },
     expire() {
       countdown();

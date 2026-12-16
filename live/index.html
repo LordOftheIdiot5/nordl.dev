@@ -7,7 +7,7 @@
 <title>Nordl Live · World news, Earth, energy and space launches</title>
 <meta name="description" content="Watch Nordl Live for international reporting, launch plans and Earth (earthquakes, natural events, space weather, station orbits), energy, markets, commodities and space launches from Nordl's published data, with source, time and freshness on every number.">
 <link rel="stylesheet" href="/kit/v2/nordl-kit.css?v=2.1">
-<link rel="stylesheet" href="live.css?v=3p">
+<link rel="stylesheet" href="live.css?v=3q">
 <!--nordl-menu-css--><link rel="stylesheet" href="/kit/v1/site-menu.css?v=m1"><!--/nordl-menu-css--></head>
 <body>
 <script>(function(){var q=new URLSearchParams(location.search);var m=(q.get("obs")==="1"||q.get("layout")==="fixed")?"fixed":"fluid";document.documentElement.dataset.layout=m;document.body.dataset.layout=m;if(q.get("obs")==="1")document.body.classList.add("obs");})();</script><!--nordl-menu--><details class="nsm-menu nsm-live"><summary>Menu</summary><div class="nsm-panel"><nav class="nsm-nav" aria-label="Nordl menu"><div class="nk-side-group"><p class="nk-side-title">Overview</p><a href="/#today">Today</a><a href="/#leads">Research leads</a><a href="/intelligence/">Daily intelligence</a><a href="/intelligence/archive/">Briefing archive &amp; PDFs</a><a href="/intelligence-map/">Intelligence map</a></div>
@@ -43,10 +43,12 @@
       <button id="interruptions" type="button" aria-pressed="true" title="Automatic map reports for reviewed earthquakes and corroborated news">Map alerts on</button>
     </div>
   </div>
-  <div id="tvBand" hidden><div><small id="tvLabel"></small><strong id="tvLine"></strong></div><span id="cue"></span></div>
+  <div id="tvBand" hidden><span id="tvFlag" hidden></span><div><small id="tvLabel"></small><strong id="tvLine"></strong></div><span id="cue"></span></div>
   <section class="scene" id="scene-earth" aria-label="Earth now">
     <div class="globe-box" id="globeBox">
     <canvas id="earth" width="1920" height="1080" aria-hidden="true"></canvas>
+    <canvas id="orbitCanvas" aria-hidden="true"></canvas>
+    <div id="orbitControl"><div id="orbitButtons" role="group" aria-label="Space map"></div><div id="orbitNote" hidden></div></div>
     <canvas id="earthFx" width="1920" height="1080" aria-hidden="true"></canvas>
     <div id="earthMarks" class="marks" aria-hidden="true"></div>
     </div>
@@ -190,7 +192,9 @@
       <article class="brief-panel brief-wire">
         <h2>Nordl news desk</h2>
         <p id="screenDelay" class="brief-note">Post to screen · Waiting for a direct report in this tab</p>
+        <details id="proofs"><summary>On-screen timing and sources</summary><p>First visible headline since opening this tab, measured from the earliest cited newsroom post. Includes verification and any time spent away. Source publication may lag events.</p><ol id="proofList"></ol></details>
         <div id="deskPulse"></div>
+        <p class="brief-note">Open on X · <a target="_blank" rel="noopener noreferrer" href="https://x.com/Reuters">Reuters ↗</a> · <a target="_blank" rel="noopener noreferrer" href="https://x.com/AP">AP ↗</a> · <a target="_blank" rel="noopener noreferrer" href="https://x.com/SpaceX">SpaceX ↗</a> · <a target="_blank" rel="noopener noreferrer" href="https://x.com/NASA">NASA ↗</a></p>
         <h2>World reports</h2>
         <div id="worldDigest"></div>
         <h2>Official updates</h2>
@@ -243,13 +247,13 @@
 </div>
 <script src="vendor/satellite-7.2.0.min.js"></script>
 <script src="earth.js?v=b01c"></script>
-<script src="layers.js?v=3c"></script>
+<script src="layers.js?v=3q"></script>
 <script src="/kit/v2/nordl-cards.js?v=2.1"></script>
-<script src="launches.js?v=3h"></script>
-<script src="theme.js?v=3o"></script>
+<script src="launches.js?v=3q"></script>
+<script src="theme.js?v=3q"></script>
 <script src="global.js?v=3o"></script>
-<script src="brief.js?v=3p"></script>
-<script src="reports.js?v=3p"></script>
+<script src="brief.js?v=3q"></script>
+<script src="reports.js?v=3q"></script>
   <dialog id="channels" aria-labelledby="videoTitle">
     <header><h2 id="videoTitle">Watch coverage</h2><button type="button" id="closeVideo">Close ×</button></header>
     <p>Choose a channel to load its YouTube player. YouTube will receive your connection details. Availability varies by region and programme.</p>
@@ -264,13 +268,13 @@
     </p>
     <a id="videoOriginal" target="_blank" rel="noopener noreferrer" hidden>Open on YouTube ↗</a>
   </dialog>
-<script src="world.js?v=3p"></script>
+<script src="world.js?v=3q"></script>
 <script src="north.js?v=3h"></script>
 <script src="map-reference.js?v=3m"></script>
 <script src="harbours.js?v=3o"></script>
 <script src="tbm.js?v=3o"></script>
 <script src="atlas.js?v=3o"></script>
 <script src="networks.js?v=3o"></script>
-<script src="b01.js?v=3p"></script>
+<script src="b01.js?v=3q"></script>
 </body>
 </html>

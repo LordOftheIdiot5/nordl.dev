@@ -121,7 +121,7 @@
       window.addEventListener("pagehide",stop);
       b.onclick=()=>{
         enabled=!enabled;last="";update();stop();
-        if(enabled)cue(document.getElementById("tvLine").textContent,false);
+        if(enabled)cue(document.getElementById("tvBand").dataset.script,false);
       };
     }
     if(!enabled||paused||document.hidden||!line){stop();last="";return;}
@@ -129,11 +129,20 @@
     stop();last=line;
     const v=voice();
     if(!v){update();return;}
-    const words=line.replaceAll("   /   ",". ").replace(/\bMW\b/g,"megawatts").replace(/\bTWh\b/g,"terawatt hours");
+    const words=line.replace(/\s+\/\s+/g,". ").replace(/\bISS\b/g,"International Space Station")
+      .replace(/\bAP reports/g,"Associated Press reports").replace(/\bUS\b/g,"U.S.").replace(/\bkm\b/g,"kilometres")
+      .replace(/\bMW\b/g,"megawatts").replace(/\bTWh\b/g,"terawatt hours");
     const u=new SpeechSynthesisUtterance(words);
-    u.voice=v;u.lang=v.lang;u.rate=1;utterance=u;
+    u.voice=v;u.lang=v.lang;u.rate=words.length>104?1.12:1;utterance=u;
     u.onstart=()=>{if(utterance===u)duck(true);};
-    u.onend=u.onerror=()=>{if(utterance===u){utterance=null;duck(false);}};
+    u.onend=()=>{if(utterance===u){utterance=null;duck(false);}};
+    u.onerror=()=>{
+      if(utterance!==u)return;
+      utterance=null;duck(false);
+      enabled=false;update();
+      b.textContent="Retry voice";
+      b.title="Local narration stopped. Select to retry.";
+    };
     s.speak(u);
   }
   window.NordlVoice={cue,stop};

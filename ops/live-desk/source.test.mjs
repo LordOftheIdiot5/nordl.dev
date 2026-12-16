@@ -199,8 +199,8 @@ test("Only anonymous locations from the last completed hour reach the world laye
   assert.ok(!JSON.stringify(report).includes("PRIVATE"));
 });
 test("New international desks require exact account identity and local events remain report-only",()=>{
-  assert.equal(desks.length,38);
-  assert.equal(new Set(desks.map(d=>d[2])).size,38);
+  assert.equal(desks.length,48);
+  assert.equal(new Set(desks.map(d=>d[2])).size,48);
   const stamp=new Date(now).toISOString();
   for(const d of desks.slice(22)){
     const did="did:plc:"+d[2];
@@ -262,4 +262,25 @@ test("Developments explain a completed action and keep speculation and duplicate
     scan("JUST IN: Japan and Canada signed a trade deal example.net/other","3klavmfcrpt27")]);
   assert.equal(rows.length,1);
   assert.equal(JSON.stringify(rows).includes("example.org"),false);
+});
+
+test("3Q contact, launch and technology reports remain single-source",async()=>{
+  const {development}=await import("./developments.mjs");
+  const check=text=>development(text,"Reuters");
+  for(const [text,area] of [
+    ["French parliament approves a spending bill","France"],["FTC sues Amazon over new rules","United States"],
+    ["Conflict in Sudan has displaced thousands of people","Sudan"],
+    ["Blast injures three aid workers in Syria","Syria"],
+    ["Aid trucks entered Gaza","Gaza"],["Des convois humanitaires arrivent au Soudan","Sudan"],
+    ["El alto el fuego entra en vigor en Ucrania","Ukraine"],["Die Bundesregierung beschließt den Haushalt","Germany"],
+    ["SpaceX launches Falcon 9 carrying satellites","United States"],["Apple unveils iPhone 18 Pro","United States"],
+    ["Samsung launches Galaxy S26 Ultra","South Korea"],["Ukraine reports widespread power outages","Ukraine"],
+    ["Four US states sue American, Chinese AI giants","United States"]]){
+      assert.equal(check(text)?.reportOnly,true,text);
+      assert.equal(check(text)?.area,area);
+  }
+  for(const text of ["SpaceX will launch Falcon 9","SpaceX launches Electron","Apple unveils iPhone 18 cases",
+    "Google launches iPhone 18","A ceasefire takes effect in Gaza tomorrow","Des convois humanitaires arrivent au Soudan demain",
+    "Rumor: Apple launches iPhone 18","Aid trucks entered Gaza?","SpaceX launches Falcon 9 simulation"])
+    assert.ok(!check(text)?.decision,text);
 });

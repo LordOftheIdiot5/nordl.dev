@@ -792,8 +792,9 @@ html[data-layout=fixed] .earth-side #earthSrc{margin-top:5px}
  .studio #stage #scene-markets.on{align-content:center}
  .studio #tvLine{font-size:clamp(21px,1.65vw,33px)}
  .studio #cue{max-width:28%;text-align:right}
- .studio .crawl .controls{position:absolute;bottom:70px;right:24px;background:#071529;border-radius:9px;opacity:0;transition:opacity .2s}
- .studio .crawl:focus-within .controls,.studio .crawl:hover .controls,.studio .crawl .controls:hover{opacity:1}
+ .studio .crawl .controls{position:relative;inset:auto;opacity:1;background:#071529}
+ html[data-layout=fluid] .studio #stage #scene-launches .globe-box{height:calc(100dvh - 345px)}
+
 }
 @media(max-width:700px){
  html[data-layout=fluid] .grouped #leadFact{display:none}
@@ -953,4 +954,34 @@ html[data-layout=fluid] .controls button#narrate{width:auto;padding-inline:12px;
 #deskPulse a.wire-link small:last-child{display:block;color:#cadff2;font-weight:450;margin-top:6px;line-height:1.35}
 @media(max-width:600px){
  #dispatch.deskFlash #dispatchWhy:not([hidden]){font-size:13px}
+}
+
+/* A report gets a source and place. Only the corroborated cut-in uses red. */
+.studio #tvBand[data-bulletin]:not([data-bulletin=""]){background:linear-gradient(105deg,#113e66,#061526 86%);border-left-color:#58d4ff}
+.studio #tvBand[data-bulletin=Breaking]{background:linear-gradient(110deg,#8b1636,#310e29 74%);border-left-color:#ff696e}
+.studio #tvBand[data-bulletin]:not([data-bulletin=""]) #cue{display:none}
+#tvFlag:not([hidden]){padding:.75em 1em;color:#031525;background:#8ee4ff;letter-spacing:.13em;text-transform:uppercase;font-size:clamp(13px,1.2vw,24px);font-weight:850}
+#tvBand[data-bulletin=Breaking] #tvFlag{background:#ff3452;color:white}
+.studio #tvBand[data-bulletin]:not([data-bulletin=""])>div{flex:1}
+#proofs{margin:8px 0 16px;color:#b5c8e2;font-size:14px;line-height:1.55}
+#proofs summary{cursor:pointer;color:#79e3ff}
+#proofList{max-height:230px;overflow:auto;padding-left:22px}
+#proofList li{margin-bottom:10px}
+@media(max-width:740px){.studio #tvBand[data-bulletin]:not([data-bulletin=""]){align-items:flex-start;flex-direction:column;gap:4px}#tvFlag:not([hidden]){padding:.3em .6em}}
+
+#orbitControl,#orbitCanvas{display:none}
+html[data-layout=fluid] #scene-launches .globe-box>#orbitCanvas{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+html[data-layout=fluid] #scene-launches .globe-box>#orbitControl{display:grid;position:absolute;inset:auto 0 0;justify-items:center;gap:6px;z-index:3;padding:10px 0;background:linear-gradient(transparent,#030c1dd9)}
+#orbitButtons{display:flex;gap:4px}
+#orbitButtons button{border:1px solid #5997c380;color:#d4edff;border-radius:6px;background:#071727ed;padding:9px 14px;font:650 clamp(12px,1vw,17px) system-ui;cursor:pointer}
+#orbitButtons button[aria-pressed=true]{color:#042331;background:#76ebdc}
+#orbitNote{background:#07162ae8;font-size:clamp(11px,1vw,17px);text-align:center;line-height:1.4;padding:2px 6px}
+#orbitNote:not([hidden])::before{content:"Earlier ━   ";color:#29edd9}
+#orbitNote:not([hidden])::after{content:"   ━ Ahead";color:#ffcd70}
+@media(max-width:500px){#orbitButtons button{padding:7px 8px}#orbitNote{max-width:330px}}
+.studio #orbitButtons{display:none}
+
+@media(min-width:950px){
+ html[data-layout=fluid] body:not(.studio) #scene-launches.on{align-items:start}
+ html[data-layout=fluid] body:not(.studio) #scene-launches .globe-box{position:sticky;top:6px;max-height:calc(100dvh - 290px);min-height:320px}
 }

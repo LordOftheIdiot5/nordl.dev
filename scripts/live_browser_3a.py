@@ -389,11 +389,13 @@ def test_browser(docs, shots):
         pulse=dict(second,decision="",reportOnly=True,summary="A vessel ran aground in Japan",topic="Maritime",
                    publisher="The Independent",url="https://bsky.app/profile/the-independent.com/post/3klavmfcrpt26",
                    why="The port authority has yet to confirm any disruption.")
-        inputs[endpoint]=json.dumps(dict(snap,at=now+350,pressAt=now+550,pulse=dict(count=1,total=38,items=[pulse]))).encode()
+        inputs[endpoint]=json.dumps(dict(snap,at=now+350,pressAt=now+550,pulse=dict(count=1,total=48,items=[pulse]))).encode()
         page.evaluate("updateFromDesk()")
         page.wait_for_function("document.querySelector('#tvLine').textContent.includes('ran aground')",timeout=5500)
         assert page.evaluate("!NordlWorld.nextBulletin()")
-        assert page.evaluate("NordlBrief.feeds['news-desk'].press==='1/38' && NordlWorld.newsroom()[0].meaning.includes('port authority')")
+        assert page.evaluate("NordlBrief.feeds['news-desk'].press==='1/48' && NordlWorld.newsroom()[0].meaning.includes('port authority')")
+        assert page.locator("#tvFlag").inner_text().lower()=="reported"
+        assert page.locator("#narrate").is_visible()
         page.wait_for_function("document.querySelector('#screenDelay').innerText.includes('screen') || document.querySelector('#screenDelay').innerText.includes('display')")
         for scene,layer in (("grid","usa"),("sea","ports"),("air","airports")):
             page.goto(ORIGIN+f"live/?scene={scene}&layer={layer}")
