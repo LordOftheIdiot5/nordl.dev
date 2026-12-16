@@ -25,6 +25,18 @@ test("Only recent civil ships, newest position once and no identifiers",()=>{
  assert.deepEqual(marine(p,meta,now),[[60.465,23.112,now,7]]);
  assert.throws(()=>marine(p,[],now));
 });
+test("3R identical reposts retain the earliest source without reordering fresh stories",()=>{
+ const original={canonical:"first",indexed:"2026-12-16T16:33:27Z",url:"a",decision:"Fact"};
+ const repeat={...original,indexed:"2026-12-16T16:42:14Z",url:"b"};
+ const newer={...original,indexed:"2026-12-16T16:40:00Z",url:"c",canonical:"other"};
+ for(const input of [[[repeat,newer,original]],[[original],[repeat,newer]],[[repeat],[original,newer]]]){
+   const rows=combine(input);
+   assert.deepEqual(rows.map(x=>x.url),["c","a"]);
+   assert.equal(rows[1].indexed,original.indexed);
+   assert.ok(rows.every(x=>!("canonical" in x)));
+ }
+});
+
 test("Direct stories require original posts, pinned author, ID, timestamp and source",()=>{
  const [domain,publisher,key]=desks[0],did="did:plc:"+key;
  const row={post:{author:{handle:domain,did},record:{$type:"app.bsky.feed.post",createdAt:date,text:"BREAKING: Japan shuts its airspace"},indexedAt:date,uri:"at://"+did+"/app.bsky.feed.post/3klavmfcrpt26"}};
