@@ -346,3 +346,33 @@ test("3R reports include a fact and context, no ship name, route or tactical det
     "US imposed sanctions on Russia yesterday","A cargo ship was hit in the Black Sea, but the report was false"])
    assert.ok(!dispatch(s),s);
 });
+
+test("An identical bulletin after 41 minutes cannot restart the publication clock",async()=>{
+ const {editions,suppressRepeats}=await import("./source.mjs");
+ const [domain,,key]=desks[0],did="did:plc:"+key;
+ const make=(delta,id,body="Japan and Canada signed a trade deal")=>{
+   const t=new Date(now-delta).toISOString();
+   return {post:{author:{handle:domain,did},record:{$type:"app.bsky.feed.post",createdAt:t,text:body},
+     indexedAt:t,uri:"at://"+did+"/app.bsky.feed.post/"+id}};
+ };
+ const old=make(2494500,"3klavmfcrpt26"),again=make(2000,"3klavmfcrpt27");
+ const scan=feed=>({status:"fulfilled",value:editions({feed},desks[0],now)});
+ assert.equal(posts({feed:[old]},desks[0],now).length,0);
+ const batch=scan([again,old]);
+ const keys=await suppressRepeats([batch],undefined,now);
+ assert.deepEqual(batch.value,[]);
+ assert.equal(keys.length,1);
+ assert.match(keys[0][0],/^[a-f0-9]{32}$/);
+ assert.equal(keys[0].length,2);
+ const next=scan([again,make(1000,"3klavmfcrpt25","Japan and France signed a trade deal")]);
+ await suppressRepeats([next,{status:"rejected"}],JSON.parse(JSON.stringify(keys)),now);
+ assert.equal(next.value.length,1);
+ assert.ok(next.value[0].url.endsWith("pt25"));
+ const expired=scan([again]);
+ await suppressRepeats([expired],keys,now+6*3600000-60000);
+ assert.equal(expired.value.length,0);
+ assert.deepEqual(await suppressRepeats([],keys,now+6*3600000),[]);
+ const current=scan([again]);
+ await suppressRepeats([current],[],now);
+ assert.equal(current.value.length,1);
+});

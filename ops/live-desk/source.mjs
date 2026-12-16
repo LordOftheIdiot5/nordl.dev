@@ -178,7 +178,7 @@ function courtNotice(clean,publisher){
     decision:"The US Supreme Court announced it would review "+subject,
     why:"The court has agreed to hear the case. It has not decided the outcome."};
 }
-export function posts(feed,[domain,publisher,key],now){
+export function posts(feed,[domain,publisher,key],now,lookback=1800000){
   if(!Array.isArray(feed?.feed)||feed.feed.length>20)throw Error("invalid newsroom feed");
   const out=[],did="did:plc:"+key, prefix="at://"+did+"/app.bsky.feed.post/";
   for(const entry of feed.feed){
@@ -186,7 +186,7 @@ export function posts(feed,[domain,publisher,key],now){
     if(!r||entry.reason||entry.reply||r.reply||post.author?.handle!==domain||post.author.did!==did||
        post.labels?.length||r.embed?.$type?.includes("record")||r.$type!=="app.bsky.feed.post"||!post.uri?.startsWith(prefix))continue;
     const id=post.uri.slice(prefix.length),t=Date.parse(r.createdAt),seen=Date.parse(post.indexedAt);
-    if(!/^[a-z2-7]{13}$/.test(id)||!(t<=now&&t>now-1800000&&seen>=t-60000&&seen<=now))continue;
+    if(!/^[a-z2-7]{13}$/.test(id)||!(t<=now&&t>now-lookback&&seen>=t-60000&&seen<=now))continue;
     const text=typeof r.text==="string"?r.text.replace(/\s+/g," ").trim():"";
     if(!text||text.length>1500||/\b(correction|corrected|clarification|retracted|opinion|analysis|podcast|fact.check|satire|explainer|sponsored|commentary|archive|football|cricket|baseball)\b/i.test(text))continue;
     const urgent=/^(?:\u{1F534}\s*)?(?:breaking(?: news)?|just in|news alert)\s*[:\-–—]/iu.test(text);
@@ -207,6 +207,32 @@ export function posts(feed,[domain,publisher,key],now){
     out.push({...row,publisher,indexed:iso(t),url:"https://bsky.app/profile/"+domain+"/post/"+id,canonical});
   }
   return out;
+}
+// The existing ten-post responses can include a first edition outside the
+// display window. Those older rows are used only to suppress repeat notices.
+const memoryAge=6*3600000;
+export function editions(feed,desk,now){
+  return posts(feed,desk,now,memoryAge);
+}
+export async function suppressRepeats(results,previous,now){
+  const first=new Map((previous||[]).filter(([hash,t])=>
+    /^[a-f0-9]{32}$/.test(hash)&&Number.isFinite(t)&&t>now-memoryAge&&t<=now));
+  const keyed=new Map(),encoder=new TextEncoder();
+  const valid=results.filter(item=>item.status==="fulfilled");
+  await Promise.all(valid.flatMap(item=>item.value).map(async row=>{
+    const t=Date.parse(row.indexed);
+    if(!(t<=now&&t>now-memoryAge)||!row.canonical)return;
+    const digest=await crypto.subtle.digest("SHA-256",encoder.encode(row.canonical));
+    const hash=Array.from(new Uint8Array(digest,0,16),b=>b.toString(16).padStart(2,"0")).join("");
+    keyed.set(row,hash);
+    first.set(hash,Math.min(first.get(hash)??t,t));
+  }));
+  for(const item of valid)item.value=item.value.filter(row=>{
+    const t=Date.parse(row.indexed);
+    return t>now-1800000&&first.get(keyed.get(row))===t;
+  });
+  // Bound memory even on a busy day. This list stays private to the object.
+  return Array.from(first).sort((a,b)=>b[1]-a[1]).slice(0,512);
 }
 export function combine(inputs){
   const seen=new Set(),rows=[];
