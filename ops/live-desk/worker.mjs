@@ -1,6 +1,6 @@
 import {DurableObject} from "cloudflare:workers";
 import {bostonFerries,shipWeather,ferries,flights,families,regionalBatch,publicAir,brisbane,toulon,bordeaux} from "./traffic.mjs";
-import {news,marine,desks,posts,combine,taiwan,britishGrid} from "./source.mjs";
+import {news,marine,desks,editions,suppressRepeats,combine,taiwan,britishGrid} from "./source.mjs";
 const shipsURL="https://www.ndbc.noaa.gov/ship_obs.php?time=3";
 const rss="https://data.gdeltproject.org/gdeltv3/gal/feed.rss";
 const ais="https://meri.digitraffic.fi/api/ais/v1/";
@@ -40,7 +40,7 @@ async function read(url,max,etag,key,binary=false,timeout=12000){
 // upstream feed. Parse all posts in memory and persist only the public projection.
 const samplePress=(group,timeout)=>Promise.allSettled(group.map(async desk=>{
   const res=await read("https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor="+desk[0]+"&limit=10&filter=posts_no_replies",1200000,null,null,false,timeout);
-  return posts(JSON.parse(res.body),desk,Date.now());
+  return editions(JSON.parse(res.body),desk,Date.now());
 }));
 export class Desk extends DurableObject{
   constructor(ctx,env){
@@ -63,13 +63,14 @@ export class Desk extends DurableObject{
       const checkTBM=now>=(prev?.nextTBM||0);
       // Start the publishers first. Readers can use a finished press frame
       // while slower transport feeds are pending, without re-dating those feeds.
-      const direct=samplePress(desks.slice(0,28),7500).then(results=>{
+      const direct=samplePress(desks.slice(0,28),7500).then(async results=>{
         for(const value of additional)results.push(value?{status:"fulfilled",value}:{status:"rejected"});
+        const fingerprints=await suppressRepeats(results,prev?.fingerprints,Date.now());
         const assemble=n=>{
           const fresh=results.slice(0,n).filter(r=>r.status==="fulfilled");
           return {total:n,count:fresh.length,items:combine(fresh.map(r=>r.value))};
         };
-        const frame={pressAt:Date.now(),press:assemble(16),international:assemble(22),globalPress:assemble(28),worldPress:assemble(desks.length)};
+        const frame={fingerprints,pressAt:Date.now(),press:assemble(16),international:assemble(22),globalPress:assemble(28),worldPress:assemble(desks.length)};
         if(frame.worldPress.count)this.flash=frame;
         return frame;
       });
@@ -135,7 +136,7 @@ export class Desk extends DurableObject{
       const boston=ma.value??(prev?.boston||[]).filter(p=>at-p[2]<300000);
       const nextTBM=checkTBM?backoff(tbm,tbm.status==="fulfilled"?0:900000):prev.nextTBM;
       const gironde=tbm.value??(prev?.gironde||[]).filter(p=>at-p[2]<300000);
-      const state={...update,pressAt,gironde,nextTBM,boston,nextBoston,marineWeather,nextOcean,at,ok,press,globalPress,worldPress,international,provence,nextFR,britain,nextGB,queensland,nextAus,regions:regions.status==="fulfilled"?regions.value:null,sky:sky||null,boats,nextAir,nextFerry,airStep,tw:tw||null,twAttempt:checkTW?now:prev.twAttempt,marineOK:ships.length>0,ships};
+      const state={...update,fingerprints:wire.value?.fingerprints??prev?.fingerprints??[],pressAt,gironde,nextTBM,boston,nextBoston,marineWeather,nextOcean,at,ok,press,globalPress,worldPress,international,provence,nextFR,britain,nextGB,queensland,nextAus,regions:regions.status==="fulfilled"?regions.value:null,sky:sky||null,boats,nextAir,nextFerry,airStep,tw:tw||null,twAttempt:checkTW?now:prev.twAttempt,marineOK:ships.length>0,ships};
       await this.ctx.storage.put("public",state);
       this.snap=state;
     }finally{this.flash=null;this.busy=false;}
