@@ -1,13 +1,18 @@
 import {DurableObject} from "cloudflare:workers";
-import {ferries,flights,families} from "./traffic.mjs";
+import {ferries,flights,families,regionalBatch,publicAir,brisbane} from "./traffic.mjs";
 import {news,marine,desks,posts,combine,taiwan} from "./source.mjs";
 const rss="https://data.gdeltproject.org/gdeltv3/gal/feed.rss";
 const ais="https://meri.digitraffic.fi/api/ais/v1/";
-const headers={"User-Agent":"NordlLive/3J (+https://nordl.dev/live/)","Digitraffic-User":"NordlLive/nordl.dev"};
-async function read(url,max,etag){
+const headers={"User-Agent":"NordlLive/3K (+https://nordl.dev/live/)","Digitraffic-User":"NordlLive/nordl.dev"};
+async function read(url,max,etag,key,binary=false){
   const requestHeaders={...headers,Accept:url===rss?"application/rss+xml, application/xml, */*":"application/json","Accept-Encoding":"gzip"};
   if(url.startsWith("https://api.entur.io/"))requestHeaders["ET-Client-Name"]="nordl-live";
-  const res=await fetch(url,{headers:etag?{...requestHeaders,"If-None-Match":etag}:requestHeaders,redirect:"manual",signal:AbortSignal.timeout(12000)});
+  if(binary)requestHeaders.Accept="application/x-protobuf, application/octet-stream, */*";
+  if(key){
+    if(new URL(url).origin!=="https://api.flyitalyadsb.com")throw Error("Bad provider origin");
+    requestHeaders["X-Api-Key"]=key;
+  }
+  const res=await fetch(url,{headers:etag?{...requestHeaders,"If-None-Match":etag}:requestHeaders,redirect:"manual",signal:AbortSignal.timeout(key?5000:12000)});
   if(res.status===429){
     const error=Error("rate limit"),retry=res.headers.get("Retry-After");
     error.retry=retry&&/^\d+$/.test(retry)?Date.now()+Number(retry)*1000:Date.parse(retry);
@@ -15,6 +20,7 @@ async function read(url,max,etag){
     throw error;
   }
   if(res.status===304&&etag)return null;
+  if(key&&[401,403].includes(res.status))throw Object.assign(Error("Provider declined"),{denied:true});
   if(!res.ok)throw Error(url.slice(url.lastIndexOf("/")+1)+" upstream "+res.status);
   const parts=[],reader=res.body.getReader();
   let n=0;
@@ -25,7 +31,8 @@ async function read(url,max,etag){
     if(n>max){await reader.cancel();throw Error("size");}
     parts.push(value);
   }
-  return {body:await new Blob(parts).text(),etag:res.headers.get("etag")};
+  const blob=new Blob(parts);
+  return {body:binary?new Uint8Array(await blob.arrayBuffer()):await blob.text(),etag:res.headers.get("etag")};
 }
 export class Desk extends DurableObject{
   constructor(ctx,env){
@@ -41,7 +48,7 @@ export class Desk extends DurableObject{
       const checkTW=!prev?.twAttempt||now-prev.twAttempt>=(prev.tw?6*3600:3600)*1000;
       const checkAir=now>=(prev?.nextAir||0);
       const model=families[(prev?.airStep||0)%families.length];
-      const [head,sea,wire,market,norway,air]=await Promise.allSettled([
+      const [head,sea,wire,market,norway,air,regions,aus]=await Promise.allSettled([
         read(rss,16000000,prev?.etag).then(x=>{
           if(!x)return {desk:{...prev.desk,retrievedAt:new Date().toISOString()},etag:prev.etag};
           const desk=news(x.body,Date.now());
@@ -58,9 +65,15 @@ export class Desk extends DurableObject{
         now>=(prev?.nextFerry||0)?read("https://api.entur.io/realtime/v1/rest/vm",3500000)
           .then(r=>ferries(JSON.parse(r.body),Date.now())):[],
         checkAir?read("https://api.adsb.lol/v2/type/"+model,8500000)
-          .then(r=>({model,points:flights(JSON.parse(r.body),model,Date.now())})):prev.sky
+          .then(r=>({model,points:flights(JSON.parse(r.body),model,Date.now())})):prev.sky,
+        regionalBatch(prev?.regions,this.env.FLYITALY_API_KEY,Date.now,
+          async(url,key)=>JSON.parse((await read(url,3500000,null,key)).body)),
+        now>=(prev?.nextAus||0)?read("https://gtfsrt.api.translink.com.au/api/realtime/SEQ/VehiclePositions/Ferry",
+          500000,null,null,true).then(r=>brisbane(r.body,Date.now())):[]
       ]);
       for(const item of [head,sea,market])if(item.status==="rejected")console.warn("Live source failed",String(item.reason?.message).slice(0,90));
+      if(regions.value?.failed)console.warn("Regional samples unavailable",regions.value.failed,regions.value.retry||0);
+      if(aus.status==="rejected")console.warn("Ferry feed unavailable");
       const at=Date.now();
       const update=head.status==="fulfilled"?head.value:{desk:prev?.desk||null,etag:prev?.etag};
       const ok=head.status==="fulfilled" && at-Date.parse(update.desk.observedAt)<45*60000;
@@ -80,20 +93,23 @@ export class Desk extends DurableObject{
       const sample=air.status==="fulfilled"?air.value:prev?.sky;
       const sky=sample?.points.length&&sample.points[0][2]>at-300000?sample:null;
       const boats=norway.status==="fulfilled"?norway.value:[];
-      const state={...update,at,ok,press,sky:sky||null,boats,nextAir,nextFerry,airStep,tw:tw||null,twAttempt:checkTW?now:prev.twAttempt,marineOK:ships.length>0,ships};
+      const nextAus=Math.max(prev?.nextAus||0,backoff(aus,aus.status==="rejected"?900000:0));
+      const queensland=aus.status==="fulfilled"?aus.value:(prev?.queensland||[]).filter(p=>at-p[2]<300000);
+      const state={...update,at,ok,press,queensland,nextAus,regions:regions.status==="fulfilled"?regions.value:null,sky:sky||null,boats,nextAir,nextFerry,airStep,tw:tw||null,twAttempt:checkTW?now:prev.twAttempt,marineOK:ships.length>0,ships};
       await this.ctx.storage.put("public",state);
       this.snap=state;
     }finally{this.busy=false;}
   }
   snapshot(){
-    const {desk,at,ok,press,tw,sky,boats=[],marineOK,ships=[]}=this.snap||{};
+    const {desk,at,ok,press,tw,sky,boats=[],queensland=[],marineOK,ships=[]}=this.snap||{};
     // Older players ignore summary, so a local incident can never be
     // promoted into their two-source breaking alert path.
     const project=feed=>feed&&({...feed,items:feed.items.map(row=>row.reportOnly?
       {...row,summary:row.decision,decision:""}:row)});
     const current=row=>Date.now()-row[2]<300000;
+    const flightSamples=publicAir(this.snap?.regions,Date.now());
     const aircraft=sky?{model:sky.model,points:sky.points.filter(current)}:null;
-    return {version:1,press:project(press),tw,boats:boats.filter(current),aircraft,at:at||0,ok:!!ok,desk:project(desk)||null,marineOK:!!marineOK&&!!ships.length,ships:ships.filter(p=>Date.now()-p[2]<300000)};
+    return {version:1,queensland:queensland.filter(current),flightSamples,press:project(press),tw,boats:boats.filter(current),aircraft,at:at||0,ok:!!ok,desk:project(desk)||null,marineOK:!!marineOK&&!!ships.length,ships:ships.filter(p=>Date.now()-p[2]<300000)};
   }
 }
 const desk=env=>env.DESK.get(env.DESK.idFromName("world"));

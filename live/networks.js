@@ -46,7 +46,14 @@
     const brief=window.NordlBrief, live=window.NordlLive;
     const data=grid?live?.data.energy?.grid:brief?.feeds[key];
     const aircraft=air?brief?.liveAir():null;
-    const reports=scene==="sea"?brief?.liveShips()||[]:air?aircraft?.points||[]:[];
+    const all=scene==="sea"?brief?.liveShips()||[]:air?aircraft?.points||[]:[];
+    const area=p=>air?p[4]:p[3]===10?"Brisbane":p[3]===9?"Norway":"Baltic";
+    const areas=air?aircraft?.regions||[]:all.length?[...new Set(all.map(area))].map(a=>[a,all.filter(p=>area(p)===a).length]):[];
+    if(!areas.some(a=>a[0]===filter))filter="";
+    const reports=filter?all.filter(p=>area(p)===filter):all;
+    const globalAir=air&&!!aircraft?.regions;
+    const australia=scene==="sea"&&reports.some(p=>p[3]===10);
+    const baltic=scene==="sea"&&reports.some(p=>p[3]>=6&&p[3]<=8);
     const norwegian=reports.some(p=>!air&&p[3]===9);
     const positionKey=reports.slice(0,2).map(p=>p.join(",")).join(";");
     const current=reports.length>0;
@@ -54,11 +61,20 @@
     expired=!(grid?live?.meta.energy?.ok:brief?.meta[key]?.ok && data?.status==="ok") ||
       !(elapsed(date)>=-1 && elapsed(date)<=(grid?90:45));
     if(current)expired=false;
-    const signature=[scene,positionKey,date,expired,data?.retrievedAt,reports.length,reports.at(-1)?.[2]].join("/");
+    const signature=[scene,filter,JSON.stringify(areas),positionKey,date,expired,data?.retrievedAt,reports.length,reports.at(-1)?.[2]].join("/");
     if(prev===signature&&!force)return;
     if(prev!==signature)focus=null;
     prev=signature;
     $("netRows").replaceChildren();$("netSource").replaceChildren();
+    const picker=$("mapArea");
+    picker.parentNode.hidden=!areas.length;
+    const choices=JSON.stringify(areas);
+    if(picker.dataset.list!==choices){
+      picker.dataset.list=choices;
+      picker.replaceChildren(new Option("All areas · "+fmt(all.length),""));
+      for(const [name,n] of areas)picker.add(new Option(name+" · "+fmt(n),name));
+    }
+    picker.value=filter;
     points=[];
     const rows=data?.data?.items||[];
     let total=0,stat="",detail="";
@@ -72,16 +88,23 @@
       detail=points[0]?"Largest mapped flow · "+points[0].name:"";
       source("Statnett · System overview ↗","https://www.statnett.no/en/for-stakeholders-in-the-power-industry/data-from-the-power-system");
     } else if(air&&current){
-      for(const [lat,lon,time,heading] of reports){
-        points.push({a:[lat,lon],name:aircraft.model,note:stamp(time)+" · "+lat+"°, "+lon+"°",value:1,heading,kind:1});
+      for(const [lat,lon,time,heading,zone] of reports){
+        points.push({a:[lat,lon],name:zone||aircraft.model,note:stamp(time)+" · "+lat+"°, "+lon+"°",value:1,heading,kind:1});
       }
       stat=fmt(points.length)+" flights";
+      if(globalAir){
+        detail=filter?filter+" · 500 km sample":areas.length+" regions reporting · Airline sample";
+        source("Data: FlyItalyADSB","https://flyitalyadsb.com/");
+        $("netSource").append(" · Filtered and rounded by Nordl · ");
+        source("CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0/");
+      }else{
       detail=aircraft.model+" · Airline sample worldwide";
       source("Contains information from ADS-B.lol","https://www.adsb.lol/");
       $("netSource").append(" · Rounded positions · ");
       source("ODbL 1.0","https://opendatacommons.org/licenses/odbl/1-0/");
       $("netSource").append(" · ");
       source("Aircraft snapshot","https://nordl-live-desk.gauchovidar.workers.dev/v1/live");
+      }
     } else if(air){
       for (const x of rows){
         const b=airports[x.airport];
@@ -95,8 +118,8 @@
       source("Flight data from Avinor.","https://www.avinor.no/");
     } else {
       for(const [lat,lon,time,kind] of reports){
-        const name={6:"Passenger",7:"Cargo",8:"Tanker",9:"Norway ferry"}[kind];
-        points.push({a:[lat,lon],name,note:stamp(time)+" · "+lat+"° N · "+lon+"° E",value:1,kind});
+        const name={6:"Passenger",7:"Cargo",8:"Tanker",9:"Norway ferry",10:"Brisbane ferry"}[kind];
+        points.push({a:[lat,lon],name,note:stamp(time)+" · "+Math.abs(lat)+"° "+(lat<0?"S":"N")+" · "+Math.abs(lon)+"° "+(lon<0?"W":"E"),value:1,kind});
       }
       for (const x of current?[]:rows){
         const area=x.lat>63.5?"Bothnian Bay":x.lat>=61?"Bothnian Sea":x.lon>=23?"Gulf of Finland":"Archipelago Sea";
@@ -106,13 +129,22 @@
       stat=fmt(total)+" vessels"; detail=points.length+" groups · Finnish waters and nearby seas";
       if(current){
         stat=fmt(reports.length)+" ships";
-        detail=[["Passenger",6],["Cargo",7],["Tanker",8],...(norwegian?[["Ferry",9]]:[])].map(([name,id])=>name+" "+points.filter(p=>p.kind===id).length).join(" · ");
+        detail=[["Passenger",6],["Cargo",7],["Tanker",8],["Norway",9],["Brisbane",10]].map(([name,id])=>[name,points.filter(p=>p.kind===id).length]).filter(([,n])=>n).map(([name,n])=>name+" "+n).join(" · ");
       }
-      source("Fintraffic / digitraffic.fi","https://www.digitraffic.fi/en/marine-traffic/");
-      $("netSource").append(current?" · Filtered AIS · ":" · Grouped AIS · ");
-      source("CC BY 4.0","https://creativecommons.org/licenses/by/4.0/");
+      if(australia){
+        source("Translink Queensland · Rounded positions","https://translink.com.au/about-translink/open-data");
+        $("netSource").append(" · ");
+        source("CC BY 4.0","https://creativecommons.org/licenses/by/4.0/");
+      }
+      if(baltic||!current){
+        if(australia)$("netSource").append(" · ");
+        source("Fintraffic / digitraffic.fi","https://www.digitraffic.fi/en/marine-traffic/");
+        $("netSource").append(current?" · Filtered AIS · ":" · Grouped AIS · ");
+        source("CC BY 4.0","https://creativecommons.org/licenses/by/4.0/");
+      }
       if(norwegian){
-        $("netSource").append(" · Includes rounded ferry data from Entur AS under ");
+        if(australia||baltic)$("netSource").append(" · ");
+        $("netSource").append("Rounded ferry data from Entur AS under ");
         source("NLOD 2.0","https://data.norge.no/nlod/en/2.0");
       }
       $("netSource").append(" · As provided. Not for navigation.");
@@ -127,12 +159,18 @@
       "Scheduled arrivals and departures from 3 hours before to 5 hours after the check. Cancelled flights excluded.":
       "Circle size shows the number of vessels reporting in each grid cell. Locations are approximate.";
     if(scene==="air")$("sceneTitle").textContent=current?"Aircraft positions":"Oslo flight routes";
-    if(scene==="sea")$("sceneTitle").textContent=norwegian?"Nordic shipping":"Baltic shipping";
-    if(current&&air){
+    if(scene==="sea")$("sceneTitle").textContent=australia?"Ship positions":norwegian?"Nordic shipping":"Baltic shipping";
+    if(current&&globalAir){
+      $("netLegend").textContent="Airline positions · FlyItalyADSB · CC BY-SA 4.0";
+      $("netExplain").textContent="Airborne reports under five minutes old. Each sample covers up to 500 km around a city. Select an area to zoom in.";
+    }else if(australia){
+      $("netLegend").textContent=areas.length===1||filter?"Brisbane ferries":"Nordic waters · Brisbane";
+      $("netExplain").textContent="Positions under five minutes old. Select an area to zoom in. Routes outside these regions are not covered.";
+    }else if(current&&air){
       $("netLegend").textContent="Aircraft · "+aircraft.model+" · ADS-B.lol · ODbL 1.0";
       $("netExplain").textContent="Reported within five minutes. Each sample covers one aircraft type. Select a flight to locate its last report.";
     }else if(current&&norwegian){
-      $("netLegend").textContent="Baltic AIS · Norwegian ferries";
+      $("netLegend").textContent=baltic?"Baltic AIS · Norwegian ferries":"Norwegian ferries";
       $("netExplain").textContent="Positions received within five minutes. Choose a vessel to zoom in. The selection clears when the sample changes.";
     }else if(current){
       $("netLegend").textContent="Passenger · Cargo · Tanker  /  Baltic AIS";
@@ -161,12 +199,14 @@
     if(!earth||earth.kind==="none")return;
     const jets=scene==="air"&&points[0]?.kind===1;
     const west=scene==="sea"&&points.some(p=>p.kind===9);
-    const [lat,lon,zoom]=jets?[28,still?10:(+now/260)%360-180,.46]:west?[63,16,3.6]:targets[scene],f=still?1:1-Math.exp(-dt/290);
+    const selected=filter&&points.length?[points.reduce((x,p)=>x+p.a[0],0)/points.length,points.reduce((x,p)=>x+p.a[1],0)/points.length,filter==="Brisbane"?68:filter==="Norway"?2.9:4.5]:null;
+    const offshore=scene==="sea"&&points.some(p=>p.kind===10);
+    const [lat,lon,zoom]=selected||(offshore?(points.every(p=>p.kind===10)?[-27.48,153.04,65]:[22,still?78:78+10*Math.sin(+now/14000),.46]):jets?[28,still?10:(+now/260)%360-180,.46]:west?[63,16,3.6]:targets[scene]),f=still?1:1-Math.exp(-dt/290);
     const picked=points[focus],dist=picked&&picked.b?Math.hypot(picked.b[0]-lat,(picked.b[1]-lon)*.67):0;
     const centre=picked?.kind?picked.a:[lat,lon];
     earth.lat+=(centre[0]-earth.lat)*f;
     earth.lon+=(((centre[1]-earth.lon)%360+540)%360-180)*f;
-    earth.opts.scale+=((picked?.kind?(jets?3:22):Math.min(zoom,dist?24/dist:zoom))-earth.opts.scale)*f;
+    earth.opts.scale+=((picked?.kind?(jets?8:picked.kind===10?95:22):Math.min(zoom,dist?24/dist:zoom))-earth.opts.scale)*f;
     earth.draw(now);
     if(canvas.parentElement!==$("globeBox"))$("globeBox").append(canvas);
     const k=earth.pxScale||1,w=earth.canvas.width/k,h=earth.canvas.height/k;
@@ -176,7 +216,7 @@
     const project=a=>{const p=earth.project(...a.slice(0,2));return p&&[p.x/k,p.y/k];};
     // Re-project simplified regional outlines only while the camera moves.
     const view=[w,h,k,earth.lat.toFixed(2),earth.lon.toFixed(2),earth.radius.toFixed(1)].join("/");
-    if(!jets&&window.NordlNorth && view!==lastOutline){
+    if(!jets&&!offshore&&window.NordlNorth && view!==lastOutline){
       lastOutline=view;
       outline.width=canvas.width;outline.height=canvas.height;
       const brush=outline.getContext("2d");brush.scale(k,k);
@@ -195,7 +235,7 @@
         brush.stroke();
       }
     }
-    if(!jets&&outline.width)ctx.drawImage(outline,0,0,w,h);
+    if(!jets&&!offshore&&outline.width)ctx.drawImage(outline,0,0,w,h);
     const color=palette[scene],labels=new Map(),boxes=[];
     const dot=(x,y,r,c)=>{ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();};
     const label=(t,x,y,always=false)=>{
@@ -219,7 +259,7 @@
         plane(ctx,...a,p.heading,p===picked);continue;
       }
       if(p.kind){
-        dot(...a,picked===p?7:3.2,({6:"#6ce3ed",7:"#ffc364",8:"#fb9384",9:"#ae9dff"})[p.kind]);
+        dot(...a,picked===p?7:3.2,({6:"#6ce3ed",7:"#ffc364",8:"#fb9384",9:"#ae9dff",10:"#6feeb3"})[p.kind]);
         ctx.strokeStyle=picked===p?"#fff":"#061b34";ctx.lineWidth=picked===p?2:1;ctx.stroke();
         continue;
       }
@@ -245,7 +285,7 @@
     }
     ctx.globalAlpha=1;
     if(scene==="sea"){
-      for(const [name,lat,lon] of [["Norway",62,8],["Finland",62.9,25.8],["Sweden",61.5,16.5],["Helsinki",60.35,25.5],["Tallinn",59.25,24.8],["Turku",60.7,22.2],["Oulu",65.15,25.7]]){
+      for(const [name,lat,lon] of [["Brisbane",-27.47,153.03],["Norway",62,8],["Finland",62.9,25.8],["Sweden",61.5,16.5],["Helsinki",60.35,25.5],["Tallinn",59.25,24.8],["Turku",60.7,22.2],["Oulu",65.15,25.7]]){
         const p=project([lat,lon]);if(p)label(name,p[0],p[1]-12);
       }
       for(const p of picked?[picked]:points.slice(0,6)){
@@ -260,6 +300,11 @@
   }
   // Place observed positions with the same camera as the Earth shader.
   // One symbol per screen cell at world scale. No extrapolation or tracks.
+  let filter="";
+  $("mapArea").onchange=()=>{
+    hold();focus=null;filter=$("mapArea").value;refresh(true);
+    if(innerWidth<800)$("globeBox").scrollIntoView({block:"center"});
+  };
   let worldSample=0,worldShips=[],worldAir=[],model="";
   const layer=document.createElement("canvas");
   layer.id="trafficLayer";layer.setAttribute("aria-hidden","true");
@@ -283,11 +328,14 @@
       worldShips=NordlBrief.liveShips();
       const air=NordlBrief.liveAir();
       worldAir=air.points;model=air.model;
-      $("airCount").textContent=worldAir.length?fmt(worldAir.length)+" "+model+" flights":"Flight routes";
-      $("shipCount").textContent=worldShips.length?"Explore ships":"Shipping";
+      $("airCount").textContent=worldAir.length?fmt(worldAir.length)+(air.regions?" flights":" "+model+" flights"):"Flight routes";
+      $("shipCount").textContent=worldShips.length?fmt(worldShips.length)+" ships":"Shipping";
       $("trafficAge").textContent=worldAir.length||worldShips.length?"Reports under 5 min · Dense areas grouped":"No fresh positions";
-      $("flightCredit").hidden=!worldAir.length;
-      $("shipCredit").hidden=!worldShips.length;
+      $("flightCredit").hidden=!worldAir.length||!!air.regions;
+      $("regionalCredit").hidden=!air.regions;
+      $("ferryCredit").hidden=!worldShips.some(p=>p[3]===10);
+      $("shipCredit").hidden=!worldShips.some(p=>p[3]<=8);
+      $("norwayCredit").hidden=!worldShips.some(p=>p[3]===9);
     }
     if(layer.width!==earth.canvas.width||layer.height!==earth.canvas.height){
       layer.width=earth.canvas.width;layer.height=earth.canvas.height;
@@ -316,7 +364,7 @@
   }
   window.NordlNetworks={overview,
     enter(id,earth,pause){
-      scene=id;prev=null;focus=null;hold=pause;
+      scene=id;prev=null;filter="";focus=null;hold=pause;
       if(earth)saved=[earth.lat,earth.lon,earth.opts.scale];
       refresh();
     },
