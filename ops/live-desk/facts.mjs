@@ -7,6 +7,10 @@ const aliases={
  "London":"United Kingdom","Tokyo":"Japan","Toronto":"Canada","Paris":"France",
  "Berlin":"Germany","Sydney":"Australia","Hong Kong":"China","Kyiv":"Ukraine",
  "Gaza City":"Gaza","Beirut":"Lebanon","Tehran":"Iran","Taipei":"Taiwan",
+ "Brisbane":"Australia","Melbourne":"Australia","Vancouver":"Canada","Ottawa":"Canada",
+ "Dublin":"Ireland","Madrid":"Spain","Brussels":"Belgium","Rome":"Italy","Lisbon":"Portugal",
+ "Delhi":"India","Mumbai":"India","Chennai":"India","Kolkata":"India","Jakarta":"Indonesia",
+ "Chicago":"United States","Los Angeles":"United States","Seattle":"United States","Atlanta":"United States",
  "Balochistan":"Pakistan","Oslo":"Norway","Seoul":"South Korea"
 };
 const local=[
@@ -53,6 +57,19 @@ export function extractor(countries){
     }
     if(/\b(?:prevents?|denounced|memorial|remember|honou?rs?|fled|lawsuit|suspect|charges|thwarted|accused|death toll from last|concerns?|blames?|condemns?)\b/i.test(clause))return null;
     if(!clause.startsWith(lead)&&!matches.some(n=>clause.includes("in "+n)||clause.includes("in the "+n)||clause.includes("in eastern "+n)||clause.includes("in western "+n)||clause.includes("in northern "+n)||clause.includes("in southern "+n)))return null;
+    // Named built infrastructure and explicit actions qualify for the
+    // developing strip only. Never corroborate a local outage by country.
+    if(!/\b(?:may|might|would|should|risk|warning|warns?|possible|planned|set to|will|due to start|unlikely|staged|test|lifted|averted|prevented|avoided|reopened|ends?|restored|unverified|unconfirmed|disputed|accused|denied|refutes?|amid|fear|despite|near|denies|after|about|as if)\b/i.test(clause)){
+      const actions=[
+        ["Power outages",/\b(?:power cut|blackout|power outage|electricity outage) (?:has )?(?:hit|hits|disrupted|disrupts|struck|affected|affects)\b/i,"Electricity disruption reported in "],
+        ["Industrial fire",/\b(?:power (?:plant|station)|electrical substation|oil refinery) (?:has )?(?:caught|catches) fire\b/i,"A fire was reported at an energy facility in "],
+        ["Transport disruption",/\b(?:port|harbou?r) (?:has |temporarily )?(?:suspended|suspends|halted|halts) (?:all )?(?:shipping|operations|vessel traffic)\b/i,"A port suspended operations in "],
+        ["Transport disruption",/\b(?:ferry|rail|train) services (?:were |are |have been )suspended\b/i,"Transport services were suspended in "],
+        ["Air travel",/\b(?:airport (?:has )?(?:cancelled|canceled|cancels|suspended) (?:all )?flights|flights (?:have been |are |were )grounded at (?:the )?(?:[\w-]+ ){0,3}airport)\b/i,"Flight disruption was reported in "],
+        ["Flooding",/\b(?:flash floods?|flooding) (?:have |has )?(?:hit|hits|struck|inundated)\b/i,"Flooding was reported in "]
+      ];
+      for(const [topic,rx,what] of actions)if(rx.test(clause))return one(area,topic,what+place);
+    }
     for(const [topic,subject,verb,what] of local){
       if(subject.test(clause)&&verb.test(clause))return one(area,topic,what+place);
     }

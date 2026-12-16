@@ -394,22 +394,38 @@ def test_browser(docs, shots):
         assert "A320" in page.locator("#netDetail").inner_text()
         page.locator("#netRows button").first.click()
         assert page.locator("#netRows button").first.get_attribute("aria-pressed")=="true"
+        end=now//1800000*1800000
+        stamp_gb=lambda ms:time.strftime("%Y-%m-%dT%H:%MZ",time.gmtime(ms/1000))
+        snap["britain"]={"source":"NESO","from":stamp_gb(end-1800000),"to":stamp_gb(end),
+                         "actual":126,"forecast":104,"checkedAt":now,
+                         "mix":dict(wind=50,solar=5,hydro=2,biomass=3,coal=0,gas=15,nuclear=14,imports=10,other=1)}
+        snap["provence"]=[[43.11,5.93,now-1300,11]]
+        snap["international"]=dict(total=22,count=2,items=snap["press"]["items"])
         snap.update(at=now+10,aircraft=None,boats=[],queensland=[[-27.5,153.12,now-1100,10]],
                     flightSamples=dict(source="FlyItalyADSB",model="Regional",areas=[["London",1],["Tokyo",1]],
                     points=[[51.5,-.2,now-3000,315],[35.6,139.7,now-2000,45]]))
         inputs[endpoint]=json.dumps(snap).encode()
         page.evaluate("refreshDesk()")
         page.wait_for_function("document.querySelector('#mapArea').options.length===3")
-        page.select_option("#mapArea","Tokyo")
+        page.locator('#areaBoard [data-region="Tokyo"]').click()
+        assert page.locator("#mapArea").input_value()=="Tokyo"
+        assert page.evaluate("NordlBrief.feeds['news-desk'].press==='2/22' && !NordlWorld.nextBulletin()")
         assert "Tokyo" in page.locator("#netDetail").inner_text()
         assert "FlyItalyADSB" in page.locator("#netSource").inner_text()
         assert page.locator("#netRows button").count()==1
         page.evaluate("NordlLive.show(8)")
+        page.select_option("#mapArea","Toulon")
+        assert "Mistral" in page.locator("#netSource").inner_text()
+        assert page.locator("#netRows button").count()==1
         page.select_option("#mapArea","Brisbane")
         assert "Brisbane" in page.locator("#netRows").inner_text()
         assert "Translink" in page.locator("#netSource").inner_text()
         assert "Fintraffic" not in page.locator("#netSource").inner_text()
         assert "27.5° S" in page.locator("#netRows").inner_text()
+        page.evaluate("NordlLive.show(6)")
+        assert "50.0%" in page.locator("#gbBars").inner_text()
+        assert "126" in page.locator("#gbIntensity").inner_text()
+        assert page.locator("#areaBoard").is_hidden()
         page.evaluate("NordlLive.show(0); NordlLive.show(8)")
         assert page.locator("#mapArea").input_value()==""
         page.evaluate("NordlLive.show(7)")

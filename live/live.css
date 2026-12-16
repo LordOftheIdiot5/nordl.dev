@@ -684,8 +684,8 @@ html[data-layout=fluid] .dots button{padding-inline:9px}
 #stage[data-scene=report]:has(.news-report) .crawl::after{content:"NORDL"}
 #stage:is([data-scene=air],[data-scene=grid],[data-scene=sea]) #programme::before{color:#81e8de;letter-spacing:.09em;font-size:13px;font-weight:650}
 #stage[data-scene=air] #programme::before{content:"AIR  /  FLIGHTS"}
-#stage[data-scene=grid] #programme::before{content:"NORDIC & BALTIC  /  ELECTRICITY"}
-#stage[data-scene=sea] #programme::before{content:"NORDIC  /  SHIPPING"}
+#stage[data-scene=grid] #programme::before{content:"EUROPE  /  ELECTRICITY"}
+#stage[data-scene=sea] #programme::before{content:"MARITIME  /  POSITIONS"}
 @media(max-width:949px){
  #stage:is([data-scene=air],[data-scene=grid],[data-scene=sea]) #programme::before{font-size:11px}
 }
@@ -851,3 +851,34 @@ body:has(#glView[open]){overflow:hidden}
 #areaPicker:not([hidden]){display:flex;align-items:center;gap:12px;color:#d8e5ed;font-size:14px;margin:10px 0}
 #mapArea{flex:1;min-width:0;padding:11px 8px;border-radius:8px;color:#e7fcff;background:#102c45;border:1px solid #426386;font-size:16px}
 .studio #areaPicker:not([hidden]){display:none}
+
+#gbPower:not([hidden]),#areaBoard:not([hidden]){display:grid;gap:7px;margin:14px 0}
+#gbPower{padding:14px 0;border-block:1px solid #6c97bc40}
+#gbPower h3,#gbPower p{margin:0}
+#gbPower h3{display:flex;justify-content:space-between;align-items:center;font-size:19px}
+#gbPower h3 span,#areaBoard small{font-size:12px;letter-spacing:.07em;color:#9ac8de;text-transform:uppercase;font-weight:700}
+#gbPower small,#gbInterval{color:#bed3e6;font-size:13px}
+#gbPower a{color:#80e6dc}
+#gbInterval.warning{color:#ffd27d}
+#gbBars,#areaBoard:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#areaBoard small{grid-column:1/-1;margin-bottom:3px}
+#gbBars>div,#areaBoard button{display:flex;justify-content:space-between;gap:3px;align-items:center;font:550 14px var(--font);color:#eaf7ff;background:linear-gradient(90deg,#154562 var(--share),#091c33 var(--share));border:1px solid #35516c;border-radius:6px;padding:8px;font-variant-numeric:tabular-nums}
+#gbBars>div{background:linear-gradient(90deg,#155051 var(--share),#091c33 var(--share))}
+#areaBoard button{min-height:44px;cursor:pointer}
+#areaBoard button:is(:hover,:focus-visible,.featured,[aria-pressed=true]){border-color:#77e3da;background:#214e60;color:white}
+#areaBoard strong,#gbBars strong{color:#9ff4ec}
+#scene-sea #areaBoard strong{color:#ffda8a}
+.studio :is(#worldTraffic,#netRows){display:none}
+.studio #areaBoard:not([hidden]){grid-template-columns:1fr;margin:24px 0;gap:12px}
+.studio #areaBoard button{font-size:clamp(18px,1.42vw,30px);padding:14px 18px;cursor:default}
+.studio #areaBoard small,.studio #gbInterval,.studio #netSource{font-size:16px}
+.studio #gbBars>div{font-size:clamp(16px,1.12vw,22px);padding:12px}
+.studio #gbPower h3{font-size:25px}
+.studio #gbPower p{font-size:20px}
+.studio #netMix{font-size:16px}
+.studio #tvBand:not([hidden]){box-shadow:inset 0 1px #91e6f437}
+.studio #cue{padding:12px 0 12px 26px;border-left:1px solid #77c2e94f}
+@media(max-width:440px){
+ #areaBoard button,#gbBars>div{font-size:13px;padding:7px}
+ #gbPower h3{flex-wrap:wrap}
+}

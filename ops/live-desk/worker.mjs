@@ -1,9 +1,9 @@
 import {DurableObject} from "cloudflare:workers";
-import {ferries,flights,families,regionalBatch,publicAir,brisbane} from "./traffic.mjs";
-import {news,marine,desks,posts,combine,taiwan} from "./source.mjs";
+import {ferries,flights,families,regionalBatch,publicAir,brisbane,toulon} from "./traffic.mjs";
+import {news,marine,desks,posts,combine,taiwan,britishGrid} from "./source.mjs";
 const rss="https://data.gdeltproject.org/gdeltv3/gal/feed.rss";
 const ais="https://meri.digitraffic.fi/api/ais/v1/";
-const headers={"User-Agent":"NordlLive/3K (+https://nordl.dev/live/)","Digitraffic-User":"NordlLive/nordl.dev"};
+const headers={"User-Agent":"NordlLive/3L (+https://nordl.dev/live/)","Digitraffic-User":"NordlLive/nordl.dev"};
 async function read(url,max,etag,key,binary=false){
   const requestHeaders={...headers,Accept:url===rss?"application/rss+xml, application/xml, */*":"application/json","Accept-Encoding":"gzip"};
   if(url.startsWith("https://api.entur.io/"))requestHeaders["ET-Client-Name"]="nordl-live";
@@ -48,7 +48,9 @@ export class Desk extends DurableObject{
       const checkTW=!prev?.twAttempt||now-prev.twAttempt>=(prev.tw?6*3600:3600)*1000;
       const checkAir=now>=(prev?.nextAir||0);
       const model=families[(prev?.airStep||0)%families.length];
-      const [head,sea,wire,market,norway,air,regions,aus]=await Promise.allSettled([
+      const checkGB=now>=(prev?.nextGB||0);
+      const checkFR=now>=(prev?.nextFR||0);
+      const [head,sea,wire,market,norway,air,regions,aus,fr,gb]=await Promise.allSettled([
         read(rss,16000000,prev?.etag).then(x=>{
           if(!x)return {desk:{...prev.desk,retrievedAt:new Date().toISOString()},etag:prev.etag};
           const desk=news(x.body,Date.now());
@@ -69,7 +71,11 @@ export class Desk extends DurableObject{
         regionalBatch(prev?.regions,this.env.FLYITALY_API_KEY,Date.now,
           async(url,key)=>JSON.parse((await read(url,3500000,null,key)).body)),
         now>=(prev?.nextAus||0)?read("https://gtfsrt.api.translink.com.au/api/realtime/SEQ/VehiclePositions/Ferry",
-          500000,null,null,true).then(r=>brisbane(r.body,Date.now())):[]
+          500000,null,null,true).then(r=>brisbane(r.body,Date.now())):[],
+        checkFR?read("https://feed-rdtpm-toulon.ratpdev.com/VehiclePosition/GTFS-RT",500000,null,null,true)
+          .then(r=>toulon(r.body,Date.now())):null,
+        checkGB?Promise.all(["generation","intensity"].map(k=>read("https://api.carbonintensity.org.uk/"+k,18000)
+          .then(r=>JSON.parse(r.body)))).then(([g,c])=>britishGrid(g,c,Date.now(),prev?.britain)):null
       ]);
       for(const item of [head,sea,market])if(item.status==="rejected")console.warn("Live source failed",String(item.reason?.message).slice(0,90));
       if(regions.value?.failed)console.warn("Regional samples unavailable",regions.value.failed,regions.value.retry||0);
@@ -80,8 +86,13 @@ export class Desk extends DurableObject{
       // Instances can hibernate between ticks. Replace one anonymous frame in
       // the existing cache, never append samples or store vessel identifiers.
       const ships=sea.status==="fulfilled"?sea.value:[];
-      const fresh=wire.status==="fulfilled"?wire.value.filter(r=>r.status==="fulfilled"):[];
-      const press={total:desks.length,count:fresh.length,items:combine(fresh.map(r=>r.value))};
+      const results=wire.status==="fulfilled"?wire.value:[];
+      function assemble(n){
+        const fresh=results.slice(0,n).filter(r=>r.status==="fulfilled");
+        return {total:n,count:fresh.length,items:combine(fresh.map(r=>r.value))};
+      }
+      // Existing clients validate the original sixteen desks.
+      const press=assemble(16),international=assemble(desks.length);
       const tw=market.status==="fulfilled"?market.value:prev?.tw;
       // One global aircraft type per four minutes at most. Honour longer
       // Retry-After windows and pause a full day on unspecified rate limits.
@@ -95,7 +106,11 @@ export class Desk extends DurableObject{
       const boats=norway.status==="fulfilled"?norway.value:[];
       const nextAus=Math.max(prev?.nextAus||0,backoff(aus,aus.status==="rejected"?900000:0));
       const queensland=aus.status==="fulfilled"?aus.value:(prev?.queensland||[]).filter(p=>at-p[2]<300000);
-      const state={...update,at,ok,press,queensland,nextAus,regions:regions.status==="fulfilled"?regions.value:null,sky:sky||null,boats,nextAir,nextFerry,airStep,tw:tw||null,twAttempt:checkTW?now:prev.twAttempt,marineOK:ships.length>0,ships};
+      const nextFR=checkFR?backoff(fr,fr.status==="fulfilled"?0:900000):prev.nextFR;
+      const provence=fr.value??(prev?.provence||[]).filter(p=>at-p[2]<300000);
+      const britain=gb.value||prev?.britain||null;
+      const nextGB=checkGB?backoff(gb,gb.value?Math.max(240000,Date.parse(gb.value.to)+1800000-at):240000):prev.nextGB;
+      const state={...update,at,ok,press,international,provence,nextFR,britain,nextGB,queensland,nextAus,regions:regions.status==="fulfilled"?regions.value:null,sky:sky||null,boats,nextAir,nextFerry,airStep,tw:tw||null,twAttempt:checkTW?now:prev.twAttempt,marineOK:ships.length>0,ships};
       await this.ctx.storage.put("public",state);
       this.snap=state;
     }finally{this.busy=false;}
@@ -109,7 +124,8 @@ export class Desk extends DurableObject{
     const current=row=>Date.now()-row[2]<300000;
     const flightSamples=publicAir(this.snap?.regions,Date.now());
     const aircraft=sky?{model:sky.model,points:sky.points.filter(current)}:null;
-    return {version:1,queensland:queensland.filter(current),flightSamples,press:project(press),tw,boats:boats.filter(current),aircraft,at:at||0,ok:!!ok,desk:project(desk)||null,marineOK:!!marineOK&&!!ships.length,ships:ships.filter(p=>Date.now()-p[2]<300000)};
+    const {international,provence=[],britain}=this.snap||{};
+    return {version:1,international:project(international),provence:provence.filter(current),britain:britain||null,queensland:queensland.filter(current),flightSamples,press:project(press),tw,boats:boats.filter(current),aircraft,at:at||0,ok:!!ok,desk:project(desk)||null,marineOK:!!marineOK&&!!ships.length,ships:ships.filter(p=>Date.now()-p[2]<300000)};
   }
 }
 const desk=env=>env.DESK.get(env.DESK.idFromName("world"));
@@ -121,7 +137,10 @@ export default {
     const cached=await caches.default.match(req);
     if(cached)return cached;
     const value=await desk(env).snapshot();
-    const response=Response.json(value,{headers:{"Access-Control-Allow-Origin":"https://nordl.dev","Cache-Control":"public, max-age=0, s-maxage=10","X-Content-Type-Options":"nosniff"}});
+    // Avoid re-caching the previous minute for another full ten seconds
+    // just as a new desk frame is due. No extra upstream polling.
+    const ttl=value.at?Math.min(10,Math.max(3,Math.ceil((value.at+60000-Date.now())/1000))):10;
+    const response=Response.json(value,{headers:{"Access-Control-Allow-Origin":"https://nordl.dev","Cache-Control":"public, max-age=0, s-maxage="+ttl,"X-Content-Type-Options":"nosniff"}});
     ctx.waitUntil(caches.default.put(req,response.clone()));
     return response;
   }

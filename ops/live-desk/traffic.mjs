@@ -160,7 +160,9 @@ function fields(bytes){
   }
   return {first:key=>out.get(key)?.[0],all:key=>out.get(key)||[]};
 }
-export function brisbane(bytes,now){
+export function brisbane(bytes,now){return ferryFeed(bytes,now,false);}
+export function toulon(bytes,now){return ferryFeed(bytes,now,true);}
+function ferryFeed(bytes,now,france){
   const envelope=fields(bytes),header=fields(envelope.first(1));
   const generated=header.first(3)*1000;
   if(!(generated<=now&&now-generated<300000)||header.first(2))throw Error("GTFS stale or differential");
@@ -169,11 +171,20 @@ export function brisbane(bytes,now){
     const msg=fields(entity);
     if(msg.first(2)||!msg.first(4))continue;
     const vehicle=fields(msg.first(4)),at=vehicle.first(5)*1000;
+    if(france){
+      // Mistral's mixed feed also reports buses. Only three route_type=4
+      // lines in the official timetable qualify, on scheduled trips in the bay.
+      if(!vehicle.first(1))continue;
+      const trip=fields(vehicle.first(1)),route=trip.first(5);
+      if(!(route instanceof Uint8Array)||route.length>3||(trip.first(4)??0)!==0||
+        !["8M","18M","28M"].includes(new TextDecoder().decode(route)))continue;
+    }
     if(!vehicle.first(2)||!(at<=now&&at<=generated+5000&&now-at<300000))continue;
     const pos=fields(vehicle.first(2)),lat=pos.first(1),lon=pos.first(2);
-    if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat< -28.1||lat> -26.5||lon<152.7||lon>153.7)continue;
+    if(!Number.isFinite(lat)||!Number.isFinite(lon))continue;
+    if(france?(lat<43.02||lat>43.15||lon<5.85||lon>6.01):(lat< -28.1||lat> -26.5||lon<152.7||lon>153.7))continue;
     const a=+lat.toFixed(3),b=+lon.toFixed(3),k=a+"/"+b;
-    if(!unique.has(k)||unique.get(k)[2]<at)unique.set(k,[a,b,at,10]);
+    if(!unique.has(k)||unique.get(k)[2]<at)unique.set(k,[a,b,at,france?11:10]);
   }
   return [...unique.values()].sort(byTime).slice(0,150);
 }
