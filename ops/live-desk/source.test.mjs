@@ -410,3 +410,29 @@ test("UK publication metadata excludes incident details, unsafe links, future an
  for(const x of [feed(now+1),feed(now-181*86400000),feed(now,"www.gov.uk.example.org"),feed(now).replace("report published","alert"),"<!DOCTYPE>"+feed(now)])
   assert.throws(()=>marineBulletins(x,now));
 });
+
+test("3U completed steps are single-source reports with context, never a final outcome",()=>{
+  const read=(text,site="globalnews.ca")=>{
+    const d=desks.find(d=>d[0]===site),did="did:plc:"+d[2],ts=new Date(now).toISOString();
+    return posts({feed:[{post:{author:{handle:d[0],did},indexedAt:ts,
+      record:{$type:"app.bsky.feed.post",createdAt:ts,text},uri:"at://"+did+"/app.bsky.feed.post/3klavmfcrpt26"}}]},d,now)[0];
+  };
+  const senate="The Senate passed Bill C-15 without amendments by a vote of 61 to 20, with two abstentions, and it now awaits royal assent.";
+  const treaty="Japan and the EU on Tuesday inked a trade agreement reached earlier this year";
+  const court="US Supreme Court to weigh Oregon privacy law";
+  const tax="Ohio homeowners’ property taxes are rising after voters passed a constitutional amendment. But local governments are cutting services such as library hours and scholarship programs.";
+  for(const [text,site,topic] of [["UK inflation slowed to 3% in June from 4% the previous month.","reuters.com","Inflation"],[senate+" globalnews.ca/news/12...","globalnews.ca","Legislation"],
+    [treaty,"bloomberg.com","Trade"],[court+" reut.rs/abc","reuters.com","Court review"],[tax,"washingtonpost.com","Local government"]]){
+    const row=read(text,site);
+    assert.ok(row.reportOnly&&row.decision&&row.why&&row.why.length<=160);
+    assert.equal(row.topic,topic);
+    assert.ok(!row.notice);
+    assert.ok(!read("Correction: "+text,site)?.decision);
+    assert.ok(!read(text+"?",site)?.decision);
+  }
+  assert.ok(!read(senate,"reuters.com")?.decision);
+  for(const s of ["UK inflation rose to 3% in June from 4% the previous month.",senate.replace("61","10"),senate.replace("61","97"),senate.replace("passed","rejected"),
+    treaty+" but talks collapsed",treaty.replace("inked","may sign"),court.replace("to weigh","might weigh"),
+    "US Supreme Court to weigh Oregon lifting restrictions",court+" next year",tax.replace("cutting","expanding")])
+    assert.ok(!read(s)?.decision,s);
+});

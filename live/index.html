@@ -7,7 +7,7 @@
 <title>Nordl Live · World news, Earth, energy and space launches</title>
 <meta name="description" content="Watch Nordl Live for international reporting, launch plans and Earth (earthquakes, natural events, space weather, station orbits), energy, markets, commodities and space launches from Nordl's published data, with source, time and freshness on every number.">
 <link rel="stylesheet" href="/kit/v2/nordl-kit.css?v=2.1">
-<link rel="stylesheet" href="live.css?v=3t">
+<link rel="stylesheet" href="live.css?v=3u">
 <!--nordl-menu-css--><link rel="stylesheet" href="/kit/v1/site-menu.css?v=m1"><!--/nordl-menu-css--></head>
 <body>
 <script>(function(){var q=new URLSearchParams(location.search);var m=(q.get("obs")==="1"||q.get("layout")==="fixed")?"fixed":"fluid";document.documentElement.dataset.layout=m;document.body.dataset.layout=m;if(q.get("obs")==="1")document.body.classList.add("obs");})();</script><!--nordl-menu--><details class="nsm-menu nsm-live"><summary>Menu</summary><div class="nsm-panel"><nav class="nsm-nav" aria-label="Nordl menu"><div class="nk-side-group"><p class="nk-side-title">Overview</p><a href="/#today">Today</a><a href="/#leads">Research leads</a><a href="/intelligence/">Daily intelligence</a><a href="/intelligence/archive/">Briefing archive &amp; PDFs</a><a href="/intelligence-map/">Intelligence map</a></div>
@@ -28,6 +28,7 @@
     <div class="scene-title"><span id="sceneKicker">EARTH</span><h1 id="sceneTitle">Earth now</h1></div>
     <div id="leadFact"></div>
     <nav id="sections" hidden aria-label="Live sections"></nav>
+    <button id="voiceSettings" type="button" aria-haspopup="dialog" hidden>Presenter</button>
     <a id="exitTV" hidden href="./">TV rehearsal · Exit</a>
     <ol class="dots" id="dots" aria-label="Scenes"></ol>
     <div class="clock"><span id="clock">--:--:--</span><small>UTC</small></div>
@@ -235,7 +236,19 @@
       <button type="button" id="reportReturn">Return to programme</button>
     </aside>
   </section>
-  <footer class="crawl" aria-label="Latest values"><div class="crawl-track" id="crawl"></div></footer>
+  <footer class="crawl" aria-label="Latest values">
+    <a id="incoming" hidden rel="noopener noreferrer" target="_blank"><small></small><div><strong></strong><span></span></div></a>
+    <div class="crawl-track" id="crawl"></div></footer>
+  <dialog id="voicePanel" aria-labelledby="voiceHeading">
+    <form method="dialog">
+      <h2 id="voiceHeading">TV presenter</h2>
+      <p>AI narration uses English voices installed on this device. Changes take effect on the next reading.</p>
+      <label>Voice<select id="localPresenter"></select></label>
+      <label>Pace<select id="presenterPace"><option value="0.9">Unhurried</option><option value="1" selected>Standard</option><option value="1.08">Brisk</option></select></label>
+      <label><input id="rememberPresenter" type="checkbox"> Remember on this device</label>
+      <button value="close">Done</button>
+    </form>
+  </dialog>
   <nav class="controls" aria-label="Broadcast controls">
     <button type="button" id="narrate" hidden aria-pressed="false">AI voice</button>
     <button type="button" id="theme" aria-label="Background music" title="Original Nordl theme" aria-pressed="false">&#9835;</button>
@@ -250,10 +263,10 @@
 <script src="layers.js?v=3q"></script>
 <script src="/kit/v2/nordl-cards.js?v=2.1"></script>
 <script src="launches.js?v=3s"></script>
-<script src="theme.js?v=3t"></script>
+<script src="theme.js?v=3u"></script>
 <script src="global.js?v=3o"></script>
-<script src="brief.js?v=3s"></script>
-<script src="reports.js?v=3t"></script>
+<script src="brief.js?v=3u"></script>
+<script src="reports.js?v=3u"></script>
   <dialog id="channels" aria-labelledby="videoTitle">
     <header><h2 id="videoTitle">Watch coverage</h2><button type="button" id="closeVideo">Close ×</button></header>
     <p>Choose a channel to load its YouTube player. YouTube will receive your connection details. Availability varies by region and programme.</p>
@@ -268,13 +281,13 @@
     </p>
     <a id="videoOriginal" target="_blank" rel="noopener noreferrer" hidden>Open on YouTube ↗</a>
   </dialog>
-<script src="world.js?v=3t"></script>
+<script src="world.js?v=3u"></script>
 <script src="north.js?v=3h"></script>
 <script src="map-reference.js?v=3m"></script>
 <script src="harbours.js?v=3o"></script>
 <script src="tbm.js?v=3o"></script>
 <script src="atlas.js?v=3s2"></script>
 <script src="networks.js?v=3t"></script>
-<script src="b01.js?v=3t"></script>
+<script src="b01.js?v=3u"></script>
 </body>
 </html>

@@ -108,7 +108,49 @@
   // Prefer higher-quality installed voices. Never opt into network speech.
   const rank=v=>(/natural|enhanced|neural|premium/i.test(v.name||"")?4:0)+
     (v.lang===navigator.language?2:0)+(v.default?1:0);
-  const voice=()=>s?.getVoices().filter(v=>v.localService===true&&/^en(-|_|$)/i.test(v.lang)).sort((a,b)=>rank(b)-rank(a))[0];
+  const settings=document.getElementById("voiceSettings"),panel=document.getElementById("voicePanel");
+  const picker=document.getElementById("localPresenter"),pace=document.getElementById("presenterPace");
+  const rememberVoice=document.getElementById("rememberPresenter");
+  const keyName="nordl.live.presenter.v1";
+  let selected="",sessionVoice="",speed=1;
+  const id=v=>JSON.stringify([v.name,v.lang,v.voiceURI]);
+  function local(){
+    return (s?.getVoices()||[]).filter(v=>v.localService===true&&/^en(-|_|$)/i.test(v.lang))
+      .sort((a,b)=>rank(b)-rank(a)||id(a).localeCompare(id(b)));
+  }
+  function voice(){
+    const choices=local();
+    const pick=choices.find(v=>id(v)===selected)||choices.find(v=>id(v)===sessionVoice)||choices[0];
+    if(pick)sessionVoice=id(pick);
+    return pick;
+  }
+  function options(){
+    if(!picker)return;
+    const list=local();
+    picker.replaceChildren(new Option(list.length?"Automatic · "+(voice()?.name||"English"):"No local English voice",""));
+    for(const v of list)picker.add(new Option(v.name+" · "+v.lang,id(v)));
+    if(selected&&!list.some(v=>id(v)===selected))picker.add(new Option("Saved voice unavailable · using automatic",selected));
+    picker.value=selected;pace.value=String(speed);
+  }
+  function configure(){
+    if(!settings)return;
+    try{
+      const saved=JSON.parse(localStorage.getItem(keyName));
+      if(typeof saved?.voice==="string"&&[.9,1,1.08].includes(saved.speed)){
+        selected=saved.voice;speed=saved.speed;rememberVoice.checked=true;
+      }
+    }catch{}
+    settings.onclick=()=>{options();panel.showModal();};
+    for(const el of [picker,pace,rememberVoice])el.onchange=()=>{
+      selected=picker.value;speed=Number(pace.value);
+      if(el===picker)sessionVoice="";
+      try{
+        if(rememberVoice.checked)localStorage.setItem(keyName,JSON.stringify({voice:selected,speed}));
+        else localStorage.removeItem(keyName);
+      }catch{rememberVoice.checked=false;}
+      options();
+    };
+  }
   const duck=speaking=>{
     document.getElementById("tvBand").classList.toggle("speaking",speaking);
     window.dispatchEvent(new CustomEvent("nordl-duck",{detail:{speaking}}));
@@ -144,8 +186,8 @@
   function cue(line,paused,meta={}){
     current={line,paused,meta};
     if(b.hidden){
-      b.hidden=false;update();
-      s?.addEventListener("voiceschanged",update);
+      b.hidden=false;configure();update();
+      s?.addEventListener("voiceschanged",()=>{update();if(panel?.open)options();});
       document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
       window.addEventListener("pagehide",stop);
       b.onclick=()=>{
@@ -180,11 +222,14 @@
       .replace(/\bAP\b/g,"Associated Press").replace(/\bUS\b/g,"U.S.").replace(/\bkm\b/g,"kilometres")
       .replace(/\bgCO₂\/kWh/g,"grams of carbon dioxide per kilowatt hour")
       .replace(/\bCboe\b/gi,"C Bo").replace(/\bUSGS\b/g,"U.S. Geological Survey")
+      .replace(/£(\d+) (TV licence|household levy)/g,"$2 of $1 pounds")
+      .replace(/\b([CS])-(\d+)\b/g,"$1 $2").replace(/\bSLC-(\d+)([A-Z])\b/g,"launch complex $1 $2")
+      .replace(/\bEU\b/g,"European Union").replace(/\bUK\b/g,"U.K.")
       .replace(/£(\d+)\b/g,"$1 pounds").replace(/\b(\d+)%/g,"$1 percent")
       .replace(/\bMW\b/g,"megawatts").replace(/\bTWh\b/g,"terawatt hours");
     const u=new SpeechSynthesisUtterance(words);
     u.voice=v;u.lang=v.lang;
-    u.rate=(meta.urgent||story?.status==="Breaking")?1:.96;
+    u.rate=speed*((meta.urgent||story?.status==="Breaking")?1:.96);
     utterance=u;activeKey=key;
     // A missing browser callback must not pin the player indefinitely. Allow
     // startup separately and extend the fail-safe as each word progresses.

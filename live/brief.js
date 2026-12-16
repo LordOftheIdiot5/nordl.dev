@@ -364,7 +364,7 @@
           Array.isArray(s.items)&&s.items.length<=96&&s.items.every(r=>valid(name,r)&&Date.parse(r.indexed)<=Date.parse(s.observedAt))?s.items:[];
         const stamp=new Date(Math.max(v.at,pressAt)).toISOString();
         s={observedAt:stamp,retrievedAt:stamp,items:[...press.items,...rows]
-          .sort((a,b)=>Number(!!b.decision)-Number(!!a.decision)||b.indexed.localeCompare(a.indexed)).slice(0,96)};
+          .sort((a,b)=>Number(!!(b.decision||b.summary))-Number(!!(a.decision||a.summary))||b.indexed.localeCompare(a.indexed)).slice(0,96)};
       }
       if((!v.ok&&!direct) || !s || !recent(s.observedAt)||!recent(s.retrievedAt)||age(s.retrievedAt)>125/3600 ||
         Date.parse(s.observedAt)>Date.parse(s.retrievedAt)||!Array.isArray(s.items)||s.items.length>96 ||
@@ -375,6 +375,8 @@
       feeds[name]={status:"ok",fast:true,press:direct,interrupt:true,observedAt:s.observedAt,retrievedAt:s.retrievedAt,data:{items:s.items}};
       meta[name]={ok:true,carried:false};
       digest();
+      // Repaint on receipt instead of waiting for the clock tick.
+      window.dispatchEvent(new Event("nordl-desk-ready"));
     }catch{
       fastUntil=0;
       if(feeds["news-desk"]?.fast){meta["news-desk"]={ok:false};feeds["news-desk"].interrupt=false;}
@@ -403,7 +405,18 @@
   }
   function start(){
     poll();
-    setInterval(poll,15000);
+    let interval=setInterval(poll,15000);
+    // Align once with the actual publisher frame. Keep the 15 s cadence,
+    // delaying the next check slightly rather than adding an extra request.
+    const align=()=>{
+      if(!lastPress||!feeds["news-desk"]?.press)return;
+      window.removeEventListener("nordl-desk-ready",align);
+      const shift=((lastPress+3500-Date.now())%15000+15000)%15000;
+      if(shift<1200)return;
+      clearInterval(interval);
+      setTimeout(()=>{poll();interval=setInterval(poll,15000);},15000+shift);
+    };
+    window.addEventListener("nordl-desk-ready",align);
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll();});
   }
   window.NordlBrief={investigations:()=>investigations&&Date.now()-investigations.checked<86400000?investigations:null,taiwan:()=>taiwan,meta,feeds,names,news,start,liveShips,liveAir,gbGrid,shipWeather,shipHour,renderCalendar,renderSignals,

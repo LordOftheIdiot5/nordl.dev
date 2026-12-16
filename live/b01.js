@@ -850,6 +850,7 @@
   if(TV){
     document.body.classList.add("studio");
     $("exitTV").hidden=false;
+    $("voiceSettings").hidden=false;
   }
   function groupNav(id){
     if(!grouped)return;
@@ -981,7 +982,9 @@
       label=[bulletin.place,bulletin.citations.map(c=>c.publisher).join(" + "),
         bulletin.postedAt?bulletin.postedAt.slice(11,19)+" UTC":"Indexed report"].join("   /   ");
       const who=bulletin.citations[0].publisher;
-      const intro=state==="Breaking"?"Breaking news. ":state==="Corroborated"?"Here’s what we can confirm from multiple reports. ":"A report from "+who+". ";
+      const intro=state==="Breaking"?"Breaking news. ":state==="Corroborated"?"Multiple newsrooms now report. ":
+        bulletin.topic==="Trade"?"On trade, from "+who+". ":bulletin.topic==="Legislation"?"From "+who+", in Parliament. ":
+        bulletin.topic==="Court review"?"A court update from "+who+". ":"According to "+who+", ";
       voice=intro+line+(/[.!?]$/.test(line)?" ":". ")+explanation;
       NordlReports.measure($("tvLine"),bulletin);
     }else if(!front&&id==="world"){
@@ -996,7 +999,9 @@
         const date=new Date(m.date+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"long",timeZone:"UTC"});
         label=(m.retained?"Retained close":"Cboe Europe close")+"  /  "+m.date;
         line=m.companies.length+" listings on Cboe Europe   /   "+up+" up, "+down+" down, "+(m.companies.length-up-down)+" unchanged";
-        explanation="Each listing gets one vote here. A handful of big companies can move an index in a different direction.";
+        const breadth=Math.round(100*Math.max(up,down)/m.companies.length);
+        explanation=up===down?"The same number rose as fell. Large companies can still move a weighted index.":
+          breadth+"% of the sample "+(up>down?"rose":"fell")+". Each listing counts equally, so this shows how widespread the move was.";
         voice=(m.retained?"From the last available figures. ":"")+"On "+date+", "+up+" listings rose and "+down+" fell in our Cboe Europe sample. "+explanation;
         meta.key="breadth|"+m.date+"|"+up+"|"+down;
       }
@@ -1024,7 +1029,8 @@
         label=(m.launched?"Archive":"Mission plan")+"   /   "+$("launchTime").textContent;
         const purpose=m.detail.split(/(?<=[.!?])\s+/)[0];
         explanation=purpose;
-        voice=(m.launched?"From the archive. ":"Mission preview. ")+m.name+". "+purpose;
+        const summary=m.summary.length<=85&&!m.summary.includes(m.name)?m.summary.replace(/[.!?]$/,"")+". ":"";
+        voice=(m.launched?"From the archive. ":"Mission preview. ")+m.name+". "+summary+purpose;
         meta.key="mission|"+m.name+"|"+m.target+"|"+m.scheduled;
       }
     }else if(!front&&network(id)){
@@ -1055,6 +1061,8 @@
 
     }
     const detail=$("tvWhy");
+    const heading=bulletin||worldWhy?"Why it matters":id==="launches"?"Mission notes":id==="markets"?"Market breadth":"Context";
+    if(detail.dataset.heading!==heading)detail.dataset.heading=heading;
     if(detail.textContent!==explanation)detail.textContent=explanation;
     detail.hidden=!explanation;
     if($("tvLabel").textContent!==label)$("tvLabel").textContent=label;
@@ -1073,7 +1081,7 @@
   function tvCue(id){
     if(!TV)return;
     const q=SCENES.find(s=>s.id===tvOrder[(tvPos+1)%tvOrder.length]);
-    $("cue").textContent="UP NEXT   /   "+q.title;
+    $("cue").textContent=q.title;
     $("tvBand").hidden=false;
     cueLine(id);
   }
@@ -1095,6 +1103,7 @@
   function focusMap(q,auto) {
     if (!earth?.ready || report) return;
     const scene=SCENES[idx];
+    $("incoming").hidden=true;
     report={q,auto,entered:performance.now(),parent:globeBox.parentElement,sibling:globeBox.nextSibling,
       scroll:scrollY,lat:earth.lat,lon:earth.lon,scale:earth.opts.scale};
     $("scene-report").classList.toggle("news-report",!!q.desk);
@@ -1179,6 +1188,11 @@
       paused?"Paused":"Next · "+upcoming+" · "+seconds(DWELL-t+started);
   }
   if (reports) {
+    window.addEventListener("nordl-desk-ready",()=>{
+      if(document.hidden||paused)return;
+      if(!report)reports.wire(webBrief,false);
+      if(TV&&!report)cueLine($("stage").dataset.scene);
+    });
     $("programme").hidden=false;
     webBrief.start();
     $("interruptions").hidden=!automatic;
@@ -1261,7 +1275,7 @@
   }
   $("prev").onclick = () => manual(idx - 1);
   $("next").onclick = () => manual(idx + 1);
-  $("pause").onclick = () => { returnToScene(); paused = !paused; if(paused)window.NordlVoice?.stop(); if (paused) pausedAt = performance.now(); else started += performance.now() - pausedAt; $("pause").textContent = paused ? "▶︎" : "❚❚"; $("pause").setAttribute("aria-label", paused ? "Resume rotation" : "Pause rotation"); };
+  $("pause").onclick = () => { returnToScene(); paused = !paused; if(paused){window.NordlVoice?.stop();$("incoming").hidden=true;} if (paused) pausedAt = performance.now(); else started += performance.now() - pausedAt; $("pause").textContent = paused ? "▶︎" : "❚❚"; $("pause").setAttribute("aria-label", paused ? "Resume rotation" : "Pause rotation"); };
   addEventListener("keydown", e => {
     if($("glView")?.open)return;
     if (e.defaultPrevented || e.target.closest?.("button, input, select, textarea, dialog, a") || document.querySelector("dialog[open]")) return;

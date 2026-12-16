@@ -99,16 +99,20 @@
     "thehindu.com":"The Hindu","aljazeera.com":"Al Jazeera","nytimes.com":"New York Times"
   }));
   function direct(r){
+    if(typeof r?.url!=="string")return false;
     const m=r.url.match(/^https:\/\/bsky\.app\/profile\/([a-z0-9.-]+)\/post\/[a-z2-7]{13}$/);
     return !!m&&trusted.get(m[1])===r.publisher;
   }
   const context={
+    "Local government":"Changes in local budgets can affect the services residents use.",
+    "Legislation":"A parliamentary vote is one stage. Check the effective date before relying on a change.",
+    "Inflation":"A change in inflation measures how quickly prices are moving.",
     "Business":"The timing and terms of this change may affect customers or staff.",
-    "Politics":"Formal implementation still requires confirmation.",
+
     "Product announcement":"Dates and prices vary by market.",
     "Civilian impact":"Check regional updates for local conditions.",
     "Spaceflight":"Payload deployment needs separate confirmation.",
-    "Power outages":"Restoration times can vary across the region.",
+
     "Court review":"The court accepted the case for review. Its decision is still pending.",
     "Prisoner exchange":"The scope of any further releases remains uncertain.",
     "Market session":"This is a snapshot of the trading session.",
@@ -130,13 +134,20 @@
     "Air travel":"Check the airport or airline before travelling. The extent and duration of disruption can change.",
     "Public safety":"The scope and duration of the emergency may change. Follow the local authorities for guidance.",
     "Power outages":"The number of customers affected and the time to full restoration remain uncertain.",
-    "Politics":"The next step depends on the national succession process.",
+    "Politics":"The next step depends on the responsibilities of the office and the local rules.",
     "Flooding":"Travel conditions can change quickly. The extent of the flooding is still uncertain.",
     "Wildfires":"Conditions can change. The affected area and any remaining restrictions need local confirmation."
   };
   function background(row){
-    return direct(row)&&typeof row.why==="string"&&row.why.length>=12&&row.why.length<=160?
-      row.why:context[row.topic];
+    if(direct(row)&&typeof row.why==="string"&&row.why.length>=12&&row.why.length<=160)return row.why;
+    const fact=row.summary||row.decision||"";
+    if(row.topic==="Power outages"&&/restored|resumed/i.test(fact))
+      return "Power can return in stages. Some homes may still be waiting for a local connection.";
+    if(row.topic==="Rate decision"&&/basis points/i.test(fact))
+      return "A quarter of a percentage point is 25 basis points. Lenders decide when their own rates change.";
+    if(row.topic==="Air travel"&&/closed|shut|suspended/i.test(fact))
+      return "Connecting flights can be affected beyond the closure area. Airlines may reroute services.";
+    return context[row.topic];
   }
   function newsroom(){
     const s=web && window.NordlBrief?.feeds["news-desk"];

@@ -248,3 +248,27 @@ The existing fixed output, sources and schedules are unchanged.
 To check timing, use `?tv=1&dwell=8` with AI voice on. Observe a whole rotation
 and compare speech start and end against scene and lower third. Record
 publication latency separately, only for a newly posted, complete report.
+
+## Part 3U - Incoming reports and the presenter
+
+Use the existing public desk projection. A complete report and its explanation
+rank above a topic link in the combined player feed. Incoming single-source
+stories can use the desktop ticker while the TV voice finishes. The strip
+checks that the text fits and uses the same visibility test as the main
+caption. It never advances the map or consumes a story's main turn.
+The 15-second browser check aligns once with the arrival time of an observed
+press frame. The Worker still runs once a minute with the same newsrooms.
+
+New legislative, local government, court, trade and inflation forms produce
+single-source reports only. A procedural vote is distinct from enactment.
+The clock starts with the original newsroom post, never with the next
+collection. Feed availability and dated stories do not prove delivery latency.
+
+On the TV page, Presenter lists installed English voices and lets viewers
+choose a pace. Only an explicit Remember selection saves the voice identifier
+and pace on that device. Voice playback remains opt-in for each visit.
+Fixed OBS does not enable these controls or receive the TV news feed.
+
+The private Stockwatch company maps and signed-in dashboards are separate.
+Do not infer a supplier relationship or financial exposure from sector
+similarity. No dependency on unreleased company, widget or account data.
