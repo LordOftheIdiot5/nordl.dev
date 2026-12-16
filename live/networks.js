@@ -45,10 +45,13 @@
     const grid=scene==="grid", air=scene==="air",key=air?"oslo-flights":"baltic-ships";
     const brief=window.NordlBrief, live=window.NordlLive;
     const data=grid?live?.data.energy?.grid:brief?.feeds[key];
-    const date=grid?data?.checkedAt:data?.observedAt;
+    const reports=scene==="sea"?brief?.liveShips()||[]:[];
+    const current=reports.length>0;
+    const date=current?new Date(reports[0][2]).toISOString():grid?data?.checkedAt:data?.observedAt;
     expired=!(grid?live?.meta.energy?.ok:brief?.meta[key]?.ok && data?.status==="ok") ||
       !(elapsed(date)>=-1 && elapsed(date)<=(grid?90:45));
-    const signature=[scene,date,expired,data?.retrievedAt].join("/");
+    if(current)expired=false;
+    const signature=[scene,date,expired,data?.retrievedAt,reports.length,reports.at(-1)?.[2]].join("/");
     if(prev===signature&&!force)return;
     if(prev!==signature)focus=null;
     prev=signature;
@@ -77,30 +80,42 @@
       detail=points.length+" mapped routes · Oslo Airport";
       source("Flight data from Avinor.","https://www.avinor.no/");
     } else {
-      for (const x of rows){
+      for(const [lat,lon,time,kind] of reports){
+        const name={6:"Passenger",7:"Cargo",8:"Tanker"}[kind];
+        points.push({a:[lat,lon],name,note:stamp(time)+" · "+lat+"° N · "+lon+"° E",value:1,kind});
+      }
+      for (const x of current?[]:rows){
         const area=x.lat>63.5?"Bothnian Bay":x.lat>=61?"Bothnian Sea":x.lon>=23?"Gulf of Finland":"Archipelago Sea";
         points.push({a:[x.lat,x.lon],name:area,note:x.lat+"° N · "+x.lon+"° E",value:x.count});
         total+=x.count;
       }
       stat=fmt(total)+" vessels"; detail=points.length+" groups · Finnish waters and nearby seas";
+      if(current){
+        stat=fmt(reports.length)+" ships";
+        detail=[["Passenger",6],["Cargo",7],["Tanker",8]].map(([name,id])=>name+" "+points.filter(p=>p.kind===id).length).join(" · ");
+      }
       source("Fintraffic / digitraffic.fi","https://www.digitraffic.fi/en/marine-traffic/");
-      $("netSource").append(" · Grouped AIS · ");
+      $("netSource").append(current?" · Filtered AIS · ":" · Grouped AIS · ");
       source("CC BY 4.0","https://creativecommons.org/licenses/by/4.0/");
       $("netSource").append(" · As provided. Not for navigation.");
     }
     const picked=points[focus];
-    $("netStat").textContent=points.length?(picked?fmt(picked.value)+(grid?" MW":air?" flights":" vessels"):stat):"Unavailable";
-    $("netDetail").textContent=picked?picked.name+(picked.note?" · "+picked.note:""):detail;
-    $("netDate").textContent=date?(expired?"Last snapshot · ":"Checked · ")+stamp(date):"Waiting for a valid observation";
+    $("netStat").textContent=points.length?(picked&&current?picked.name:picked?fmt(picked.value)+(grid?" MW":air?" flights":" vessels"):stat):"Unavailable";
+    $("netDetail").textContent=picked&&current?picked.note:picked?picked.name+(picked.note?" · "+picked.note:""):detail;
+    $("netDate").textContent=date?(current?"Latest position · ":expired?"Last snapshot · ":"Checked · ")+stamp(date):"Waiting for a valid observation";
     $("netDate").classList.toggle("warning",expired);
     $("netLegend").textContent=grid?"Direction and MW · Zone centres":air?"Timetable routes · No aircraft positions":"15 min sample · Groups of 3 or more";
     $("netExplain").textContent=grid?"Arrows show electricity moving between zones. Select a route to isolate it.":air?
       "Scheduled arrivals and departures from 3 hours before to 5 hours after the check. Cancelled flights excluded.":
       "Circle size shows the number of vessels reporting in each grid cell. Locations are approximate.";
+    if(current){
+      $("netLegend").textContent="Passenger · Cargo · Tanker  /  Baltic AIS";
+      $("netExplain").textContent="Positions reported within five minutes around Finland. Choose a ship to locate it.";
+    }
     points.forEach((p,i)=>{
       const b=document.createElement("button"),n=document.createElement("span"),v=document.createElement("strong");
       b.type="button";b.setAttribute("aria-pressed",String(focus===i));
-      n.textContent=p.name;v.textContent=fmt(p.value)+(grid?" MW":""); b.append(n,v);
+      n.textContent=p.name;v.textContent=current?"Locate":fmt(p.value)+(grid?" MW":""); b.append(n,v);
       if(p.note){const note=document.createElement("small");note.textContent=p.note;b.append(note);}
       b.onclick=()=>{const top=$("netRows").scrollTop;change(i);$("netRows").scrollTop=top;$("netRows").children[i]?.focus({preventScroll:true});};
       $("netRows").append(b);
@@ -120,9 +135,10 @@
     if(!earth||earth.kind==="none")return;
     const [lat,lon,zoom]=targets[scene],f=still?1:1-Math.exp(-dt/290);
     const picked=points[focus],dist=picked&&picked.b?Math.hypot(picked.b[0]-lat,(picked.b[1]-lon)*.67):0;
-    earth.lat+=(lat-earth.lat)*f;
-    earth.lon+=(((lon-earth.lon)%360+540)%360-180)*f;
-    earth.opts.scale+=(Math.min(zoom,dist?24/dist:zoom)-earth.opts.scale)*f;
+    const centre=picked?.kind?picked.a:[lat,lon];
+    earth.lat+=(centre[0]-earth.lat)*f;
+    earth.lon+=(((centre[1]-earth.lon)%360+540)%360-180)*f;
+    earth.opts.scale+=((picked?.kind?22:Math.min(zoom,dist?24/dist:zoom))-earth.opts.scale)*f;
     earth.draw(now);
     if(canvas.parentElement!==$("globeBox"))$("globeBox").append(canvas);
     const k=earth.pxScale||1,w=earth.canvas.width/k,h=earth.canvas.height/k;
@@ -167,6 +183,11 @@
       const a=project(p.a);
       if(!a)continue;
       ctx.globalAlpha=picked && p!==picked ? .22 : 1;
+      if(p.kind){
+        dot(...a,picked===p?7:3.2,({6:"#6ce3ed",7:"#ffc364",8:"#fb9384"})[p.kind]);
+        ctx.strokeStyle=picked===p?"#fff":"#061b34";ctx.lineWidth=picked===p?2:1;ctx.stroke();
+        continue;
+      }
       if(!p.b){
         const r=Math.max(5,Math.sqrt(p.value)*(w<480?2:3.2));
         dot(...a,r,color+"50");ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.stroke();dot(...a,3,"white");
@@ -193,7 +214,7 @@
         const p=project([lat,lon]);if(p)label(name,p[0],p[1]-12);
       }
       for(const p of picked?[picked]:points.slice(0,6)){
-        const a=project(p.a);if(a)label(String(p.value),...a);
+        const a=project(p.a);if(a&&(!p.kind||picked))label(p.kind?p.name:String(p.value),...a);
       }
     }else{
       if(scene==="air"&&labels.has("OSL")){

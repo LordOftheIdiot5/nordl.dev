@@ -98,3 +98,11 @@ Run `python scripts/live_browser_3a.py --public-inputs` for public-feed replay a
 Open the [web programme](https://nordl.dev/live/) for Nordl bulletins. The News globe distinguishes developing stories, corroborated updates, general coverage links and dated community reporting. Follow the publisher links to read the source. The website can interrupt automatic playback for recent matching reports. Manual programmes, pinned scenes, paused readers and fixed output stay outside automatic interruptions.
 
 Try [the three maps](https://nordl.dev/live/?program=grid,air,sea&dwell=20) or choose Grid, Air or Ships from the navigation. Pick a row to focus the map. Flight routes show the Oslo timetable, and shipping shows groups observed around Finland. Grid arrows show the direction of measured power transfer. These interactive scenes stay off the fixed programme. See [source notes](../docs/NORDL-LIVE-FEEDS.md#part-3g--website-bulletins-and-network-maps).
+
+## Part 3H · Player and television rehearsal
+
+The four subjects are World, Markets, Energy and Space. Watch TV opens the [rehearsal](https://nordl.dev/live/?tv=1). The World section includes Earth, News, Air, Ships and Brief. Energy includes Power, Fuels and Grid. Direct scene links and custom playlists are preserved. The Earth overview links to markets, grid flows, shipping and the launch calendar. Its seven-market sample reports comparable and available Cboe venue closes separately. The market count follows the data.
+
+TV uses the web player, animated camera, original opt-in theme and on-screen captions. It keeps Brief outside rotation and never relays external video. Exit returns to interactive mode. This is a website preview. The existing fixed OBS mode remains separate. Narration and continuous external video encoding are still pending.
+
+The [source and operation notes](../docs/NORDL-LIVE-FEEDS.md#part-3h--live-desk-and-traffic) describe current limitations. Run `node --test ops/live-desk/source.test.mjs`, Python unittest discovery under scripts and `python scripts/live_browser_3a.py --public-inputs`. The latter replays the public files in Chromium. Test the minute trigger separately with Wrangler before changing a production schedule.
