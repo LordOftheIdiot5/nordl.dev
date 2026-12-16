@@ -210,12 +210,13 @@ export function posts(feed,[domain,publisher,key],now){
 }
 export function combine(inputs){
   const seen=new Set(),rows=[];
-  for(const {canonical,...r} of inputs.flat().sort((a,b)=>b.indexed.localeCompare(a.indexed))){
+  // Deduplicate oldest first within the source window. A repost must not reset the clock.
+  for(const {canonical,...r} of inputs.flat().sort((a,b)=>a.indexed.localeCompare(b.indexed))){
     if(seen.has(canonical)||seen.has(r.url))continue;
     seen.add(canonical);seen.add(r.url);rows.push(r);
   }
   const rank=r=>r.decision?2:r.notice?1:0;
-  return rows.sort((a,b)=>rank(b)-rank(a)).slice(0,64);
+  return rows.sort((a,b)=>rank(b)-rank(a)||b.indexed.localeCompare(a.indexed)).slice(0,64);
 }
 
 // Same provider, ROC date and validation boundary as Stockwatch's 11549 adapter.
