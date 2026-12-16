@@ -442,6 +442,27 @@ def test_browser(docs, shots):
         page.wait_for_function("document.querySelector('#screenDelay').innerText.includes('screen') || document.querySelector('#screenDelay').innerText.includes('display')")
         assert "port authority" in page.locator("#tvWhy").inner_text()
         assert page.locator("#tvWhy").is_visible()
+        # A second item must be visible while speech owns the main caption.
+        # It should still be eligible for a full turn after speech completes.
+        assert page.evaluate("""()=>{
+          const saved=NordlVoice;
+          window.NordlVoice={active:true,cue(){},stop(){this.active=false}};
+          const item={priority:true,place:"Canada",status:"Reported",title:"A parliamentary vote in Canada",
+            url:"https://example.org/news",why:"Royal assent is pending.",
+            citations:[{publisher:"Test",url:"https://example.org/news"}],source:"Test",postedAt:new Date().toISOString()};
+          NordlReports.wire({news:()=>[item]},false);
+          const strip=document.getElementById("incoming");
+          const visible=strip.getBoundingClientRect().height>0&&strip.innerText.includes("Royal assent")&&
+            document.querySelector("#tvLine").innerText.includes("ran aground");
+          window.NordlVoice=saved;
+          const queued=NordlReports.priority([item],false);
+          NordlReports.wire({news:()=>[]},false);
+          return visible&&queued===item&&strip.hidden;
+        }""")
+        page.locator("#voiceSettings").click()
+        page.locator("#presenterPace").select_option("0.9")
+        assert page.evaluate("!document.querySelector('#rememberPresenter').checked")
+        page.locator("#voicePanel button").click()
         assert page.evaluate("document.documentElement.scrollHeight<=1080")
         for scene,layer in (("grid","usa"),("sea","ports"),("air","airports"),("sea","lanes")):
             page.goto(ORIGIN+f"live/?scene={scene}&layer={layer}")

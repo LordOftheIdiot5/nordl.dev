@@ -112,6 +112,23 @@
   }
   let flash,expires=0;
   const flashed=new Set();
+  // Keep the main picture and script together. A fresh, different report
+  // can use the crawl until the presenter finishes, without spending its turn.
+  function incoming(news,paused){
+    const bar=$("incoming"),band=$("tvBand");
+    if(!bar||!document.body.classList.contains("studio"))return;
+    if(innerWidth<1000){bar.hidden=true;return;}
+    const now=Date.now();
+    const item=!paused&&window.NordlVoice?.active&&news.find(r=>r.priority&&!r.notice&&r.why&&r.postedAt&&
+      r.url!==band.dataset.headline&&r.title!==band.dataset.title&&!flashed.has(r.place+"|"+r.title)&&
+      now>=Date.parse(r.postedAt)&&now-Date.parse(r.postedAt)<=120000);
+    if(!item){bar.hidden=true;bar.removeAttribute("href");return;}
+    const source=bar.querySelector("small"),line=bar.querySelector("strong"),why=bar.querySelector("span");
+    source.textContent=item.status+" · "+item.citations[0].publisher+" · "+item.postedAt.slice(11,19)+" UTC";
+    line.textContent=item.title;why.textContent=item.why;bar.href=item.url;bar.hidden=false;
+    if(bar.scrollWidth>bar.clientWidth+1||bar.scrollHeight>bar.clientHeight+1){bar.hidden=true;return;}
+    measure(line,item);
+  }
   function priority(news,paused){
     const now=Date.now();
     if(paused){flash=null;return;}
@@ -133,6 +150,7 @@
   }
   function wire(brief,paused) {
     const link=$("dispatch"), news=brief.news();
+    incoming(news,paused);
     const front=priority(news,paused);
     link.classList.toggle("deskFlash",!!front&&!document.body.classList.contains("studio"));
     link.hidden=!news.length;

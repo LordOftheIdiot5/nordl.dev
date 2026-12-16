@@ -28,7 +28,45 @@ const blocked=/[?“”"]|\b(?:unverified|unconfirmed|appears?|alleged|rumou?rs?
 const fact=(area,topic,decision,why,confirm=false)=>({area,topic,decision,why,...(confirm?{}:{reportOnly:true})});
 const labels=new Map([["Wall St","US stocks"],["Wall Street","US stocks"],["Dow","The Dow"],["Dow Jones","The Dow"],
   ["Nasdaq","The Nasdaq"],["S&P 500","The S&P 500"],["US stocks","US stocks"],["U.S. stocks","US stocks"]]);
+// Distinguish a completed step from enactment, implementation or a ruling.
+// Only publish fixed wording and validated fields. These forms are never
+// sufficient to identify a shared event for an automatic map interruption.
+const compactTreaty=new RegExp("^(?:The )?("+names+") and (?:the )?("+names+") (?:on (?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) )?(?:inked|signed) a (?:free )?trade (?:agreement|deal|pact) reached earlier this year(?:, cementing their economic partnership[\\p{L} ,’-]{0,135})?[.!]?$","u");
+const canadian=new Set(["Global News","CBC","The Globe and Mail","CTV News"]);
+function completedStep(text,publisher){
+  const lead=text.replace(/\s+(?:reut\.rs|globalnews\.ca|cbc\.ca|bloom\.bg)\/[a-zA-Z0-9._/-]+$/,"");
+  const trade=lead.match(compactTreaty);
+  if(trade&&actors.has(trade[1])&&actors.has(trade[2])&&!/\b(?:no|never|not|failed|cancelled|doubts?|denied|fake|incorrect|reversed|according|if|unless|but|however|withdrawn|rumours?|retracted|unconfirmed)\b/i.test(lead)){
+    const parties=[actors.get(trade[1]),actors.get(trade[2])].sort();
+    if(parties[0]!==parties[1])return fact(parties[0],"Trade",parties.join(" and ")+" signed a trade agreement negotiated earlier this year",
+      "Signing is one step. Importers need the start date and the tariff schedule to know which goods will cost less.");
+  }
+  const vote=lead.match(/^(?:The )?(Canadian Senate|Senate of Canada|Senate) (?:has )?passed Bill ([CS]-[1-9]\d{0,2}) without amendments by a vote of (\d{1,3}) to (\d{1,3})(?:, with ([a-z]+|\d{1,3}) abstentions?)?, and it now awaits royal assent[.]?$/i);
+  if(vote&&(/Canada|Canadian/i.test(vote[1])||canadian.has(publisher))&&+vote[3]>+vote[4]&&+vote[3]+ +vote[4]<=105)
+    return fact("Canada","Legislation","Canada’s Senate passed Bill "+vote[2].toUpperCase()+" by "+vote[3]+" votes to "+vote[4]+", without changes",
+      "The bill still needs royal assent before it becomes law. Its provisions may take effect later.");
+  const docket=lead.match(/^(?:The )?(?:US|U\.S\.) Supreme Court to (?:weigh|review|consider) (New Jersey|California|Texas|Florida|New York|Illinois|Oregon|Washington|Maryland|Massachusetts) (?:[a-z]{3,12} [a-z]{3,12} )?(restrictions|voting rules|tax rules|privacy law|election law)[.]?$/);
+  if(docket&&!/\b(?:new|plans|rejecting|reject|blocking|block|allowing|banning|retaining|limit|repealing|ending|no|not|proposed|possible|potential|future|old|past|previous|withdrawn|rumored|rejected|lifting|loosening|expanding|easing|tightening|removing|ending)\b/i.test(lead))
+    return fact("United States","Court review","The US Supreme Court is set to review "+docket[1]+" "+docket[2],
+      "A review means the justices will consider the issue. The outcome is still open.");
+  const rate=lead.match(/^(?:The )?(UK|US|Canada|Japan|Germany|France|India|Norway|Sweden|Australia)(?:['’]s)? (?:annual |annual consumer price )?inflation (rose|climbed|fell|slowed|eased|accelerated) to (\d{1,2}(?:\.\d)?)% in (January|February|March|April|May|June|July|August|September|October|November|December) from (\d{1,2}(?:\.\d)?)% (?:the previous month|a month earlier)[.]?$/);
+  if(rate&&+rate[3]>0&&+rate[5]>0&&+rate[3]!==+rate[5]){
+    const up=+rate[3]>+rate[5];
+    if(up===/^(?:rose|climbed|accelerated)$/.test(rate[2]))return fact(actors.get(rate[1]),"Inflation",
+      actors.get(rate[1])+" inflation "+(up?"rose":"slowed")+" to "+rate[3]+"% in "+rate[4]+", from "+rate[5]+"%",
+      up?"The pace of price increases picked up. The effect on each household depends on what it buys.":
+        "Prices are still rising overall. A slower rate means they are going up more gradually.");
+  }
+  const tax=lead.match(/^(Florida|California|Texas|Ohio|Colorado|Arizona) homeowners[’'] property taxes are (dropping|rising) after voters passed a constitutional amendment\. But local governments are cutting services(?: such as (library hours|school programs|bus routes|park maintenance)(?: and (scholarship programs|bus routes|park maintenance))?)?\.$/);
+  if(tax)return fact("United States","Local government",tax[1]+" homeowners face "+(tax[2]==="dropping"?"lower":"higher")+" property taxes after a public vote",
+    "Local governments are also cutting services."+(tax[3]?" The report cites "+tax[3]+(tax[4]?" and "+tax[4]:"")+".":" The impact depends on which local services residents use."));
+  return null;
+}
 export function development(text,publisher){
+  if(publisher){
+    const step=completedStep(text,publisher);
+    if(step)return step;
+  }
   if(!publisher||blocked.test(text)||/\b(?:proposed|historical|recap|retrospective|past|previous|before|during|deny|didn't|speculation|reversed|falsely|incorrect|noted|this day|fiction|possible|threatens?|prepares?|weeks? ago|citing|attributed to)\b/i.test(text))return null;
   const lead=text.replace(/^LIVE:\s*/i,'').replace(/^(?:The |the )/,"").replaceAll("’","'");
   const alert=bulletin(lead);if(alert)return alert;
