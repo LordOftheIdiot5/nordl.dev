@@ -31,6 +31,12 @@ class KitSourcesTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             b.build({"rows": [ROW]}, ["NOPE"], "x")
 
+    def test_live_source_projection(self):
+        self.assertEqual(b.project(dict(ROW, retention="r2-ca"))["archive"], "Content-addressed archive (Cloudflare R2)")
+        doc = json.loads((Path(__file__).resolve().parents[1] / "kit/v2/sources.json").read_text(encoding="utf-8"))
+        ids = {s["id"] for s in doc["sources"]}
+        self.assertTrue({"EN-STATNETT", "EN-DA-NO-HKS", "EN-NVE-RESERVOIR", "EN-FINGRID", "SW-CBOE-EOD"} <= ids)
+
     def test_published_file_matches_rules(self):
         doc = json.loads((Path(__file__).resolve().parents[1] / "kit/v2/sources.json").read_text(encoding="utf-8"))
         for s in doc["sources"]:

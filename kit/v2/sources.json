@@ -1,10 +1,10 @@
 {
  "schema": 1,
- "generated": "2026-12-14T23:48:25+00:00",
+ "generated": "2026-12-16T00:39:43+00:00",
  "register": {
   "repo": "nordl-platform",
   "path": "docs/COVERAGE-REGISTER.json",
-  "commit": "aa4aee0"
+  "commit": "09f888f"
  },
  "rule": "Unknown permissions are treated as restricted until verified.",
  "sources": [
@@ -84,7 +84,7 @@
    "source": "Fingrid Open Data API (data.fingrid.fi)",
    "termsUrl": "https://data.fingrid.fi/en/instructions",
    "frequency": "hourly collector (15-min/3-min source)",
-   "archive": "Not stated",
+   "archive": "Content-addressed archive (Cloudflare R2)",
    "commercialClass": "eligible",
    "permissionsChecked": "2026-12-15 (owner: registered API access; CC BY 4.0 independently confirmed for Fingrid-produced open datasets)",
    "permissions": {
@@ -124,7 +124,7 @@
    "source": "GIE AGSI+",
    "termsUrl": "https://agsi.gie.eu/data-usage",
    "frequency": "30 min",
-   "archive": "Kept history in git (appended)",
+   "archive": "Content-addressed archive (Cloudflare R2)",
    "commercialClass": "derived_intelligence_only",
    "permissionsChecked": "2026-11-17 (repo note 'redistribution permitted with attribution'); commercial terms not re-verified",
    "permissions": {
@@ -162,7 +162,7 @@
    "source": "NVE biapi magasinstatistikk",
    "termsUrl": "https://data.norge.no/nlod/",
    "frequency": "weekly source, polled 30 min",
-   "archive": "Kept history in git (appended)",
+   "archive": "Content-addressed archive (Cloudflare R2)",
    "commercialClass": "needs_enrichment",
    "permissionsChecked": "2026-12-14 (repo licence string only; provider page not re-read)",
    "permissions": {
@@ -202,7 +202,7 @@
    "source": "Statnett driftsdata",
    "termsUrl": "https://www.statnett.no/en/for-stakeholders-in-the-power-industry/data-from-the-power-system/",
    "frequency": "every 30 min",
-   "archive": "Only previous versions in git; no dated archive",
+   "archive": "Content-addressed archive (Cloudflare R2)",
    "commercialClass": "derived_intelligence_only",
    "permissionsChecked": "2026-12-15 (TRY Innsyn pages quoting Statnett's written reply read; Statnett's own terms page not found)",
    "permissions": {
@@ -229,6 +229,42 @@
     },
     "broadcast": {
      "status": "unknown"
+    }
+   }
+  },
+  {
+   "id": "SW-CBOE-EOD",
+   "name": "Cboe Europe end-of-day closes",
+   "source": "Cboe Europe (CEUX) EOD data",
+   "termsUrl": "https://www.cboe.com/europe/equities/market_data_services/",
+   "frequency": "weekdays 06:25",
+   "archive": "Only previous versions in git; no dated archive",
+   "commercialClass": "needs_licensing_approval",
+   "permissionsChecked": "2026-12-13 (data-sources review, side-session notes local_9d3a8eb6)",
+   "permissions": {
+    "internal_research": {
+     "status": "allowed"
+    },
+    "permanent_retention": {
+     "status": "unknown"
+    },
+    "public_display": {
+     "status": "allowed_with_conditions",
+     "conditions": "end-of-day closes only (CLAUDE.md standing rule)"
+    },
+    "commercial_redistribution": {
+     "status": "allowed_with_conditions",
+     "conditions": "'End of Day Data Distribution is not subject to Fees or a Data Agreement' (Cboe Europe Data Policy p.11); confirm for resale"
+    },
+    "derived_analytics": {
+     "status": "unknown"
+    },
+    "api_delivery": {
+     "status": "unknown"
+    },
+    "broadcast": {
+     "status": "allowed_with_conditions",
+     "conditions": "end-of-day closes only, within the documented Cboe Europe EOD conditions (Data Policy p.11)"
     }
    }
   },

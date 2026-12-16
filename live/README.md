@@ -19,6 +19,8 @@ available). It continues B01 rather than replacing it, and keeps its URL control
 
 - `?scene=earth|energy|markets|commodities` pins one scene (rotation paused)
 - `?dwell=20` seconds per scene (8–300)
+- `?program=markets,energy&dwell=20` rotates a selection of existing scenes in order. Duplicate IDs are collapsed, invalid selections use the complete program, and `?scene=` takes precedence. The shared crawl remains independent of the selected scenes.
+- `NordlLive.status()` in browser developer tools lists each selected scene, its card elements and input load states. A loaded file may still contain dated observations. Use the displayed observation times for freshness. This is a read-only view.
 - `?obs=1` clean output for OBS Browser Source (no controls): the fixed 1920x1080 stage, scaled to fit, full quality
 - `?layout=fixed` the same fixed stage with controls (to preview the broadcast layout in a browser)
 - `?motion=0` no globe rotation, crawl or pulsing (also follows the system reduced-motion setting)
@@ -46,6 +48,14 @@ change pauses the rotation (ordinary pages only, never in OBS output).
 - A feed that fails keeps its last good values; a card with no data says "Unavailable" and shows nothing in its place.
 - Daily, weekly and day-ahead values are never labelled live.
 - Night lights are a 2016 composite and are labelled as historical imagery.
+
+## Part 3A verification
+
+The market average and breadth count only comparable close pairs. Their denominator is shown against all current CEUX closes. The Finland self-supply card pairs consumption and generation at the same observation time. A failed browser refresh marks retained readings and removes failed operational inputs from the ticker. On a cold start the browser needs a published snapshot. No private archive is queried by the page.
+
+Use `python scripts/live_browser_3a.py --public-inputs` from the checkout root with Playwright Chromium installed for an opt-in browser check. The script requests the existing ten public Nordl projections and replays outages, bad inputs and recovery in memory. It does not contact original providers.
+
+The OBS option previews a fixed layout. External broadcast remains on hold pending source and channel approval, including the shared crawl. Statnett and Norwegian day-ahead prices have unknown broadcast status in the reviewed source register. Public web access alone does not clear video use.
 
 ## Not yet accepted
 

@@ -15,7 +15,7 @@ from pathlib import Path
 PERMISSIONS = ("internal_research", "permanent_retention", "public_display", "commercial_redistribution",
                "derived_analytics", "api_delivery", "broadcast")
 STATUSES = {"allowed", "allowed_with_conditions", "not_allowed", "unknown"}
-ARCHIVE = {"r2-dated": "Permanent dated archive (Cloudflare R2)", "append-git": "Kept history in git (appended)",
+ARCHIVE = {"r2-ca": "Content-addressed archive (Cloudflare R2)", "r2-dated": "Permanent dated archive (Cloudflare R2)", "append-git": "Kept history in git (appended)",
            "git-versions": "Only previous versions in git; no dated archive", "none": "Not archived"}
 OUT = Path(__file__).resolve().parents[1] / "kit/v2/sources.json"
 
