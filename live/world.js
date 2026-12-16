@@ -3,6 +3,7 @@
   "use strict";
   const $=id=>document.getElementById(id), web=document.body.dataset.layout==="fluid";
   const regions={
+    "European Union":[50.85,4.35],
     "Hong Kong":[22.32,114.17],"United Arab Emirates":[24,54],"Singapore":[1.35,103.82],
     "Belarus":[53,28],"Ukraine":[49,32],"Russia":[56,54],"Sudan":[15,30],"South Sudan":[7,30],
     "Bangladesh":[24,90],"China":[35,104],"Zambia":[-14,28],"Botswana":[-22,24],"Israel":[31,35],
@@ -40,6 +41,17 @@
   // Reporting can lead the web programme. Interruptions require two separate
   // approved newsrooms matching the same complete structured event, not just topic.
   const trusted = new Map(Object.entries({
+    "axios.com":"Axios",
+    "semafor.com":"Semafor",
+    "the-independent.com":"The Independent",
+    "businessinsider.com":"Business Insider",
+    "thestar.com":"Toronto Star",
+    "latimes.com":"Los Angeles Times",
+    "wsj.com":"The Wall Street Journal",
+    "lemonde.fr":"Le Monde",
+    "elpais.com":"El País",
+    "franceinfo.fr":"franceinfo",
+
     "hongkongfp.com":"Hong Kong Free Press",
     "thenationalnews.com":"The National",
     "kyivindependent.com":"The Kyiv Independent",
@@ -59,10 +71,15 @@
     "thehindu.com":"The Hindu","aljazeera.com":"Al Jazeera","nytimes.com":"New York Times"
   }));
   function direct(r){
-    const m=r.url.match(/^https:\/\/bsky\.app\/profile\/([a-z0-9.]+)\/post\/[a-z2-7]{13}$/);
+    const m=r.url.match(/^https:\/\/bsky\.app\/profile\/([a-z0-9.-]+)\/post\/[a-z2-7]{13}$/);
     return !!m&&trusted.get(m[1])===r.publisher;
   }
   const context={
+    "Court review":"The court accepted the case for review. Its decision is still pending.",
+    "Prisoner exchange":"The scope of any further releases remains uncertain.",
+    "Market session":"This is a snapshot of the trading session.",
+    "Rates on hold":"The policy rate stays at its previous level.",
+    "Budget":"Spending depends on when the budget takes effect.",
     "Severe weather":"The extent of damage and any local restrictions still need confirmation.",
     "Maritime":"The port authority can confirm any effect on vessel movements or berthing times.",
     "Justice":"A charge is an allegation. The court record establishes the latest stage of a case.",
@@ -83,6 +100,10 @@
     "Flooding":"Travel conditions can change quickly. The extent of the flooding is still uncertain.",
     "Wildfires":"Conditions can change. The affected area and any remaining restrictions need local confirmation."
   };
+  function background(row){
+    return direct(row)&&typeof row.why==="string"&&row.why.length>=12&&row.why.length<=160?
+      row.why:context[row.topic];
+  }
   function newsroom(){
     const s=web && window.NordlBrief?.feeds["news-desk"];
     if(!s || s.status!=="ok" || !NordlBrief.meta["news-desk"]?.ok ||
@@ -96,7 +117,7 @@
           (direct(x)||trusted.get(new URL(x.url).hostname.replace(/^www\./,""))===x.publisher)){
         if(!singles.has(x.summary))stories.push({key:x.url,desk:true,corroborated:false,topic:x.topic,title:x.summary,
           place:x.area,at:regions[x.area],checked:s.retrievedAt,url:x.url,indexed:x.indexed,citations:[x],
-          meaning:"Reported by "+x.publisher+". Nordl has one source for this update."});
+          meaning:background(x),oneSource:true});
         singles.add(x.summary);
         continue;
       }
@@ -111,21 +132,27 @@
       const first=members[0];
       const sources=members.filter(x=>age(x.indexed)<.5 &&
         (direct(x)||trusted.get(new URL(x.url).hostname.replace(/^www\./,""))===x.publisher));
-      const related=[...groups.values()].filter(m=>m[0].area===first.area&&m[0].topic===first.topic);
+      const related=[...groups.values()].filter(m=>m[0].area===first.area&&
+        (m[0].topic===first.topic||["Rates on hold","Rate decision"].includes(m[0].topic)&&["Rates on hold","Rate decision"].includes(first.topic)));
       if(related.length!==1)continue;
       const corroborated=s.interrupt && age(s.observedAt)<.5 && age(s.retrievedAt)<.5 &&
         sources.length>=2;
       const citations=(corroborated?sources:members).slice(0,3);
       stories.push({key:id,desk:true,corroborated,topic:first.topic,title:first.decision,
         place:first.area,at:regions[first.area],checked:s.retrievedAt,url:citations[0].url,
-        indexed:citations[0].indexed,citations,meaning:context[first.topic]});
+        indexed:citations[0].indexed,citations,meaning:background(first)});
     }
     for(const story of stories){
       // Index timestamps measure discovery only. Use the earliest direct
       // post in the citations even if an index row is listed first.
-      story.postedAt=story.citations.filter(direct).map(x=>x.indexed).sort()[0];
+      const times=story.citations.filter(direct).map(x=>x.indexed).sort();
+      story.postedAt=times[0];
+      // The first direct post starts timing. The latest confirmation can
+      // trigger an interruption, never an old pair on a newly opened page.
+      story.breaking=story.corroborated&&(!times.length||age(times.at(-1))<=2/60);
+      story.status=story.breaking?"Breaking":story.corroborated?"Corroborated":"Reported";
     }
-    return stories.sort((a,b)=>Number(b.corroborated)-Number(a.corroborated)||b.indexed.localeCompare(a.indexed));
+    return stories.sort((a,b)=>Number(b.breaking)-Number(a.breaking)||b.indexed.localeCompare(a.indexed));
   }
   const shown=new Set();
   let lastStory=-Infinity;
@@ -133,7 +160,7 @@
     const current=newsroom().filter(r=>r.corroborated);
     if(active)return current.find(r=>r.key===active.id && r.citations.map(c=>c.url).join("|")===active.updated);
     if(Date.now()-lastStory<30000)return null;
-    const item=current.find(r=>!shown.has(r.key));
+    const item=current.find(r=>r.breaking&&!shown.has(r.key));
     if(!item)return null;
     shown.add(item.key);lastStory=Date.now();
     if(shown.size>128)shown.delete(shown.values().next().value);
@@ -265,8 +292,8 @@
       return;
     }
     if(r.desk){
-      $("focusTopic").textContent="NORDL  /  "+(r.corroborated?"Breaking":"Developing");
-      $("focusDate").textContent=(r.corroborated?"Corroborated reports":"Source report")+(direct(r.citations[0])?" · Posted ":" · Indexed ")+utc(r.indexed);
+      $("focusTopic").textContent="NORDL  /  "+(r.corroborated?r.status:"Developing");
+      $("focusDate").textContent=(r.corroborated?"Corroborated reports":"Single source")+(direct(r.citations[0])?" · Posted ":" · Indexed ")+utc(r.indexed);
       const title=document.createElement("strong");title.textContent=r.title;
       const explanation=document.createElement("span");explanation.textContent=r.meaning;
       $("focusCopy").replaceChildren(title,explanation);
@@ -369,7 +396,7 @@
     if(related)return ["Regional data  /  "+related[0],related[1]];
     if(selected.desk){
       if(ageMs>=9000)return [selected.place+"  /  Context",selected.meaning];
-      return [(selected.corroborated?"Breaking":"Reported")+"  /  "+selected.citations[0].publisher,selected.title];
+      return [selected.status+"  /  "+selected.citations[0].publisher,selected.title];
     }
     // Only read a complete sentence that fits this scene, with the original
     // adapted report, attribution, source links and publication date on screen.

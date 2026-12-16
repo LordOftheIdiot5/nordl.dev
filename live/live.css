@@ -948,3 +948,9 @@ html[data-layout=fluid] .controls button#narrate{width:auto;padding-inline:12px;
 .studio #worldFocus #localRead{display:none}
 .studio #scene-sea:has(#areaBoard button:nth-of-type(6)) #netDetail{font-size:20px}
 .studio #scene-sea:has(#areaBoard button:nth-of-type(6)) #netSource{line-height:1.2}
+#dispatch #dispatchWhy[hidden]{display:none}
+#dispatch #dispatchWhy:not([hidden]){margin-top:4px;font-size:.88em;font-weight:450;color:#c6e2fc}
+#deskPulse a.wire-link small:last-child{display:block;color:#cadff2;font-weight:450;margin-top:6px;line-height:1.35}
+@media(max-width:600px){
+ #dispatch.deskFlash #dispatchWhy:not([hidden]){font-size:13px}
+}

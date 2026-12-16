@@ -199,8 +199,8 @@ test("Only anonymous locations from the last completed hour reach the world laye
   assert.ok(!JSON.stringify(report).includes("PRIVATE"));
 });
 test("New international desks require exact account identity and local events remain report-only",()=>{
-  assert.equal(desks.length,28);
-  assert.equal(new Set(desks.map(d=>d[2])).size,28);
+  assert.equal(desks.length,38);
+  assert.equal(new Set(desks.map(d=>d[2])).size,38);
   const stamp=new Date(now).toISOString();
   for(const d of desks.slice(22)){
     const did="did:plc:"+d[2];
@@ -233,4 +233,33 @@ test("Boston requires fresh active MassDOT ferry trips, rounded once, without id
     entry("c","Boat-F10",now+1),entry("d","bus",now),entry("e","Boat-F2H",now,41.9)];
   assert.deepEqual(bostonFerries({data},now),[[42.341,-71.036,now-1000,12]]);
   assert.throws(()=>bostonFerries({data:Array(101)},now));
+});
+
+test("Developments explain a completed action and keep speculation and duplicates out",()=>{
+  const desk=desks[28],did="did:plc:"+desk[2];
+  const scan=(text,id="3klavmfcrpt26")=>posts({feed:[{post:{author:{handle:desk[0],did},record:{$type:"app.bsky.feed.post",createdAt:date,text},
+    indexedAt:date,uri:"at://"+did+"/app.bsky.feed.post/"+id}}]},desk,now);
+  const event="The Supreme Court agreed to hear President Trump's challenge to a civil judgment.";
+  const court=scan("BREAKING: "+event)[0];
+  assert.ok(court.reportOnly&&court.why.includes("pending"));
+  const named=scan("SCOTUS takes up Trump's appeal over a defamation judgment involving E. Jean Carroll")[0];
+  assert.ok(!named.reportOnly&&named.decision.includes("review"));
+  assert.equal(scan("Trump's bid to appeal defamation damages for E Jean Carroll will be heard by Supreme Court")[0].decision,named.decision);
+  assert.equal(scan("US Supreme Court takes up an appeal about voting rights")[0].reportOnly,true);
+  assert.equal(scan("LIVE: India-EU free trade deal signed in Brussels")[0].decision,scan("EU and India signed a trade deal")[0].decision);
+  assert.equal(scan("FTSE 100 falls as bank stocks slide")[0].area,"United Kingdom");
+  assert.equal(scan("Japan and Canada signed a trade deal")[0].decision,scan("Canada and Japan sign a trade agreement")[0].decision);
+  assert.equal(scan("The Bank of Japan kept interest rates steady")[0].topic,"Rates on hold");
+  assert.equal(scan("Wall St opens higher on early gains")[0].reportOnly,true);
+  assert.equal(scan("France ferme son espace aérien")[0].area,"France");
+  assert.equal(scan("España declara el estado de emergencia")[0].reportOnly,true);
+  for(const s of ["Commentary: "+event,"Correction: "+event,event+" This was false.",
+    "Japan and Canada could sign a trade deal","Japan and Canada signed a trade deal last year",
+    "UK and US sign a trade deal?","España podría cerrar su espacio aéreo","France ne ferme pas son espace aérien",
+    "The Supreme Court declined to review President Trump's appeal","Wall St opens higher, sources said"])
+    assert.ok(!scan(s)[0]?.decision,s);
+  const rows=combine([scan("Japan and Canada signed a trade deal example.org/story"),
+    scan("JUST IN: Japan and Canada signed a trade deal example.net/other","3klavmfcrpt27")]);
+  assert.equal(rows.length,1);
+  assert.equal(JSON.stringify(rows).includes("example.org"),false);
 });

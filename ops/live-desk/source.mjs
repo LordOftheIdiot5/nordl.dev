@@ -1,4 +1,5 @@
 // One public index, using the same publishers and event vocabulary as live_shared.py.
+import {development} from "./developments.mjs";
 import {extractor} from "./facts.mjs";
 import policy from "./rules.json" with {type:"json"};
 const banks=Object.entries(policy.banks).map(([name,[area,rx]])=>[name,area,new RegExp("^(?:"+rx+") (cuts|raises|hikes|lifts|lowers) (?:key |benchmark |policy |interest )*rates? (?:by )?(10|15|20|25|50|75|100) ?(?:bps|basis points)\\b","i")]);
@@ -117,7 +118,17 @@ export const desks=[
   ["kyivindependent.com","The Kyiv Independent","yazbevg3wkzp5llnzb44tqgh"],
   ["globalnews.ca","Global News","dl733qoamovlx7pxkcymfbvi"],
   ["rte.ie","RTÉ","ilo5g7lh5xvh7ppgl7xqygpk"],
-  ["politico.com","POLITICO","yf6hctt2ug3qyfty4in64yob"]
+  ["politico.com","POLITICO","yf6hctt2ug3qyfty4in64yob"],
+  ["axios.com","Axios","f6avy7jkujdhusski5n64joj"],
+  ["semafor.com","Semafor","2jwxoziacifmtqa5felhqms6"],
+  ["the-independent.com","The Independent","yc54nj2zlnqrdotewpkbrauy"],
+  ["businessinsider.com","Business Insider","azsiq6a5plbpa7ekw7pdrnum"],
+  ["thestar.com","Toronto Star","w5pxbmkjntxfw6mt4emennhv"],
+  ["latimes.com","Los Angeles Times","d2jith367s6ybc3ldsusgdae"],
+  ["wsj.com","The Wall Street Journal","i3fhjvvkbmirhyu4aeihhrnv"],
+  ["lemonde.fr","Le Monde","qqxqxgdu5z3he2piqfbfaku4"],
+  ["elpais.com","El País","u6mkbcgviwlbhuwqirmhcgu3"],
+  ["franceinfo.fr","franceinfo","vb7d3zz6khc7zqcg7743eqiq"]
 ];
 const subjectsExtra=[
  ["Diplomacy",/\b(diplomat|foreign minister|embassy|summit|hostages?|cease-fire|negotiators?|peace agreement)\b/i],
@@ -140,10 +151,10 @@ export function posts(feed,[domain,publisher,key],now){
     const text=typeof r.text==="string"?r.text.replace(/\s+/g," ").trim():"";
     if(!text||text.length>1500||/\b(correction|corrected|clarification|retracted|opinion|analysis|podcast|fact.check|satire|explainer|sponsored|commentary|archive|football|cricket|baseball)\b/i.test(text))continue;
     const urgent=/^(?:\u{1F534}\s*)?(?:breaking(?: news)?|just in|news alert)\s*[:\-–—]/iu.test(text);
-    const clean=text.replace(/^\u{1F534}\s*/u,"").replace(/^(?:(?:breaking(?: news)?|just in|alert|update)\s*[:\-–—]\s*)/i,"")
+    const clean=text.replace(/^\u{1F534}\s*/u,"").replace(/^(?:(?:breaking(?: news)?|just in|news alert|alert|update|alerte|urgente|ultima hora|última hora)\s*[:\-–—]\s*)/i,"")
       .replace(/https?:\/\/\S+/g,"").trim();
     const extra=subjectsExtra.find(([,rx])=>rx.test(clean));
-    const data=describe(clean);
+    const data=development(clean,publisher)||describe(clean);
     if(!data&&!extra&&!urgent)continue;
     const countries=new Set(clean.match(location));
     const area=countries.size===1?[...countries][0]:"Global";
@@ -151,7 +162,7 @@ export function posts(feed,[domain,publisher,key],now){
     if(row.decision&&/\b(according to|citing|via|says|interview|quote|report by|sources|told|said|predicted|unless|denied|suggested)\b/i.test(text))row.decision="";
     // A publisher flag can surface a link. It never asserts a fact.
     if(urgent&&!row.decision&&!risk.test(clean))row.notice=true;
-    const canonical=clean.toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
+    const canonical=clean.toLowerCase().replace(/(?:^|\s)(?:www\.)?[a-z0-9.-]+\.[a-z]{2,}\/\S+/gi,"").replace(/[^\p{L}\p{N}]/gu,"");
     if(!canonical)continue;
     out.push({...row,publisher,indexed:iso(t),url:"https://bsky.app/profile/"+domain+"/post/"+id,canonical});
   }
@@ -163,7 +174,8 @@ export function combine(inputs){
     if(seen.has(canonical)||seen.has(r.url))continue;
     seen.add(canonical);seen.add(r.url);rows.push(r);
   }
-  return rows.slice(0,64);
+  const rank=r=>r.decision?2:r.notice?1:0;
+  return rows.sort((a,b)=>rank(b)-rank(a)).slice(0,64);
 }
 
 // Same provider, ROC date and validation boundary as Stockwatch's 11549 adapter.

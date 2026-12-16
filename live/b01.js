@@ -813,13 +813,18 @@
     const front=id!=="report"&&!paused&&NordlReports.priority(webBrief.news(),paused);
     if(front&&!front.notice){
       label=front.source.replace("Nordl via ","");
-      line=front.title;
-      NordlReports.measure($("tvLine"),front);
+      if(front.contextTurn&&front.why){
+        label="Context  /  "+label;
+        line=front.why;
+      }else{
+        line=front.title;
+        NordlReports.measure($("tvLine"),front);
+      }
     }else if(id!=="report"&&id!=="world"&&!atlas&&!paused&&Math.floor(Date.now()/1000)%24<9){
       const news=NordlWorld.newsroom().slice(0,4);
       const r=news[Math.floor(Date.now()/24000)%news.length];
       if(r){
-        label=(r.corroborated?"Breaking":"Reported")+"   /   "+r.citations[0].publisher+
+        label=r.status+"   /   "+r.citations[0].publisher+
           (NordlWorld.direct(r.citations[0])?" · Posted ":" · Indexed ")+r.indexed.slice(11,16)+" UTC";
         line=r.title;
         NordlReports.measure($("tvLine"),r);
