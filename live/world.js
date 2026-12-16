@@ -3,6 +3,7 @@
   "use strict";
   const $=id=>document.getElementById(id), web=document.body.dataset.layout==="fluid";
   const regions={
+    "Hong Kong":[22.32,114.17],"United Arab Emirates":[24,54],"Singapore":[1.35,103.82],
     "Belarus":[53,28],"Ukraine":[49,32],"Russia":[56,54],"Sudan":[15,30],"South Sudan":[7,30],
     "Bangladesh":[24,90],"China":[35,104],"Zambia":[-14,28],"Botswana":[-22,24],"Israel":[31,35],
     "Philippines":[12,122],"India":[22,79],"Malawi":[-13,34],"Peru":[-10,-76],"United States":[39,-98],
@@ -39,6 +40,12 @@
   // Reporting can lead the web programme. Interruptions require two separate
   // approved newsrooms matching the same complete structured event, not just topic.
   const trusted = new Map(Object.entries({
+    "hongkongfp.com":"Hong Kong Free Press",
+    "thenationalnews.com":"The National",
+    "kyivindependent.com":"The Kyiv Independent",
+    "globalnews.ca":"Global News",
+    "rte.ie":"RTÉ",
+    "politico.com":"POLITICO",
     "news.abc.net.au":"ABC Australia","thejournal.ie":"The Journal",
     "theglobeandmail.com":"The Globe and Mail","politico.eu":"POLITICO Europe",
     "thetimes.com":"The Times","apnews.com":"AP","reuters.com":"Reuters","bbc.com":"BBC","bbc.co.uk":"BBC",
@@ -56,6 +63,8 @@
     return !!m&&trusted.get(m[1])===r.publisher;
   }
   const context={
+    "Severe weather":"The extent of damage and any local restrictions still need confirmation.",
+    "Maritime":"The port authority can confirm any effect on vessel movements or berthing times.",
     "Justice":"A charge is an allegation. The court record establishes the latest stage of a case.",
     "Transport disruption":"Service changes and the timing of reopening need confirmation from the operator.",
     "Mine accident":"The operator and local authorities can confirm the extent of the disruption.",
@@ -95,7 +104,8 @@
       const id=[x.area,x.topic,x.decision].join("|");
       if(!groups.has(id))groups.set(id,[]);
       const members=groups.get(id);
-      if(!members.some(r=>r.publisher===x.publisher||r.url===x.url))members.push(x);
+      const family=p=>p==="POLITICO Europe"?"POLITICO":p;
+      if(!members.some(r=>family(r.publisher)===family(x.publisher)||r.url===x.url))members.push(x);
     }
     for(const [id,members] of groups){
       const first=members[0];
@@ -255,7 +265,11 @@
     const pos=selected?.at, [lat,lon]=pos||[18,earth.lon+(still?0:dt*.002)];
     earth.lon+=(((lon-earth.lon)%360+540)%360-180)*(pos?f:1);
     earth.lat+=(lat-earth.lat)*f;
-    earth.opts.scale+=((selected?.path ? .85 : pos ? (selected.desk ? .87:.65) : .43)-earth.opts.scale)*f;
+    const studio=document.body.classList.contains("studio");
+    const fly=studio&&!still&&pos&&!selected.path;
+    const t=fly?Math.max(0,Math.min(1,(performance.now()-start-700)/4000)):1;
+    const zoom=fly ? .45+.58*t*t*(3-2*t):selected?.path ? .85:pos?(selected.desk ? .87:.65):.43;
+    earth.opts.scale+=(zoom-earth.opts.scale)*f;
     earth.draw(now);
     if(trail.parentElement!==$("globeBox")) $("globeBox").append(trail);
     if(trail.width!==earth.canvas.width||trail.height!==earth.canvas.height) {
@@ -273,6 +287,17 @@
       const radius=earth.radius*(.135+(still?0:.014*Math.sin(performance.now()/820)));
       ctx.beginPath();ctx.arc(p.x,p.y,radius,0,Math.PI*2);
       ctx.fillStyle="#3ee4d825";ctx.fill();ctx.strokeStyle="#70f2e3be";ctx.lineWidth=k*1.5;ctx.stroke();
+      if(studio){
+        ctx.save();
+        ctx.beginPath();
+        const arc=still?0:(performance.now()-start)/4600;
+        for(let i=0;i<4;i++){
+          const a=arc+i*Math.PI/2,r=radius+8*k;
+          ctx.moveTo(p.x+r*Math.cos(a),p.y+r*Math.sin(a));
+          ctx.arc(p.x,p.y,r,a,a+.24);
+        }
+        ctx.strokeStyle="#affff2";ctx.lineWidth=2*k;ctx.stroke();ctx.restore();
+      }
       const name=(selected.place||"")+"  ·  Region";
       ctx.font="bold "+(k*14)+"px system-ui";
       const width=ctx.measureText(name).width+22*k;
@@ -300,7 +325,19 @@
   $("previousStory").onclick=()=>{pagePaused();display(-1);};
   $("nextStory").onclick=()=>{pagePaused();display(1);};
   $("weatherStory").onclick=()=>{pagePaused();mode=!mode;display();};
-  window.NordlWorld={direct,enter,leave,draw,display,reports,newsroom,nextBulletin,bulletin};
+  function story(){
+    if(!selected||selected.path||selected.old)return null;
+    const ageMs=performance.now()-start;
+    if(selected.desk){
+      if(ageMs>=9000)return [selected.place+"  /  Context",selected.meaning];
+      return [(selected.corroborated?"Breaking":"Reported")+"  /  "+selected.citations[0].publisher,selected.title];
+    }
+    // Only read a complete sentence that fits this scene, with the original
+    // adapted report, attribution, source links and publication date on screen.
+    if(!selected.title||selected.title.length>170||age(selected.day)>48)return null;
+    return ["World briefing  /  "+selected.day,selected.title];
+  }
+  window.NordlWorld={story,direct,enter,leave,draw,display,reports,newsroom,nextBulletin,bulletin};
 })();
 
 /* Nothing connects to YouTube until the viewer chooses a player. */

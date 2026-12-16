@@ -915,5 +915,15 @@ html[data-layout=fluid] .controls button#narrate{width:auto;padding-inline:12px;
 @media(min-width:1200px) and (min-height:900px){
  .studio #scene-sea .netPanel{padding-block:20px}
  .studio #scene-sea #areaBoard:not([hidden]){margin:16px 0;gap:8px}
- .studio #scene-sea #areaBoard button{padding-block:10px}
+ .studio #scene-sea #areaBoard button{padding-block:8px}
+ .studio #scene-sea #areaBoard:has(button:nth-of-type(5)){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .studio #scene-sea #areaBoard small,.studio #scene-sea #areaBoard button:nth-of-type(1){grid-column:1/-1}
+ .studio #scene-sea #areaBoard button:nth-of-type(n+2){font-size:22px}
 }
+
+.studio #tvBand>div{min-width:0}
+.studio #tvLine.longCue{font-size:clamp(18px,1.3vw,26px)}
+.studio #tvBand.voiced small::after{content:"AI VOICE";font-size:.77em;letter-spacing:.1em;
+  color:#e4fffa;margin-left:1em;border:1px solid #95d8ef88;border-radius:4px;padding:2px 6px}
+.studio #tvBand #cue{flex-shrink:0}
+.studio #atlasPanel .atlasRows button[aria-pressed=true]{background:#69f1da;color:#041a2b}

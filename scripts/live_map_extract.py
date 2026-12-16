@@ -26,7 +26,7 @@ def build(src, target):
         return json.loads((src/file).read_bytes())
     # ODbL database kept separately from the other reference layers.
     harbours = {}
-    for city, bounds in [("Toulon", (5.822,43.028,6.037,43.156)), ("Brisbane",(152.91,-27.61,153.206,-27.343))]:
+    for city, bounds in [("Boston",(-71.075,42.215,-70.865,42.475)), ("Toulon", (5.822,43.028,6.037,43.156)), ("Brisbane",(152.91,-27.61,153.206,-27.343))]:
         clip = box(*bounds)
         rows = load(city+".json")
         d = harbours[city] = dict(date=rows["osm3s"]["timestamp_osm_base"], shore=[], pier=[], stops=[], river=[])

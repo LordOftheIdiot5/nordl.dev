@@ -129,7 +129,8 @@
     stop();last=line;
     const v=voice();
     if(!v){update();return;}
-    const u=new SpeechSynthesisUtterance(line.replaceAll("   /   ",". "));
+    const words=line.replaceAll("   /   ",". ").replace(/\bMW\b/g,"megawatts").replace(/\bTWh\b/g,"terawatt hours");
+    const u=new SpeechSynthesisUtterance(words);
     u.voice=v;u.lang=v.lang;u.rate=1;utterance=u;
     u.onstart=()=>{if(utterance===u)duck(true);};
     u.onend=u.onerror=()=>{if(utterance===u){utterance=null;duck(false);}};

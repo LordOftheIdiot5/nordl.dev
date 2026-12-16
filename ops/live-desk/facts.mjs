@@ -61,6 +61,14 @@ export function extractor(countries){
     // developing strip only. Never corroborate a local outage by country.
     if(!/\b(?:may|might|would|should|risk|warning|warns?|possible|planned|set to|will|due to start|unlikely|staged|test|lifted|averted|prevented|avoided|reopened|ends?|restored|unverified|unconfirmed|disputed|accused|denied|refutes?|amid|fear|despite|near|denies|after|about|as if)\b/i.test(clause)){
       const actions=[
+        ["Maritime",/\b(?:cargo ship|container ship|tanker|passenger ferry) (?:has )?(?:run aground|ran aground|runs aground)\b/i,"A vessel ran aground in "],
+        ["Maritime",/\b(?:cargo ship|container ship|tanker|passenger ferry) (?:has )?(?:collided|collides) with (?:a |an |another )(?:ship|vessel|ferry|tanker|cargo ship)\b/i,"Two vessels collided in "],
+        ["Severe weather",/\b(?:typhoon|hurricane|cyclone) (?:[A-Za-z-]+ )?(?:has )?(?:made|makes) landfall\b/i,"A tropical storm system made landfall in "],
+        ["Severe weather",/\b(?:tornado|tornadoes) (?:have |has )?(?:touched down|tore through|struck)\b/i,"Tornado activity was reported in "],
+        ["Transport disruption",/\b(?:landslide|landslip) (?:has )?(?:blocked|blocks|closed|closes) (?:the |a )?(?:highway|railway|motorway|main road)\b/i,"A landslide disrupted transport in "],
+        ["Air travel",/\b(?:air traffic|flight operations) (?:has been |have been |were |was )suspended at (?:the |an )?(?:[\w-]+ ){0,3}airport\b/i,"Airport operations were suspended in "],
+        ["Public safety",/\b(?:authorities|officials) (?:have )?ordered (?:the )?evacuation(?:s)? (?:of|in)\b/i,"Authorities ordered evacuations in "],
+        ["Power outages",/\b(?:storm|typhoon|hurricane|snowstorm) (?:[a-z-]+ )?(?:has )?(?:knocked out|knocks out|cut|cuts) (?:electricity|power) to\b/i,"A storm disrupted power in "],
         ["Transport disruption",/\b(?:port|harbou?r) (?:was |is |has been )closed to (?:all )?(?:shipping|vessel traffic)\b/i,"A port closed to shipping in "],
         ["Transport disruption",/\b(?:rail|railway|railroad|train) (?:traffic|services?) (?:was |is |has been |have been |were |are )halted\b/i,"Rail traffic was halted in "],
         ["Industrial fire",/\bfire (?:broke|breaks) out (?:at|inside) (?:a |an |the )?(?:gas terminal|oil depot|battery plant|power plant|substation)\b/i,"A fire was reported at an energy facility in "],

@@ -260,6 +260,14 @@
   // Refresh only the two fast layers. A slow Pages refresh cannot replace newer signals.
   const fastURL="https://nordl-live-desk.gauchovidar.workers.dev/v1/live";
   let marine=null;
+  function shipHour(){
+    const report=shipWeather(),hour=report?.hour;
+    if(!hour||hour.start!==Math.floor(report.through/3600000)*3600000-3600000||
+       Date.now()-hour.start>9000000||!Array.isArray(hour.points)||!hour.points.length||hour.points.length>2500||
+       !hour.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&
+        Math.abs(p[0])<=90&&Math.abs(p[1])<=180&&(p[0]||p[1])))return null;
+    return hour;
+  }
   function acceptOcean(x,at){
     if(x&&x.source==="NOAA NDBC"&&Number.isSafeInteger(x.from)&&Number.isSafeInteger(x.through)&&
       x.through<=at&&x.through>=(marine?.through||0)&&x.through-x.from>=10800000&&x.through-x.from<14400000&&
@@ -267,7 +275,7 @@
         p.every(Number.isSafeInteger)&&Math.abs(p[0])<90&&Math.abs(p[1])<180&&p[2]>0&&p[2]<=8000&&p[3]>=x.from&&p[3]<=x.through))marine=x;
   }
   const shipWeather=()=>marine&&Date.now()-marine.through<7200000?marine:null;
-  let air=null,regional=null,ferries=[],brisbane=[],toulon=[],britain=null;
+  let air=null,regional=null,ferries=[],brisbane=[],toulon=[],boston=[],britain=null;
   function gridSample(g,at){
     if(!g||g.source!=="NESO"||!Number.isSafeInteger(g.checkedAt)||g.checkedAt>at||
       typeof g.from!=="string"||typeof g.to!=="string"||Date.parse(g.to)-Date.parse(g.from)!==1800000||
@@ -312,6 +320,8 @@
         v.queensland.every(p=>good(p,-26.5,-28.1,152.7,153.7)&&p[3]===10)?v.queensland:[];
       toulon=Array.isArray(v.provence)&&v.provence.length<=150&&
         v.provence.every(p=>good(p,43.15,43.02,5.85,6.01)&&p[3]===11)?v.provence:[];
+      boston=Array.isArray(v.boston)&&v.boston.length<=100&&
+        v.boston.every(p=>good(p,42.475,42.215,-70.865,-71.075)&&p[3]===12)?v.boston:[];
       acceptOcean(v.marineWeather,v.at);
       if(gridSample(v.britain,v.at)&&(!britain||v.britain.to>=britain.to))britain=v.britain;
       const f=v.flightSamples;
@@ -323,9 +333,9 @@
       air=a&&["A320","B738","A20N","A21N"].includes(a.model)&&Array.isArray(a.points)&&a.points.length<=3500&&
         a.points.every(p=>good(p,90,-90,-180,180)&&Number.isInteger(p[3])&&p[3]>=-1&&p[3]<360)?a:null;
       window.NordlGlobal?.update(v.tw);
-      const name="news-desk",press=v.international?.total===22?v.international:v.press;
+      const name="news-desk",press=v.globalPress?.total===28?v.globalPress:v.international?.total===22?v.international:v.press;
       let s=v.desk, direct="";
-      if(press?.count>0 && Number.isInteger(press.count)&&press.count<=press.total&&[16,22].includes(press.total)&&
+      if(press?.count>0 && Number.isInteger(press.count)&&press.count<=press.total&&[16,22,28].includes(press.total)&&
         Array.isArray(press.items)&&press.items.length<=64&&press.items.every(r=>valid(name,r)&&NordlWorld.direct(r)&&
           Date.parse(r.indexed)<=v.at && v.at-Date.parse(r.indexed)<1850000)){
         direct=press.count+"/"+press.total;
@@ -351,7 +361,7 @@
   }
   function liveShips(){
     const now=Date.now();
-    return ships.concat(ferries,brisbane,toulon).filter(p=>p[2]<=now && now-p[2]<300000).sort((a,b)=>b[2]-a[2]);
+    return ships.concat(ferries,brisbane,toulon,boston).filter(p=>p[2]<=now && now-p[2]<300000).sort((a,b)=>b[2]-a[2]);
   }
   function liveAir(){
     const now=Date.now();
@@ -375,7 +385,7 @@
     setInterval(poll,20000);
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll();});
   }
-  window.NordlBrief={meta,feeds,names,news,start,liveShips,liveAir,gbGrid,shipWeather,renderCalendar,renderSignals,
+  window.NordlBrief={meta,feeds,names,news,start,liveShips,liveAir,gbGrid,shipWeather,shipHour,renderCalendar,renderSignals,
     async refresh() {
       await Promise.all(names.map(load));
       const fresh = name => retained(name) ? null : feeds[name];

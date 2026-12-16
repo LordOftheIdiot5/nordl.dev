@@ -371,11 +371,11 @@ def test_browser(docs, shots):
         assert "Cargo" in page.locator("#netDetail").inner_text()
         assert "5 min" in page.locator("#netExplain").inner_text() or "five minutes" in page.locator("#netExplain").inner_text()
         # Exercise the longest credit list with all regions in the same frame.
-        inputs[endpoint]=json.dumps(dict(snap,at=now+350,boats=[[62,7,now-3000,9]],
+        inputs[endpoint]=json.dumps(dict(snap,at=now+350,boston=[[42.35,-71.04,now-1700,12]],boats=[[62,7,now-3000,9]],
             queensland=[[-27.5,153.04,now-1200,10]],provence=[[43.11,5.93,now-1400,11]],
             ships=[[60.6,23.5,now-5000,7],[61,22,now-3000,6],[61.5,22,now-2000,8]])).encode()
         page.evaluate("updateFromDesk()")
-        page.wait_for_function("document.querySelectorAll('#areaBoard button').length===4")
+        page.wait_for_function("document.querySelectorAll('#areaBoard button').length===5")
         assert page.evaluate("document.documentElement.scrollHeight<=1080")
         assert page.evaluate("document.querySelector('#netSource').getBoundingClientRect().bottom<=document.querySelector('#tvBand').getBoundingClientRect().top")
         for scene,layer in (("grid","usa"),("sea","ports"),("air","airports")):
@@ -415,7 +415,9 @@ def test_browser(docs, shots):
         hour=now//3600000*3600000
         snap["marineWeather"]={"source":"NOAA NDBC","from":hour-10800000,"through":now,
                                "cells":[[21,-79,10,hour],[35,123,6,hour-3600000]]}
+        snap["boston"]=[[42.35,-71.04,now-1200,12]]
         snap["provence"]=[[43.11,5.93,now-1300,11]]
+        snap["marineWeather"]["hour"]={"start":hour-3600000,"points":[[12.4,179.1],[12.4,-179.1]]}
         snap["international"]=dict(total=22,count=2,items=snap["press"]["items"])
         snap.update(at=now+10,aircraft=None,boats=[],queensland=[[-27.5,153.12,now-1100,10]],
                     flightSamples=dict(source="FlyItalyADSB",model="Regional",areas=[["London",1],["Tokyo",1]],
@@ -430,6 +432,9 @@ def test_browser(docs, shots):
         assert "FlyItalyADSB" in page.locator("#netSource").inner_text()
         assert page.locator("#netRows button").count()==1
         page.evaluate("NordlLive.show(8)")
+        page.select_option("#mapArea","Boston")
+        assert "MassDOT" in page.locator("#netSource").inner_text()
+        assert "Boston ferry" in page.locator("#netRows").inner_text()
         page.select_option("#mapArea","Toulon")
         assert "Mistral" in page.locator("#netSource").inner_text()
         assert page.locator("#netRows button").count()==1
@@ -441,6 +446,9 @@ def test_browser(docs, shots):
         assert "OpenStreetMap" in page.locator("#netSource").inner_text()
         page.click('[data-mode="ocean"]')
         assert page.locator("#atlasPanel h2").text_content()=="16 reports · 2 cells"
+        page.click('[data-mode="hour"]')
+        assert page.locator("#atlasPanel h2").text_content()=="2 reporting locations"
+        assert page.evaluate("NordlAtlas.view.rows.find(x=>x.name==='North Pacific').value===2")
         page.click('[data-mode="ports"]')
         assert page.evaluate("NordlAtlas.view.points.length>1000")
         page.click('[data-mode="main"]')
