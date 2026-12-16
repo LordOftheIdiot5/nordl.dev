@@ -162,3 +162,22 @@ test("Expanded newsroom verifies the account and keeps local incidents report-on
   assert.deepEqual(read(title,"example.com"),[]);
   for(const prefix of ["Possible ","False: ","A drill: ","What if "])assert.ok(!read(prefix+title)[0]?.decision);
 });
+
+import {shipWeather} from "./traffic.mjs";
+import {extractor} from "./facts.mjs";
+test("Ship weather rolls across UTC midnight and emits only cell counts",()=>{
+  const now=Date.UTC(2026,1,1,1,10);
+  const html='<b class="obs-count">2 observations from 01/31/2026 2200 GMT to 02/01/2026 0110 GMT</b>'+
+    ["23","00"].map(hour=>'<pre><b class="obs-hour-count">1 ship observation reported for '+hour+'00 GMT</b> HOUR LAT LON\nPRIVATE '+hour+' -11.2 150.7 5\n</pre>').join("");
+  assert.deepEqual(shipWeather(html,now).cells,[[-11,151,2,Date.UTC(2026,1,1)]]);
+  for(const bad of [html.replace("2 observations","3 observations"),html.replace("150.7","181.7"),html.replace("0110","0111"),html.replace("01/31","01/32")])
+    assert.throws(()=>shipWeather(bad,now));
+  assert.throws(()=>shipWeather(html,now+7200000));
+});
+test("Infrastructure reports cannot trigger a country-wide breaking alert",()=>{
+  const parse=extractor(["Canada","Spain"]);
+  for(const text of ["Rail traffic was halted in Canada","A fire broke out at a gas terminal in Spain","The port was closed to shipping in Spain"])
+    assert.equal(parse(text)?.reportOnly,true);
+  for(const text of ["Rail traffic was never halted in Canada","A drill in Spain simulated a fire at a gas terminal","A fire broke out at a gas terminal in Canada and Spain","Rail traffic was halted in Canada last year"])
+    assert.equal(parse(text),null);
+});

@@ -188,3 +188,43 @@ function ferryFeed(bytes,now,france){
   }
   return [...unique.values()].sort(byTime).slice(0,150);
 }
+
+// NOAA National Data Buoy Center, Ship Observations Report. Aggregate in
+// memory before returning anything. A report is not a unique ship or an AIS fix.
+export function shipWeather(html,now){
+  const parse=(date,hour,minute=0)=>{
+    const [m,d,y]=date.split("/").map(Number);
+    const t=Date.UTC(y,m-1,d,+hour,+minute);
+    const x=new Date(t);
+    if(x.getUTCFullYear()!==y||x.getUTCMonth()+1!==m||x.getUTCDate()!==d||hour>23||minute>59)throw Error("Marine date");
+    return t;
+  };
+  const top=html.match(/class="obs-count">(\d+) observations from (\d\d\/\d\d\/\d{4}) (\d\d)00 GMT to (\d\d\/\d\d\/\d{4}) (\d\d)(\d\d) GMT/);
+  if(!top||+top[1]>8000)throw Error("Marine header");
+  const from=parse(top[2],top[3]),through=parse(top[4],top[5],top[6]);
+  if(through>now||now-through>3600000||through-from<10800000||through-from>=14400000)throw Error("Marine time");
+  const bins=new Map(),hours=new Set();
+  let total=0;
+  for(const block of html.matchAll(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi)){
+    const group=block[1].match(/class="obs-hour-count">(\d+) ship observations? reported for (\d\d)00 GMT/);
+    if(!group||!/\bHOUR\s+LAT\s+LON\b/.test(block[1]))throw Error("Marine block");
+    const hour=+group[2],at=from+((hour-new Date(from).getUTCHours()+24)%24)*3600000;
+    if(hour>23||hours.has(hour)||at>through)throw Error("Marine hour");
+    hours.add(hour);
+    let count=0;
+    for(const line of block[1].replace(/<[^>]*>/g,"").split("\n")){
+      const m=line.match(/^\s*\S+\s+(\d\d)\s+(-?\d{1,2}\.\d+)\s+(-?\d{1,3}\.\d+)\s/);
+      if(!m)continue;
+      const lat=+m[2],lon=+m[3];
+      if(+m[1]!==hour||Math.abs(lat)>90||Math.abs(lon)>180)throw Error("Marine coordinates");
+      count++;total++;
+      if(!lat&&!lon)continue;
+      const y=Math.min(89,2*Math.floor(lat/2)+1),x=Math.min(179,2*Math.floor(lon/2)+1);
+      const k=y+"/"+x,p=bins.get(k)||[y,x,0,0];
+      p[2]++;p[3]=Math.max(p[3],at);bins.set(k,p);
+    }
+    if(count!==+group[1])throw Error("Marine count "+count+"/"+group[1]);
+  }
+  if(!bins.size||total!==+top[1]||bins.size>4500)throw Error("Marine totals");
+  return {from,through,cells:[...bins.values()].sort((a,b)=>b[2]-a[2]),source:"NOAA NDBC"};
+}

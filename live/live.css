@@ -683,9 +683,9 @@ html[data-layout=fluid] .dots button{padding-inline:9px}
 #stage[data-scene=report]:has(.news-report) #programme::before{content:"NORDL  /  NEWS"}
 #stage[data-scene=report]:has(.news-report) .crawl::after{content:"NORDL"}
 #stage:is([data-scene=air],[data-scene=grid],[data-scene=sea]) #programme::before{color:#81e8de;letter-spacing:.09em;font-size:13px;font-weight:650}
-#stage[data-scene=air] #programme::before{content:"AIR  /  FLIGHTS"}
-#stage[data-scene=grid] #programme::before{content:"EUROPE  /  ELECTRICITY"}
-#stage[data-scene=sea] #programme::before{content:"MARITIME  /  POSITIONS"}
+#stage[data-scene=air] #programme::before{content:"AVIATION  /  MAP"}
+#stage[data-scene=grid] #programme::before{content:"POWER  /  ENERGY"}
+#stage[data-scene=sea] #programme::before{content:"MARITIME  /  MAP"}
 @media(max-width:949px){
  #stage:is([data-scene=air],[data-scene=grid],[data-scene=sea]) #programme::before{font-size:11px}
 }
@@ -881,4 +881,32 @@ body:has(#glView[open]){overflow:hidden}
 @media(max-width:440px){
  #areaBoard button,#gbBars>div{font-size:13px;padding:7px}
  #gbPower h3{flex-wrap:wrap}
+}
+
+/* Alternate network layers share the main projection and sidebar. */
+#mapModes{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+#mapModes button,.atlasRows button{padding:9px 12px;min-height:40px;color:#ceebff;border-radius:8px;
+  background:#0b1c35;border:1px solid #456585;font:600 14px system-ui;cursor:pointer}
+#mapModes button[aria-pressed=true],.atlasRows button[aria-pressed=true],#narrate[aria-pressed=true]{color:#05243a;background:#6af0dc}
+:is(#mapModes,.atlasRows) button:hover{border-color:white}
+.netPanel.alternate>:not(#mapModes,#atlasPanel),.studio #mapModes{display:none!important}
+#atlasPanel h2{margin:10px 0;font-size:clamp(23px,2.1vw,38px);line-height:1.15}
+#atlasPanel small{color:#c4d8ec;font-size:13px;line-height:1.45}
+#atlasPanel a{color:#76e7ed}
+.atlasRows{max-height:clamp(200px,40dvh,465px);overflow:auto;margin:15px 0;display:grid;gap:6px}
+.atlasRows button{display:grid;grid-template-columns:1fr auto;gap:2px 9px;align-items:center;text-align:left;
+  background:linear-gradient(90deg,#15657270 var(--amount),#08172c8f var(--amount));font-size:16px}
+.atlasRows small{grid-column:span 2;font-weight:400}
+.atlasRows button[aria-pressed=true] small{color:#12354c}
+.studio .atlasRows button{cursor:default;font-size:19px;opacity:1}
+.studio #atlasPanel :is(p,small){font-size:16px}
+.studio .atlasRows{max-height:none}
+html[data-layout=fluid] .controls button#narrate{width:auto;padding-inline:12px;font-size:14px}
+@media (prefers-reduced-motion:no-preference){
+ .studio:not(.still) #tvBand strong,.studio:not(.still) .scene.on #atlasPanel:not([hidden]),.studio:not(.still) .scene.on .netPanel,.studio:not(.still) .scene.on #worldFocus{animation:desk-reveal .48s ease-out}
+ @keyframes desk-reveal{from{opacity:.15;transform:translateY(12px)}to{opacity:1;transform:none}}
+}
+@media(max-width:600px){
+ #mapModes button{flex:1;padding-inline:8px;min-height:44px}
+ .atlasRows button{font-size:14px}
 }

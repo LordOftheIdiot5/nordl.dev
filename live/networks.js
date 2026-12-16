@@ -80,6 +80,7 @@
   }
   function refresh(force=false){
     if(!scene)return;
+    if(NordlAtlas.refresh()){prev=null;return;}
     const grid=scene==="grid", air=scene==="air",key=air?"oslo-flights":"baltic-ships";
     const brief=window.NordlBrief, live=window.NordlLive;
     const data=grid?live?.data.energy?.grid:brief?.feeds[key];
@@ -170,7 +171,7 @@
       }
       stat=fmt(total)+" vessels"; detail=points.length+" groups · Finnish waters and nearby seas";
       if(current){
-        stat=fmt(reports.length)+" ships";
+        stat=fmt(reports.length)+(reports.length===1?" ship":" ships");
         detail=[["Passenger",6],["Cargo",7],["Tanker",8],["Norway",9],["Brisbane",10],["Toulon",11]].map(([name,id])=>[name,points.filter(p=>p.kind===id).length]).filter(([,n])=>n).map(([name,n])=>name+" "+n).join(" · ");
       }
       if(france){
@@ -194,13 +195,19 @@
         $("netSource").append("Rounded ferry data from Entur AS under ");
         source("NLOD 2.0","https://data.norge.no/nlod/en/2.0");
       }
+      if(australia||france){
+        $("netSource").append(" · ");
+        source("© OpenStreetMap contributors","https://www.openstreetmap.org/copyright");
+        $("netSource").append(" · ");
+        source("Harbour extracts · ODbL 1.0","./harbours.js");
+      }
       $("netSource").append(" · As provided. Not for navigation.");
     }
     centres=areas.flatMap(([name])=>{
       const group=points.filter(p=>air?p.kind===1&&p.name===name:p.area===name);
       if(!group.length)return [];
       const mean=i=>group.reduce((sum,p)=>sum+p.a[i],0)/group.length;
-      return [{name,n:group.length,at:[mean(0),mean(1)],zoom:({Brisbane:68,Toulon:140,Norway:2.9,Baltic:4.5})[name]||4.5}];
+      return [{name,n:group.length,at:[mean(0),mean(1)],zoom:({Brisbane:269,Toulon:520,Norway:2.9,Baltic:4.5})[name]||4.5}];
     }).sort((a,b)=>b.n-a.n);
     const picked=points[focus];
     $("netStat").textContent=points.length?(picked&&current?picked.name:picked?fmt(picked.value)+(grid?" MW":air?" flights":" vessels"):stat):"Unavailable";
@@ -267,14 +274,19 @@
       }
     }
     const here=centres.find(c=>c.name===(filter||spot))||(!jets&&centres.length===1?centres[0]:null);
-    const selected=here?[...here.at,here.zoom]:null;
+    NordlAtlas.tour(elapsedMs);
+    const alt=NordlAtlas.view;
+    const selected=alt?.camera||(here?[...here.at,here.zoom]:null);
     const [lat,lon,zoom]=selected||(offshore?[28,68,.46]:jets?[28,still?10:(+now/360)%360-180,.46]:west?[63,16,3.6]:targets[scene]);
     const f=still?1:1-Math.exp(-dt/(studio?720:290));
-    const picked=points[focus],dist=picked&&picked.b?Math.hypot(picked.b[0]-lat,(picked.b[1]-lon)*.67):0;
+    const picked=!alt&&points[focus],dist=picked&&picked.b?Math.hypot(picked.b[0]-lat,(picked.b[1]-lon)*.67):0;
     const centre=picked?.kind?picked.a:[lat,lon];
-    earth.lat+=(centre[0]-earth.lat)*f;
-    earth.lon+=(((centre[1]-earth.lon)%360+540)%360-180)*f;
-    earth.opts.scale+=((picked?.kind?(jets?8:picked.kind===10?95:picked.kind===11?140:22):Math.min(zoom,dist?24/dist:zoom))-earth.opts.scale)*f;
+    const dy=centre[0]-earth.lat,dx=((centre[1]-earth.lon)%360+540)%360-180;
+    const goal=picked?.kind?(jets?8:picked.kind===10?370:picked.kind===11?620:22):Math.min(zoom,dist?24/dist:zoom);
+    const pan=goal>40||earth.opts.scale>40?1-(1-f)**3:f;
+    earth.lat+=dy*pan;earth.lon+=dx*pan;
+    const limit=still?goal:Math.min(goal,22/(Math.hypot(dy,dx)||.00001));
+    earth.opts.scale+=(limit-earth.opts.scale)*(goal<40&&earth.opts.scale>40?pan:f);
     earth.draw(now);
     if(canvas.parentElement!==$("globeBox"))$("globeBox").append(canvas);
     const k=earth.pxScale||1,w=earth.canvas.width/k,h=earth.canvas.height/k;
@@ -284,7 +296,7 @@
     const project=a=>{const p=earth.project(...a.slice(0,2));return p&&[p.x/k,p.y/k];};
     // Re-project simplified regional outlines only while the camera moves.
     const view=[w,h,k,earth.lat.toFixed(2),earth.lon.toFixed(2),earth.radius.toFixed(1)].join("/");
-    if(!jets&&!offshore&&window.NordlNorth && view!==lastOutline){
+    if(!alt&&!jets&&!offshore&&window.NordlNorth && view!==lastOutline){
       lastOutline=view;
       outline.width=canvas.width;outline.height=canvas.height;
       const brush=outline.getContext("2d");brush.scale(k,k);
@@ -303,7 +315,7 @@
         brush.stroke();
       }
     }
-    if(!jets&&!offshore&&outline.width)ctx.drawImage(outline,0,0,w,h);
+    if(!alt&&!jets&&!offshore&&outline.width)ctx.drawImage(outline,0,0,w,h);
     const color=palette[scene],labels=new Map(),boxes=[];
     const dot=(x,y,r,c)=>{ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();};
     const label=(t,x,y,always=false)=>{
@@ -315,6 +327,8 @@
       boxes.push([x,y,tw]);ctx.fillStyle="#041528ec";ctx.fillRect(x-tw/2,y-11,tw,22);
       ctx.fillStyle="white";ctx.textAlign="center";ctx.fillText(t,x,y+5);
     };
+    const harbour=earth.opts.scale>65&&!alt?(picked?.area||here?.name):null;
+    if(NordlAtlas.paint(ctx,earth,w,h,k,project,dot,label,harbour))return;
     const occupied=new Set();
     for(const p of [...points].reverse()){
       if(studio&&here&&(jets?p.name:p.area)!==here.name)continue;
@@ -443,13 +457,14 @@
   }
   window.NordlNetworks={overview,
     enter(id,earth,pause){
+      NordlAtlas.enter(id,pause);
       scene=id;prev=null;spot=null;tourStep=-1;filter="";focus=null;hold=pause;
       if(earth)saved=[earth.lat,earth.lon,earth.opts.scale];
       refresh();
     },
     leave(earth){
       if(scene&&saved&&earth)[earth.lat,earth.lon,earth.opts.scale]=saved;
-      scene=null;canvas.remove();
+      NordlAtlas.leave();scene=null;canvas.remove();
     },
     draw,refresh
   };
