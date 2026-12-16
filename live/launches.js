@@ -35,8 +35,24 @@
   const timing = m => m.target || (m.launched || m.scheduled).slice(0,16).replace("T"," · ") + " UTC";
   const source = m => m.source || "NASA";
   let selected, choose, cursor = 0, available;
+  const sortByTarget = (a,b) => {
+    const rank = m => m.scheduled ? Date.parse(m.scheduled) : m.target ? Number.MAX_SAFE_INTEGER : Infinity;
+    return rank(a) - rank(b);
+  };
+  missions.sort(sortByTarget);
+  function countdown() {
+    const el = $("launchCountdown");
+    const ms = Date.parse(selected?.scheduled) - Date.now();
+    el.hidden = !(ms > 0);
+    if (el.hidden) { el.textContent = ""; return; }
+    const minutes = Math.floor(ms / 60000);
+    const time = minutes ? Math.floor(minutes / 60) + "h " + String(minutes % 60).padStart(2,"0") + "m" : "Under 1 min";
+    const text = time + " to scheduled time · Unconfirmed";
+    if (text !== el.textContent) el.textContent = text;
+  }
   function select(m) {
     selected = m;
+    countdown();
     available = missions.filter(current).length;
     $("launchType").textContent = m.launched ? "Archive  /  Liftoff" : m.scheduled ? "Scheduled  /  Subject to change" : "Planned  /  Date uncertain";
     $("launchName").textContent = m.name;
@@ -58,7 +74,7 @@
   missions.forEach(m => {
     const b = document.createElement("button");
     b.type = "button";
-    [m.name, m.provider, m.launched ? archiveDate(m) : m.scheduled ? m.scheduled.slice(0,10) : "Planned"].forEach(value => {
+    [m.name, m.provider, m.launched ? "Archive · " + m.launched.slice(0,4) : m.scheduled ? m.scheduled.slice(0,10) : "Planned"].forEach(value => {
       const t = document.createElement("span"); t.textContent = value; b.append(t);
     });
     b.onclick = () => { if (current(m)) { select(m); choose(); } };
@@ -68,12 +84,13 @@
     enter(onChoose, rotate) {
       choose = onChoose;
       const choices = missions.filter(current);
-      select(choices[cursor % choices.length]);
+      select(choices[rotate ? cursor % choices.length : 0]);
       if (rotate) cursor++;
     },
     get mission() { return selected; },
     expire() {
-      if (!selected || available === missions.filter(current).length) return false;
+      countdown();
+      if (!selected || (current(selected) && available === missions.filter(current).length)) return false;
       select(current(selected) ? selected : missions.find(current));
       return true;
     },

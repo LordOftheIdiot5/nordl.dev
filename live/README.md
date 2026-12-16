@@ -57,9 +57,9 @@ Use `python scripts/live_browser_3a.py --public-inputs` from the checkout root w
 
 The OBS option previews a fixed layout. External broadcast remains on hold pending source and channel approval, including the shared crawl. Statnett and Norwegian day-ahead prices have unknown broadcast status in the reviewed source register. Public web access alone does not clear video use.
 
-## Part 3B local preview
+## Part 3C · Live and Space
 
-Try `?scene=launches` for the mission selector or `?obs=1&program=earth,launches&dwell=20` for a rehearsal. Each automatic visit advances one mission. Space uses the existing globe and keeps its own ticker. New scheduled entries need a UTC target, a source link and a review date. An approximate target needs a separate review deadline. A passed target is removed until a confirmed archive record is supplied. This snapshot cannot detect early delays, cancellations or liftoffs. No player, external launch API or telemetry is loaded.
+Try `?scene=launches` for the mission selector or `?obs=1&program=earth,launches&dwell=20` for a rehearsal. Each automatic visit advances one mission. Manually choosing Space opens the earliest reviewed scheduled launch. Only precise future targets get a time remaining label. Space uses the existing globe and keeps its own ticker. New scheduled entries need a UTC target, a source link and a review date. An approximate target needs a separate review deadline. A passed target is removed until a confirmed archive record is supplied. This snapshot cannot detect early delays, cancellations or liftoffs. No player, external launch API or telemetry is loaded.
 
 The music control starts the 48-second original Polar Light loop only on request. It is silent by default, including OBS, and uses local Web Audio synthesis. No preference is stored. Phone charts show the latest available values with individual timestamps in place of wide plots. The regular Earth, Energy, Markets and Commodities sources still load in the main app even if a program excludes them.
 

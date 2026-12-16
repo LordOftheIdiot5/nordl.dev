@@ -459,3 +459,9 @@ html[data-layout=fluid] .mission-site,html[data-layout=fluid] #launchList button
  html[data-layout=fluid] .mission-panel .src{font-size:14px}
  html[data-layout=fluid] .mission-links a{padding:10px 0;font-size:15px}
 }
+
+#launchCountdown{color:#ffe1a0;background:#ffbf4912;border-left:3px solid var(--amber);margin:12px 0 4px;padding:8px 12px;font:600 16px/1.4 var(--font);font-variant-numeric:tabular-nums}
+html[data-layout=fluid] #launchCountdown{font-size:14px}
+html[data-layout=fluid] #launchList button:not([hidden]){min-height:44px}
+html[data-layout=fluid] #launchList button span:last-child{white-space:nowrap}
+html[data-layout=fluid] #launchList button:not([hidden]){overflow-wrap:anywhere}

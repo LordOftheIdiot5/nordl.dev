@@ -643,7 +643,11 @@
   dots.innerHTML = SCENES.map((s, k) => '<li title="' + s.title + '" data-k="' + k + '"><i></i>' + (FIXED ? "" : '<button type="button" aria-label="' + s.title + '">' + labels[s.id] + '</button>') + '</li>').join("");
   // Ordinary pages: a tap on a scene bar, a swipe or the controls changes scene and pauses the rotation, so a
   // reader is not moved on mid-scroll. OBS output has no controls and keeps rotating.
-  function manual(i) { show(i); if (!FIXED && !paused) $("pause").click(); }
+  function manual(i) {
+    if (!FIXED && !paused) $("pause").click();
+    show(i);
+    if (!FIXED) window.scrollTo({top:0,behavior:"instant"});
+  }
   dots.addEventListener("click", e => { const li = e.target.closest("li"); if (li) manual(+li.dataset.k); });
   let touch = null;
   $("stage").addEventListener("touchstart", e => { const t = e.touches[0]; touch = e.touches.length === 1 ? {x: t.clientX, y: t.clientY} : null; }, {passive: true});
@@ -702,7 +706,13 @@
     if (sec !== lastSec) { lastSec = sec; $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth") sunText(now); }
     if (!paused) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !document.querySelector("dialog[open]")) show(idx + 1); }
     const launch = SCENES[idx].id === "launches";
-    if (launch && sec !== lastLaunchCheck) { lastLaunchCheck = sec; if (NordlLaunches.expire()) renderCrawl(); }
+    if (launch && sec !== lastLaunchCheck) {
+      lastLaunchCheck = sec;
+      if (NordlLaunches.expire()) {
+        $("launchPin").hidden = true;
+        renderCrawl();
+      }
+    }
     if ((launch || SCENES[idx].id === "earth") && globeVisible && (!tier || t - lastEarth >= 1000 / tier.fps - 4)) {
       const a = performance.now(); (launch ? drawLaunch : drawEarth)(now, Math.min(250, t - (lastEarth || t))); lastEarth = t; adapt(performance.now() - a);
     }
