@@ -548,7 +548,6 @@ html[data-layout=fluid] #scene-report.on{display:grid;grid-template-areas:"globe
  #stage[data-scene=report] #programme::before{display:none}
  #stage[data-scene=report] .crawl::after{content:"USGS";font-size:12px}
 }
-#stage[data-scene=brief] #programme:has(#interruptions[hidden]){display:none!important}
 #stage[data-scene=brief] #dispatch{display:none}
 #missionHint{color:#b7cae2;font-size:14px;margin:8px 0}
 #missionHint:has(+ #launchList[hidden]){display:none}
@@ -562,4 +561,66 @@ html[data-layout=fluid] #launchList{max-height:280px;overflow:auto;scrollbar-col
  html[data-layout=fluid] #scene-report .globe-box{height:clamp(150px,52vw,320px);aspect-ratio:auto}
  #reportPanel p{margin-block:9px}
  #reportPlace{margin:4px 0}
+}
+
+/* The same globe supplies the context for the web news desk and fixed storm replay. */
+#scene-world #earthFx,#scene-world #earthMarks,#scene-report #worldTrail{display:none}
+#scene-world #earth{left:0}
+#worldTrail{position:absolute;pointer-events:none;inset:0;width:100%;height:100%;z-index:2}
+#worldFocus{position:relative;z-index:3;min-width:0;overflow-wrap:anywhere;padding:clamp(16px,2.4vw,42px);background:linear-gradient(125deg,#10243eee,#071126ed);border:1px solid #779bbb44;border-radius:19px;color:white}
+#focusRegion{font:620 clamp(31px,3.3vw,68px)/1.12 var(--font);letter-spacing:-.03em;color:white;margin:18px 0 8px;text-transform:none}
+.focus-line,#focusControls,#focusLinks,#channels header,#channelChoice{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.focus-line,#channels header{justify-content:space-between}
+.focus-line{font:700 13px/1.35 var(--font);text-transform:uppercase;letter-spacing:.11em;color:#6eead5}
+#focusCount{color:#a3beda;letter-spacing:.03em}
+#focusDate,#focusCredit,#worldDigest>small{font-size:14px;color:#b3c8e2;line-height:1.45}
+#focusCopy{font:500 clamp(19px,1.61vw,34px)/1.36 var(--font);margin:18px 0}
+#channelLinks a,#focusCredit a,#worldDigest a,#videoOriginal{color:#93d9ff}
+#focusLinks a{font-weight:650;color:#91e1ff;margin-bottom:8px}
+#focusControls{margin-top:18px}
+#focusControls[hidden],#channels button[hidden],#focusControls button[hidden],html[data-layout=fixed] #spaceVideo{display:none}
+#focusControls button,#channels button,#spaceVideo{border-radius:9px;border:1px solid #75acdb65;color:#eaf5ff;background:#102a47;min-height:43px;cursor:pointer;padding:9px 14px;font:600 15px var(--font)}
+#focusControls button:hover,#channels button:hover,#spaceVideo:hover{border-color:#fff}
+#focusControls button:disabled{opacity:.5;cursor:default}
+#focusControls button[aria-pressed=true],#channelChoice button[aria-pressed=true],#nextStory,#watchVideo{color:#05202a;background:#71ead7}
+#focusKey{grid-area:globe;z-index:3;justify-self:center;align-self:end;pointer-events:none;color:#deecfb;background:#061327dc;border:1px solid #9bcaff44;border-radius:30px;letter-spacing:.04em;padding:8px 15px;font-size:14px}
+html[data-layout=fluid] #scene-world.on{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(385px,1fr);grid-template-areas:"globe focus";align-items:center;gap:clamp(12px,2vw,34px)}
+html[data-layout=fluid] #worldFocus{grid-area:focus}
+html[data-layout=fluid] #scene-world .globe-box{height:clamp(305px,calc(100dvh - 290px),830px);border-radius:24px}
+#stage[data-scene=world] #dispatch{display:none}
+#stage[data-scene=world] #programme::before{content:"NORDL   /   WORLD DESK";font-weight:700;font-size:13px;letter-spacing:.14em;color:#89e8dc}
+#stage[data-scene=world] #programme{min-height:0}
+#worldDigest{margin-bottom:30px}
+#worldDigest>small{display:block;margin-bottom:14px}
+#worldDigest .wire-link{padding-bottom:5px}
+#channels{width:min(900px,96vw);max-width:none;max-height:94dvh;overflow:auto;background:#08182c;color:#f7fbff;border:1px solid #6887aa;border-radius:16px;padding:clamp(12px,2vw,24px);box-sizing:border-box}
+#channels::backdrop{background:#020816eb}
+#channels h2{color:white;text-transform:none;font-size:clamp(18px,2vw,27px);letter-spacing:0;margin:0}
+#channels p{font-size:15px;line-height:1.45;color:#c6dcf3}
+#videoWindow iframe{display:block;width:100%;aspect-ratio:16/9;min-height:205px;border:none;margin-top:16px;background:black}
+html[data-layout=fixed] #worldTrail{inset:-92px auto auto 0;width:1920px;height:1080px}
+html[data-layout=fixed] #worldFocus{position:absolute;width:700px;top:146px;right:54px;padding:44px}
+html[data-layout=fixed] #focusKey{position:absolute;bottom:26px;left:510px;font-size:22px}
+html[data-layout=fixed] #worldFocus :is(.focus-line,#focusDate,#focusCredit){font-size:24px}
+html[data-layout=fixed] #focusCopy{font-size:33px;line-height:1.4;margin:30px 0}
+html[data-layout=fixed] #focusRegion{font-size:65px}
+@media(max-width:1020px){
+ html[data-layout=fluid] #scene-world.on{grid-template-columns:minmax(0,1fr);grid-template-areas:"globe" "focus";gap:12px}
+ html[data-layout=fluid] #scene-world .globe-box{height:clamp(160px,54vw,315px);aspect-ratio:auto}
+ #stage[data-scene=world] #programme::before{display:none}
+ #focusKey{font-size:12px;padding:5px 10px}
+ #focusRegion{margin:8px 0}
+ #focusCopy{margin:12px 0}
+ #focusControls{gap:6px}
+ #focusControls button,#channels button{padding:7px 10px;font-size:14px}
+ .programme-tools{flex-wrap:wrap;gap:6px}
+ #nextScene{margin-right:auto}
+ #focusDate,#focusCredit{font-size:13px}
+}
+@media(max-width:480px){
+ #nextScene{max-width:38%;line-height:1.2}
+ .programme-tools button{padding:5px 7px}
+ .dots button{font-size:11px}
+ #focusControls button{font-size:13px;padding:6px 8px}
+ #channelChoice{display:grid;grid-template-columns:1fr 1fr}
 }

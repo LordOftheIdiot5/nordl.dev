@@ -84,3 +84,11 @@ The headline strip alternates dated Commission and UK foreign affairs updates du
 The Earth map can take over the default programme for 18 seconds for a USGS-reviewed earthquake of M6.5 or above within 90 minutes of origin. Both the observation and retrieval must be current within 45 minutes. The programme remembers the previous scene and camera. A change to the reviewed observation or loss of current data ends the report. A revision needs a magnitude change of at least 0.3 and a newer timestamp to repeat. The three-minute cooldown and event memory are local to this page session. Viewers can disable these interruptions, pause, or open a manual map review from Brief. Custom programmes, pinned scenes and fixed output never interrupt automatically.
 
 Space links NASA's calendar with launch services data. Only reviewed combinations of mission, site and vehicle get a globe profile. Additional NASA plans remain in the schedule. Plans older than 12 hours are excluded from automatic profiles. There is no inference of liftoff, global completeness or video rights.
+
+## Part 3F · World in focus
+
+The interactive site opens on News. Brief remains a manually selected reading view and is skipped during automatic playback. Choose a story, inspect its citations or switch to storm tracks. Watch opens a channel chooser. Choosing a channel pauses any active background music. Close the player to remove the iframe. Music can be restarted manually.
+
+The default fixed layout retains its five existing scenes. For an opt-in 1080p map rehearsal, use `?obs=1&program=world,earth,launches&dwell=20`. World in fixed mode draws historical storm tracks from the existing NASA EONET observations. It excludes the new text feed and all video embeds. A globe and daylight caption remain available when recent tracks are missing. This preview does not grant distribution rights for fixed sources, the crawl or any streams.
+
+Run `python scripts/live_browser_3a.py --public-inputs` for public-feed replay after publication. The channel tests intercept player requests. Check actual availability separately. See [Part 3F sources](../docs/NORDL-LIVE-FEEDS.md#part-3f--world-reporting-and-player-permissions).

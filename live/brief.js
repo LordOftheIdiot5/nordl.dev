@@ -8,7 +8,7 @@
     "ecb-releases":"www.ecb.europa.eu", "norway-releases":"www.norges-bank.no",
     "space-releases":"www.nasa.gov", "fed-releases":"www.federalreserve.gov"
   };
-  const names = [...Object.keys(agencies),"launch-schedule","launch-plans","euro-rates","euro-inflation","us-weather","news-volume"];
+  const names = [...Object.keys(agencies),"launch-schedule","launch-plans","world-reports","euro-rates","euro-inflation","us-weather","news-volume"];
   const age = t => (Date.now()-Date.parse(t))/3600000;
   const time = t => t.slice(0,16).replace("T"," ")+" UTC";
   const day = t => /^\d{4}-\d\d-\d\d$/.test(t) && age(t)>=0;
@@ -19,6 +19,12 @@
   };
   function valid(name,r) {
     if (!r || typeof r!=="object") return false;
+    if (name==="world-reports") return (r.addedAt===null||recent(r.addedAt)) && typeof r.title==="string" && r.title.length>=38 && r.title.length<=425 &&
+      typeof r.topic==="string" && day(r.day) && safe(r.url,"en.wikipedia.org") &&
+      r.url.startsWith("https://en.wikipedia.org/wiki/Portal:Current_events/") &&
+      Array.isArray(r.citations) && r.citations.length>0 && r.citations.length<=3 &&
+      r.citations.every(c=>typeof c.publisher==="string" && typeof c.url==="string" &&
+        /^https:\/\/[a-z0-9.-]+\//.test(c.url) && safe(c.url,new URL(c.url).hostname));
     if (name==="launch-plans") return r.url==="https://public.ksc.nasa.gov/lspeducation/upcoming-missions/" &&
       ["title","window","site","vehicle"].every(k=>typeof r[k]==="string" && r[k].length>0 && r[k].length<=110) &&
       /\b20\d\d\b/.test(r.window);
@@ -117,6 +123,9 @@
     // Give both desks a turn even during a run of statements from one publisher.
     const second=list.findIndex(r=>r.k!==list[0].k);
     if (second>1) list.splice(1,0,...list.splice(second,1));
+    const press=NordlWorld.reports().filter(r=>!r.old).slice(0,8);
+    if (press.length) return press.map(r=>({
+      title:r.title, url:r.url, source:(r.recent?"New · ":"")+"Wikipedia contributors · Adapted · CC BY-SA 4.0 · "+r.day}));
     return list.slice(0,8).map(r=>({title:r.title,url:r.url,
       source:feeds[r.k].credit+(r.updated?" · Updated ":" · ")+time(r.date)}));
   }
@@ -128,7 +137,22 @@
     renderWire();
   };
   let expanded=false;
+  function digest(){
+    const host=reset("worldDigest"), list=NordlWorld.reports();
+    if(!list.length){note(host,"No recent reports available.");return;}
+    for(const r of list.slice(0,4)){
+      const a=link(r.citations[0].url,r.title); a.className="wire-link";
+      a.prepend(node("small",(r.old?"Retained · ":"")+r.day+" · "+r.citations[0].publisher+" ↗"));
+      host.append(a);
+      const credit=node("small","Adapted from ");
+      credit.append(link(r.url,"Wikipedia contributors")," · ",link("https://creativecommons.org/licenses/by-sa/4.0/","CC BY-SA 4.0"));
+      host.append(credit);
+    }
+    const all=link("?scene=world","Browse all "+list.length+" reports on the globe →");
+    all.target="_self"; all.className="wire-link";host.append(all);
+  }
   function renderWire() {
+    digest();
     const host=reset("worldWire");
     const releases=stories(worldOnly?international:Object.keys(agencies));
     const seen=new Set();

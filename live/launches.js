@@ -38,7 +38,7 @@
   const source = m => m.source || "NASA";
   let selected, choose, cursor = 0, available;
   const sortByTarget = (a,b) => {
-    const rank = m => m.scheduled ? Date.parse(m.scheduled) : m.target ? Number.MAX_SAFE_INTEGER : Infinity;
+    const rank = m => m.scheduled ? Date.parse(m.scheduled) : m.source==="SpaceX" ? Date.parse(m.reviewBy) : m.target ? Number.MAX_SAFE_INTEGER : Infinity;
     return rank(a) - rank(b);
   };
   missions.sort(sortByTarget);
@@ -69,6 +69,7 @@
     $("launchVehicle").textContent = m.provider + "  /  " + m.vehicle;
     $("launchSource").textContent = m.launched ? "NASA launch record ↗" : source(m) + " · checked " + m.reviewed + " ↗";
     $("launchSource").href = m.url;
+    $("launchWatch").hidden=m.source==="SpaceX";
     $("launchWatch").textContent = m.watch ? "ESA live coverage ↗" : "NASA live schedule ↗";
     $("launchWatch").href = m.watch || "https://www.nasa.gov/live/";
     $("launchTag").textContent = m.region.split(",")[0];
@@ -95,6 +96,21 @@
     detail:"India and the United States launched a radar observatory to measure how land and ice move over time.",
     url:"https://www.nasa.gov/news-release/nasa-isro-satellite-lifts-off-to-track-earths-changing-surfaces/"
   });
+  if (web) missions.push({
+    name:"Starlink",provider:"SpaceX",vehicle:"Falcon 9",region:"Vandenberg, California",at:[34.7,-120.6],
+    target:"18 December 2026 · Date only",reviewed:"2026-12-16",reviewBy:"2026-12-18T00:00:00Z",
+    source:"SpaceX",summary:"More satellites for the Starlink network",
+    detail:"SpaceX lists a California launch from SLC-4E. Check the operator for timing and changes.",
+    url:"https://www.spacex.com/launches/"
+  });
+  const moreFlights=[
+    ["nasas-boeing-starliner-1","Starliner-1","ULA","Atlas V","Cape Canaveral",[28.5,-80.6],
+      "A cargo flight to the space station","Boeing plans an uncrewed mission to test Starliner and deliver supplies to the station."],
+    ["artemis-iii-launch","Artemis III","NASA","SLS · Orion","Kennedy Space Center",[28.6,-80.6],
+      "Testing the next step toward the Moon","Four astronauts are scheduled to test operations in Earth orbit ahead of future lunar landings."],
+    ["clps-flight-blue-origins-blue-moon-mark-1","Blue Moon MK1","Blue Origin","New Glenn","Cape Canaveral",[28.5,-80.6],
+      "A delivery near the lunar south pole","Blue Origin plans to land science instruments and demonstrate technology for later crewed missions."]
+  ];
   function updatePlans(plans, calendar) {
     if (!web) return;
     const next = missions.filter(m=>!m.dynamic);
@@ -110,6 +126,11 @@
       target:cargo.window, summary:"Cargo for the space station",
       detail:"Japan plans to deliver scientific experiments and supplies to the crew in orbit.",
       url:cargo.url, dynamic:calendar.retrievedAt, reviewed:calendar.retrievedAt.slice(0,10)});
+    for(const [slug,name,provider,vehicle,site,at,summary,detail] of moreFlights){
+      const entry=calendar?.data.items.find(m=>m.url==="https://www.nasa.gov/event/"+slug+"/");
+      if(entry) next.push({name,provider,vehicle,region:site+", Florida",at,summary,detail,
+        url:entry.url,target:entry.window,dynamic:calendar.retrievedAt,reviewed:calendar.retrievedAt.slice(0,10)});
+    }
     missions.splice(0,missions.length,...next.sort(sortByTarget));
     buttons();
     if (selected) select(missions.find(m=>m.name===selected.name && current(m)) || missions.find(current));
@@ -119,7 +140,7 @@
     missions.forEach(m => {
       const b = document.createElement("button");
       b.type = "button";
-      [m.name, m.provider, m.launched ? "Archive · " + m.launched.slice(0,4) : m.scheduled ? m.scheduled.slice(0,10) : "Planned"].forEach(value => {
+      [m.name, m.provider, m.launched ? "Archive · " + m.launched.slice(0,4) : m.scheduled ? m.scheduled.slice(0,10) : m.source==="SpaceX" ? "18 Dec 2026" : "Planned"].forEach(value => {
         const t = document.createElement("span"); t.textContent = value; b.append(t);
       });
       b.onclick = () => { if (current(m)) { select(m); choose(); } };
