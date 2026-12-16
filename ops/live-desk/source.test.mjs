@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {news,marine} from "./source.mjs";
+import {news,marine,posts,desks,combine,taiwan} from "./source.mjs";
 const now=Date.now(),date=new Date(now).toUTCString();
 const item=(t,h="apnews.com")=>"<item><title>"+t+"</title><link>https://"+h+"/feature</link><pubDate>"+date+"</pubDate></item>";
 const feed=items=>"<rss><channel><title>GDELT Article List</title><lastBuildDate>"+date+"</lastBuildDate>"+items+"</channel></rss>";
@@ -24,4 +24,28 @@ test("Only recent civil ships, newest position once and no identifiers",()=>{
  const meta=[1,2,3,4].map(mmsi=>({mmsi,shipType:mmsi===2?30:70}));
  assert.deepEqual(marine(p,meta,now),[[60.465,23.112,now,7]]);
  assert.throws(()=>marine(p,[],now));
+});
+test("Direct stories require original posts, pinned author, ID, timestamp and source",()=>{
+ const [domain,publisher,key]=desks[0],did="did:plc:"+key;
+ const row={post:{author:{handle:domain,did},record:{$type:"app.bsky.feed.post",createdAt:date,text:"BREAKING: Japan shuts its airspace"},indexedAt:date,uri:"at://"+did+"/app.bsky.feed.post/3klavmfcrpt26"}};
+ const scan=(r,time=now)=>posts({feed:[r]},desks[0],time);
+ const checked=combine([scan(row),scan(row)]);
+ assert.equal(checked.length,1);
+ assert.equal(checked[0].publisher,publisher);
+ assert.equal(checked[0].decision,"Airspace closure reported in Japan");
+ assert.equal(checked[0].url,"https://bsky.app/profile/cnn.com/post/3klavmfcrpt26");
+ assert.deepEqual(Object.keys(checked[0]).sort(),["area","decision","indexed","publisher","topic","url"]);
+ for(const patch of [{labels:["sensitive"]},{author:{handle:domain,did:"bad"}},{author:{handle:"clone",did}},{uri:"https://example.org"},{record:{...row.post.record,text:"Correction: Japan shuts airspace"}},{record:{...row.post.record,reply:{}}}])assert.deepEqual(scan({post:{...row.post,...patch}}),[]);
+ assert.deepEqual(scan({...row,reason:{}}),[]);
+ assert.deepEqual(scan(row,now+1800000),[]);
+ assert.deepEqual(scan(row,now-1000),[]);
+ assert.equal(scan({post:{...row.post,record:{...row.post.record,text:"Japan shuts airspace? Officials deny reports"}}})[0]?.decision||"","");
+});
+test("TWSE rejects mixed, partial, duplicate and regressing sessions",()=>{
+ const t=Date.parse("2026-12-15T08:00:00Z");
+ const rows=["2330","2308","2317","2303","2454","2412",...Array.from({length:500},(_,i)=>String(i))].map(Code=>({Code,Date:"1151215",ClosingPrice:"75.25"}));
+ assert.deepEqual(taiwan(rows,t).prices[0],{code:"2330",name:"TSMC",close:75.25});
+ for(const patch of [{Code:"2308"},{ClosingPrice:"0"},{ClosingPrice:""},{Date:"1151216"},{Date:"1151232"}])assert.throws(()=>taiwan([{...rows[0],...patch},...rows.slice(1)],t));
+ assert.throws(()=>taiwan(rows,t,{session:"2026-12-16"}));
+ assert.throws(()=>taiwan(rows,t-4*3600000));
 });

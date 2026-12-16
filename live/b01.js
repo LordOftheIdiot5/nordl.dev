@@ -257,6 +257,7 @@
       d.innerHTML = "<i></i><b>" + esc(m.name) + "</b><span>" + sign(m.avg) + "%</span>";
       host.appendChild(d); exchangeMarks.push({d, at: m.at});
     }
+    if(grouped)NordlGlobal.marks(host,exchangeMarks);
     const mk = market(), date = mk && mk.date;
     $("exNote").textContent = list.length ? "Average move on Cboe Europe · " + (mk.retained ? "retained " : "end of day ") + (date || "unknown") + "." : "Exchange moves unavailable right now.";
     const totals=new Map(),registry=new Map((data.listings?.records||[]).map(r=>[r.id,r]));
@@ -728,6 +729,7 @@
     text("pulseSpaceNote",next?.[1]||"View launch calendar");
   }
   if(grouped){
+    NordlGlobal.mount(()=>{if(!paused)$("pause").click();});
     const side=$("exList").parentNode;
     const details=(id,label,children)=>{
       const box=document.createElement("details"),summary=document.createElement("summary");
@@ -909,7 +911,7 @@
     $("pause").setAttribute("aria-label", paused ? "Resume rotation" : "Pause rotation");
     if (network(s.id)) document.querySelector(".network").id="scene-"+s.id;
     document.querySelectorAll(".scene").forEach(n => n.classList.toggle("on", n.id === "scene-" + s.id));
-    $("stage").dataset.scene = s.id; $("sceneKicker").textContent = s.kicker; $("sceneTitle").textContent = s.title;
+    $("stage").dataset.scene = s.id; $("sceneKicker").textContent = s.kicker; $("sceneTitle").textContent = grouped&&s.id==="markets"?"World markets":s.title;
     [...dots.children].forEach((d, k) => { d.className = k < idx ? "done" : ""; d.firstChild.style.width = "0"; });
     [...dots.querySelectorAll("button")].forEach((b,k) => b.setAttribute("aria-current", String(k === idx)));
     tvCue(s.id);
@@ -948,6 +950,7 @@
   $("next").onclick = () => manual(idx + 1);
   $("pause").onclick = () => { returnToScene(); paused = !paused; if (paused) pausedAt = performance.now(); else started += performance.now() - pausedAt; $("pause").textContent = paused ? "▶︎" : "❚❚"; $("pause").setAttribute("aria-label", paused ? "Resume rotation" : "Pause rotation"); };
   addEventListener("keydown", e => {
+    if($("glView")?.open)return;
     if (e.defaultPrevented || e.target.closest?.("button, input, select, textarea, dialog, a") || document.querySelector("dialog[open]")) return;
     if (e.key === "ArrowRight") manual(idx + 1); else if (e.key === "ArrowLeft") manual(idx - 1); else if (e.key === " ") { e.preventDefault(); $("pause").click(); } });
   // Ordinary pages: the scene controls sit in the sticky footer beside the ticker, so they never cover content.

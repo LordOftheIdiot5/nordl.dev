@@ -39,7 +39,7 @@
   // Reporting can lead the web programme. Interruptions require two separate
   // approved newsrooms matching the same complete structured event, not just topic.
   const trusted = new Map(Object.entries({
-    "apnews.com":"AP","reuters.com":"Reuters","bbc.com":"BBC","bbc.co.uk":"BBC",
+    "thetimes.com":"The Times","apnews.com":"AP","reuters.com":"Reuters","bbc.com":"BBC","bbc.co.uk":"BBC",
     "afp.com":"AFP","cnn.com":"CNN","npr.org":"NPR","nrk.no":"NRK","euronews.com":"Euronews",
     "abcnews.go.com":"ABC News","cbsnews.com":"CBS News","nbcnews.com":"NBC News",
     "washingtonpost.com":"Washington Post","scmp.com":"SCMP","japantimes.co.jp":"Japan Times",
@@ -49,6 +49,10 @@
     "france24.com":"France 24","dw.com":"DW","theguardian.com":"The Guardian",
     "thehindu.com":"The Hindu","aljazeera.com":"Al Jazeera","nytimes.com":"New York Times"
   }));
+  function direct(r){
+    const m=r.url.match(/^https:\/\/bsky\.app\/profile\/([a-z0-9.]+)\/post\/[a-z2-7]{13}$/);
+    return !!m&&trusted.get(m[1])===r.publisher;
+  }
   const context={
     "Elections":"An early vote shortens the campaign. The election authority can confirm the timetable.",
     "Trade":"The impact depends on which goods are covered, the tariff rates and when they take effect.",
@@ -81,7 +85,7 @@
     for(const [id,members] of groups){
       const first=members[0];
       const sources=members.filter(x=>age(x.indexed)<.5 &&
-        trusted.get(new URL(x.url).hostname.replace(/^www\./,""))===x.publisher);
+        (direct(x)||trusted.get(new URL(x.url).hostname.replace(/^www\./,""))===x.publisher));
       const related=[...groups.values()].filter(m=>m[0].area===first.area&&m[0].topic===first.topic);
       if(related.length!==1)continue;
       const corroborated=s.interrupt && age(s.observedAt)<.5 && age(s.retrievedAt)<.5 &&
@@ -106,17 +110,19 @@
     return {id:item.key,desk:true,lat:item.at[0],lon:item.at[1],place:item.place,
       updated:item.citations.map(c=>c.url).join("|"),item};
   }
-  function deskCredit(host){
+  function deskCredit(host,refs){
+    if(refs.every(direct)){host.append("Nordl · Original newsroom posts on ");link(host,"Bluesky","https://bsky.app/");return;}
+    if(refs.some(direct))host.append("Direct newsroom posts + ");
     host.append("Nordl · Coverage indexed by ");link(host,"GDELT","https://www.gdeltproject.org/");
   }
   function bulletin(item){
     $("reportLabel").textContent="Breaking · "+item.topic;
     $("reportPlace").textContent=item.title;
-    $("reportWhen").textContent=item.place+" · Regional view · Indexed "+utc(item.indexed);
+    $("reportWhen").textContent=item.place+" · Regional view · "+(direct(item.citations[0])?"Posted ":"Indexed ")+utc(item.indexed);
     $("reportContext").textContent=item.meaning;
     const links=$("newsProof");links.replaceChildren();
     for(const ref of item.citations)link(links,ref.publisher+" ↗",ref.url);
-    const credit=document.createElement("small");deskCredit(credit);links.append(credit);
+    const credit=document.createElement("small");deskCredit(credit,item.citations);links.append(credit);
   }
   function tracks(){
     const n="natural-events", s=window.NordlLayers?.feeds[n]?.sections?.events;
@@ -151,9 +157,11 @@
     host.dataset.key=key;host.replaceChildren();host.hidden=!picks.length;
     if(!picks.length)return;
     const label=document.createElement("small");
-    label.append("Also in the news · Indexed by ");link(label,"GDELT","https://www.gdeltproject.org/");
+    label.append("Also in the news · ");
+    if(picks.some(direct))label.append("Direct newsroom posts ");
+    if(!picks.every(direct))link(label,"GDELT index","https://www.gdeltproject.org/");
     host.append(label);
-    for(const r of picks)link(host,r.topic+" · "+r.publisher+" · "+r.indexed.slice(11,16)+" UTC ↗",r.url);
+    for(const r of picks)link(host,r.topic+" · "+r.area+" · "+r.publisher+(direct(r)?" · Posted ":" · Indexed ")+r.indexed.slice(11,16)+" UTC ↗",r.url);
   }
   let selected, mode=false, cursor=0, saved, lastKey, start, pagePaused;
   function display(step=0,advance=false){
@@ -192,12 +200,12 @@
     }
     if(r.desk){
       $("focusTopic").textContent="NORDL  /  "+(r.corroborated?"Breaking":"Developing");
-      $("focusDate").textContent=(r.corroborated?"Corroborated reports":"Source report")+" · Indexed "+utc(r.indexed);
+      $("focusDate").textContent=(r.corroborated?"Corroborated reports":"Source report")+(direct(r.citations[0])?" · Posted ":" · Indexed ")+utc(r.indexed);
       const title=document.createElement("strong");title.textContent=r.title;
       const explanation=document.createElement("span");explanation.textContent=r.meaning;
       $("focusCopy").replaceChildren(title,explanation);
       for(const c of r.citations)link(links,c.publisher+" ↗",c.url);
-      deskCredit(credit);
+      deskCredit(credit,r.citations);
       return;
     }
     $("focusDate").textContent=(r.old?"Retained · ":"")+"Reported "+r.day+" · Checked "+utc(r.checked);
@@ -264,7 +272,7 @@
   $("previousStory").onclick=()=>{pagePaused();display(-1);};
   $("nextStory").onclick=()=>{pagePaused();display(1);};
   $("weatherStory").onclick=()=>{pagePaused();mode=!mode;display();};
-  window.NordlWorld={enter,leave,draw,display,reports,newsroom,nextBulletin,bulletin};
+  window.NordlWorld={direct,enter,leave,draw,display,reports,newsroom,nextBulletin,bulletin};
 })();
 
 /* Nothing connects to YouTube until the viewer chooses a player. */

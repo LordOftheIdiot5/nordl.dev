@@ -804,3 +804,35 @@ html[data-layout=fixed] .earth-side #earthSrc{margin-top:5px}
  .grouped #stage[data-scene=earth] #programme{gap:4px}
  .grouped #stage[data-scene=earth] .globe-box{height:min(70vw,37dvh)!important}
 }
+
+/* Global exchange directory, comparable rankings and opt-in hosted maps. */
+.cityMark{color:#73dbfc}
+.glMarkets,#glView{border:1px solid #33526f;background:linear-gradient(120deg,#102641,#09172d 68%);border-radius:16px;padding:clamp(13px,1.5vw,26px);color:#edf5ff}
+.glMarkets{margin-bottom:16px}
+.glMarkets p,#glView p{color:#b8cce2;margin:10px 0;font-size:14px;line-height:1.45}
+.glMarkets h2{margin:20px 0 10px;font-size:18px;letter-spacing:0;text-transform:none;color:#e4edff}
+.glHead,#worldTraffic{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.glHead strong{margin-right:auto;font-size:clamp(19px,2vw,28px)}
+.glHead button,#worldTraffic button,#glShortcut{background:#193858;border:1px solid #437296;color:#dff4ff;font-size:14px;min-height:42px;font-weight:650;border-radius:9px;padding:8px 14px;cursor:pointer}
+.glHead button:hover,#glShortcut:hover,#worldTraffic button:hover,#cityGrid a:hover,.glHead button[aria-expanded=true]{background:#225476}
+.glHead [data-gl],#worldTraffic button:first-child,#scene-sea [data-gl=freight]{background:#80e8db;color:#07233b}
+#glShortcut,#worldTraffic{margin:12px 0}
+#glView{width:min(1120px,96vw);max-width:96vw;max-height:94dvh;margin:auto;overflow:auto}
+#glView::backdrop{background:#010918dc}
+#glView iframe{display:block;max-width:100%}
+#glView .glHead{position:sticky;top:0;background:#10213a;padding:6px;border-radius:8px;z-index:1}
+body:has(#glView[open]){overflow:hidden}
+.glMarkets a,#glView a{color:#83dfff}
+#scene-grid #worldTraffic,#scene-air #worldTraffic button:not([data-gl=flights]),#scene-sea [data-gl=flights]{display:none}
+#cityGrid,#twDaily>div{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+#cityGrid:not(.all) a:nth-child(n+7){display:none}
+#cityGrid a,#twDaily>div>div{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 6px;background:#08162e98;color:#f2f8ff;border:1px solid #294663;border-radius:9px;padding:12px;font-size:15px;text-decoration:none}
+#cityGrid small,#twDaily small,#capTable small{color:#a9c0dc;font-size:13px}
+#cityGrid b,#twDaily b{font-variant-numeric:tabular-nums;grid-column:2;grid-row:1/3;color:#77dfec}
+#twDaily b{color:#75ebc8}
+#capTable ol{display:grid;grid-auto-flow:column;grid-template-rows:repeat(10,auto);grid-template-columns:repeat(2,minmax(0,1fr));padding:0;gap:5px 20px;list-style:none}
+#capTable li{display:grid;grid-template-columns:23px 1fr auto;gap:5px;padding:7px 10px;font-size:15px;border-radius:5px;background:linear-gradient(90deg,#125169 var(--share),#0b1c36 var(--share))}
+#capTable b{font-variant-numeric:tabular-nums}
+@media(max-width:1340px){#cityGrid,#twDaily>div{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:780px){#capTable ol{display:block}#capTable li{margin-bottom:5px}#cityGrid,#twDaily>div{grid-template-columns:repeat(2,minmax(0,1fr))}.glHead strong{width:100%}#glView .glHead strong{width:auto;flex:1}.glHead button{font-size:13px;padding:7px 9px}}
+@media(max-width:550px){#cityGrid b,#twDaily b{grid-column:1;grid-row:3}#cityGrid a,#twDaily>div>div{grid-template-columns:1fr;padding:9px}#cityGrid small,#twDaily small{grid-column:1}.glMarkets p{font-size:13px}}

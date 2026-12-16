@@ -131,8 +131,14 @@
     // Give both desks a turn even during a run of statements from one publisher.
     const second=list.findIndex(r=>r.k!==list[0].k);
     if (second>1) list.splice(1,0,...list.splice(second,1));
-    const lead=NordlWorld.newsroom().map(r=>({title:r.title,url:r.url,
-      source:(r.corroborated?"Breaking":"Reported")+" · Nordl via GDELT · "+time(r.indexed)}));
+    const lead=NordlWorld.newsroom().map(r=>({priority:true,title:r.title,url:r.url,
+      source:(r.corroborated?"Breaking":"Reported")+" · Nordl via "+r.citations.map(c=>c.publisher).join(" + ")+" · "+time(r.indexed)}));
+    const feed=feeds["news-desk"];
+    if(feed?.press&&fastUntil>Date.now()&&meta["news-desk"]?.ok)
+      for(const r of feed.data.items.filter(x=>!x.decision&&x.url.startsWith("https://bsky.app/")&&age(x.indexed)<.25).slice(0,2)){
+        lead.push({priority:true,title:r.topic+" · "+(r.area==="Global"?"World":r.area)+" coverage from "+r.publisher+" ↗",
+          url:r.url,source:"Newsroom link · Posted "+time(r.indexed)});
+      }
     const press=NordlWorld.reports().filter(r=>!r.old).slice(0,8);
     if (press.length || lead.length) return lead.concat(press.map(r=>({
       title:r.title, url:r.url, source:(r.recent?"New · ":"")+"Wikipedia contributors · Adapted · CC BY-SA 4.0 · "+r.day})));
@@ -151,7 +157,7 @@
     const pulse=reset("deskPulse"), key="news-desk";
     const current=feeds[key] && !retained(key) && age(feeds[key].observedAt)<.8;
     const incoming=current?rows(key).filter(r=>age(r.indexed)>=0 && age(r.indexed)<1):[];
-    note(pulse,current?"Recent coverage · Index checked "+time(feeds[key].retrievedAt):"Waiting for a fresh news index.");
+    note(pulse,current?"Recent coverage · Checked "+time(feeds[key].retrievedAt):"Waiting for a fresh news index.");
     const matched=NordlWorld.newsroom();
     for(const item of matched.slice(0,3)){
       const a=link(item.url,item.title);a.className="wire-link";
@@ -160,8 +166,8 @@
     if(incoming.length){
       note(pulse,"Coverage links by topic. Index times can differ from publication times.");
       for(const r of incoming.filter(r=>!r.decision).slice(0,4)){
-        const a=link(r.url,r.topic+" · "+r.publisher+" ↗");
-        a.className="desk-link";a.append(node("small",time(r.indexed)));pulse.append(a);
+        const a=link(r.url,r.topic+" · "+r.area+" · "+r.publisher+" ↗");
+        a.className="desk-link";a.append(node("small",(r.url.startsWith("https://bsky.app/")?"Posted ":"Indexed ")+time(r.indexed)));pulse.append(a);
       }
     }
     pulse.append(link("https://www.gdeltproject.org/","GDELT Project · Article index ↗"));
@@ -265,6 +271,7 @@
     const live=fastUntil>Date.now() && meta["news-desk"]?.ok && feed?.fast;
     host.textContent=Number.isFinite(minutes)&&minutes>=0?
       (live?"Desk · ":"Last index · ")+(minutes<1?"<1m":minutes+"m")+" ago":"Index unavailable";
+    if(live && feed.press)host.textContent=feed.press+" desks · Checked "+feed.retrievedAt.slice(11,19)+" UTC";
     host.classList.toggle("delayed",!live||minutes>=5);
     host.title=(live?"One-minute checks. ":"Fast updates unavailable. ")+"Index time can lag publication.";
   }
@@ -279,14 +286,26 @@
       if(v.marineOK && Array.isArray(v.ships) && v.ships.length<=1200 && v.ships.every(p=>
         Array.isArray(p)&&p.length===4&&p.every(Number.isFinite)&&p[0]>=59&&p[0]<66.5&&p[1]>=18&&p[1]<32&&p[2]<=v.at&&[6,7,8].includes(p[3])))ships=v.ships;
       else ships=[];
-      const name="news-desk",s=v.desk;
-      if(!v.ok || !s || !recent(s.observedAt)||!recent(s.retrievedAt)||age(s.retrievedAt)>125/3600 ||
+      window.NordlGlobal?.update(v.tw);
+      const name="news-desk",press=v.press;
+      let s=v.desk, direct="";
+      if(press?.count>0 && Number.isInteger(press.count)&&press.count<=press.total&&press.total===16&&
+        Array.isArray(press.items)&&press.items.length<=64&&press.items.every(r=>valid(name,r)&&NordlWorld.direct(r)&&
+          Date.parse(r.indexed)<=v.at && v.at-Date.parse(r.indexed)<1850000)){
+        direct=press.count+"/"+press.total;
+        const rows=v.ok&&s&&recent(s.observedAt)&&age(s.observedAt)<.75&&recent(s.retrievedAt)&&age(s.retrievedAt)<=125/3600&&
+          Array.isArray(s.items)&&s.items.length<=96&&s.items.every(r=>valid(name,r)&&Date.parse(r.indexed)<=Date.parse(s.observedAt))?s.items:[];
+        const stamp=new Date(v.at).toISOString();
+        s={observedAt:stamp,retrievedAt:stamp,items:[...press.items,...rows]
+          .sort((a,b)=>Number(!!b.decision)-Number(!!a.decision)||b.indexed.localeCompare(a.indexed)).slice(0,96)};
+      }
+      if((!v.ok&&!direct) || !s || !recent(s.observedAt)||!recent(s.retrievedAt)||age(s.retrievedAt)>125/3600 ||
         Date.parse(s.observedAt)>Date.parse(s.retrievedAt)||!Array.isArray(s.items)||s.items.length>96 ||
         !s.items.every(r=>valid(name,r)&&Date.parse(r.indexed)<=Date.parse(s.observedAt)))throw Error("Bad sample");
       if(v.at===lastAt&&feeds[name]?.fast&&meta[name]?.ok)return;
-      if(Date.parse(feeds[name]?.observedAt)>Date.parse(s.observedAt))return;
+      if(!feeds[name]?.press&&Date.parse(feeds[name]?.observedAt)>Date.parse(s.observedAt))return;
       lastAt=v.at;fastUntil=v.at+125000;
-      feeds[name]={status:"ok",fast:true,interrupt:true,observedAt:s.observedAt,retrievedAt:s.retrievedAt,data:{items:s.items}};
+      feeds[name]={status:"ok",fast:true,press:direct,interrupt:true,observedAt:s.observedAt,retrievedAt:s.retrievedAt,data:{items:s.items}};
       meta[name]={ok:true,carried:false};
       digest();
     }catch{
