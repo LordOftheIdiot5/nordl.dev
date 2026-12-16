@@ -694,3 +694,113 @@ html[data-layout=fluid] .dots button{padding-inline:9px}
 #deskNow small{flex-basis:100%;font-size:13px}
 #deskNow a{color:#9cdefc;font-size:14px;line-height:1.6}
 #deskNow>a{padding:3px 0}
+
+/* Live sections and a shared world overview */
+#sections:not([hidden]){display:flex;align-items:center;gap:5px;margin-left:auto}
+#sections :is(button,a),#exitTV{border:1px solid transparent;background:transparent;color:#c7d5ec;border-radius:7px;text-decoration:none;padding:10px 12px;white-space:nowrap;font:650 14px var(--font);cursor:pointer}
+#sections button[aria-pressed=true],#sections button:hover{color:#88e8ff;background:#173349}
+#sections a,#exitTV{color:#7ff3d9;border-color:#66dfbd78}
+#sections a:hover,#exitTV:hover{background:#174343}
+html[data-layout=fluid] .grouped #dots{order:9;display:flex;flex-basis:100%;margin:0;gap:5px}
+html[data-layout=fluid] .grouped #dots li{width:auto;height:33px;flex:none}
+html[data-layout=fluid] .grouped #dots button{padding:0 16px}
+html[data-layout=fluid] #dots[hidden],html[data-layout=fluid] #dots li[hidden],.studio #dots,.studio #programme,.studio #focusControls,.studio #deskNow,.studio #spaceVideo,.studio #calendarButton,.studio #launchList,.studio #missionLabel{display:none!important}
+#deskClock{color:#80edd0;font-size:13px;font-weight:650}
+#deskClock.delayed{color:#ffcb87}
+#glance:not([hidden]){grid-area:glance;display:grid;gap:10px;align-self:start}
+#glance button{display:grid;gap:7px;font-family:var(--font);text-align:left;min-width:0;border-radius:14px;color:white;border:1px solid #739bca44;background:linear-gradient(125deg,#132c47dc,#08172bdf);padding:16px;cursor:pointer}
+#glance button:hover{border-color:#70dafa}
+#glance b{font-size:clamp(20px,1.65vw,33px);line-height:1.12;overflow-wrap:anywhere}
+#glance small{letter-spacing:.1em;text-transform:uppercase;font-weight:700;font-size:12px;color:#81ebdc}
+#glance span{color:#bdcde3;font-size:13px;line-height:1.4}
+#scene-report.news-report #reportLabel{display:inline-block;background:#a82038;color:white;padding:7px 12px;border-radius:4px}
+#scene-report.news-report #reportPlace{font-size:clamp(25px,3vw,52px);line-height:1.12}
+#scene-report.news-report #reportContext{font-size:clamp(16px,1.35vw,24px)}
+html[data-layout=fluid] .grouped #scene-earth.on{grid-template-columns:clamp(215px,17vw,315px) minmax(0,1fr) clamp(325px,26vw,450px);grid-template-areas:"glance globe side" "glance key side";gap:16px;grid-template-rows:auto 1fr}
+html[data-layout=fluid] .grouped #scene-earth .globe-box{height:clamp(320px,calc(100dvh - 280px),1000px)}
+html[data-layout=fluid] .earth-side .ex-list{grid-template-columns:1fr auto auto;gap:5px 10px}
+html[data-layout=fluid] .earth-side .ex-list .n{font-variant-numeric:tabular-nums}
+@media(max-width:1199px),(orientation:portrait){
+ html[data-layout=fluid] .grouped #scene-earth.on{grid-template-columns:minmax(0,1fr);grid-template-areas:"globe" "glance" "key" "side"}
+ html[data-layout=fluid] .grouped #scene-earth .globe-box{height:min(82vw,52dvh);max-height:540px;aspect-ratio:auto}
+ #glance:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #glance button{padding:11px}
+ #glance small{font-size:10px}
+ #glance span{font-size:12px}
+}
+@media(max-width:920px){
+ #sections:not([hidden]){order:6;flex-basis:100%;justify-content:space-between;gap:1px}
+ #sections :is(button,a){font-size:clamp(11px,3.28vw,14px);padding:9px 5px}
+ html[data-layout=fluid] .grouped #dots li{flex:1}
+ html[data-layout=fluid] .grouped #dots button{padding:0 2px}
+ html[data-layout=fluid] .grouped .bar{gap:4px;padding-bottom:6px}
+ #deskClock{font-size:11px}
+ .programme-tools{flex-wrap:wrap}
+ html[data-layout=fluid] .grouped .clock{margin-left:auto}
+}
+#tvBand:not([hidden]){order:4;position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px;background:linear-gradient(105deg,#113052,#071527 70%);border-left:8px solid #35dfbe;padding:14px 3%;z-index:4}
+#tvBand small,#cue{display:block;color:#89e5e2;font-size:clamp(11px,1vw,19px);font-weight:750;letter-spacing:.13em;text-transform:uppercase}
+#tvLine{display:block;font-size:clamp(20px,1.95vw,40px);line-height:1.13;margin-top:5px}
+.studio #stage[data-scene=report] #tvBand{background:linear-gradient(100deg,#a41a34,#361633);border-left-color:#ffbb94}
+.studio #stage[data-scene=report] #tvBand small{color:white}
+.studio .crawl{order:5}
+#exitTV{margin-left:auto;font-size:13px}
+@media(min-width:1200px) and (min-height:800px){
+ html[data-layout=fluid] .studio #stage .scene.on{padding:22px 3%;flex:1;min-height:0;align-items:center}
+ html[data-layout=fluid] .studio #stage .scene .globe-box{height:calc(100dvh - 310px);min-height:405px}
+ .studio #worldFocus,.studio .netPanel,.studio #reportPanel{padding:30px 36px;border-radius:6px}
+ .studio #focusCopy{font-size:clamp(22px,1.7vw,36px)}
+ .studio #focusDate,.studio #netDate,.studio #netExplain,.studio #reportWhen,.studio #focusCredit{font-size:19px}
+ .studio #netRows{max-height:200px}
+ .studio #scene-earth .lv:nth-of-type(3),.studio .layer-key{display:none}
+ .studio .earth-side{font-size:17px}
+ html[data-layout=fluid] .studio .earth-side .ex-list{grid-template-columns:1fr auto auto 1fr auto auto}
+ .studio .markets-lists .movers li:nth-child(n+5){display:none}
+ .studio #stage .crawl-track{font-size:19px}
+}
+@media(max-width:800px){
+ #cue,.studio .scene-title{display:none}
+ #exitTV{font-size:11px;padding:7px}
+ .studio .bar .clock{display:none}
+}
+
+html[data-layout=fixed] .earth-side{padding:12px 20px}
+html[data-layout=fixed] .earth-side .lv{margin-top:8px;padding-top:7px}
+html[data-layout=fixed] .earth-side .ex-list{gap:2px 12px;line-height:1.15}
+html[data-layout=fixed] .earth-side #earthSrc{margin-top:5px}
+
+.grouped #earthDetails,.grouped #spaceDetails{margin-top:12px;border-top:1px solid #9ebbd233;padding-top:10px}
+.grouped .earth-side summary{color:#94dcfb;font:650 15px var(--font);cursor:pointer;padding:5px 0}
+.grouped .earth-side #exList{margin-top:12px;line-height:1.3}
+.grouped .earth-side #eqPanel{margin:4px 0 14px 0;padding:0;border:0}
+.grouped .earth-side .lv-row{margin-top:5px}
+.grouped .earth-side #earthSrc{margin-top:14px}
+.grouped #layerKey{align-self:start}
+@media(min-width:1200px){
+ html[data-layout=fluid] .grouped #scene-earth .globe-box{height:clamp(300px,calc(100dvh - 340px),1000px)}
+ html[data-layout=fluid] .grouped .bar{gap:6px 12px}
+ .grouped #leadFact{display:none}
+ .grouped #glance button{padding:13px}
+ html[data-layout=fluid] .studio .bar{min-height:70px}
+ html[data-layout=fluid] .studio :is(#leadFact,#sunNote,#scene-earth .earth-side>h2:first-child,#sunLine){display:none}
+ html[data-layout=fluid] .studio .earth-side{margin-top:0;padding:16px}
+ html[data-layout=fluid] .studio .earth-side #swPanel{margin-top:0;padding-top:0;border:0}
+ html[data-layout=fluid] .studio .earth-side #exNote{font-size:15px}
+ html[data-layout=fluid] .studio .earth-side .lv{padding-top:10px;margin-top:10px}
+ html[data-layout=fluid] .studio #stage .scene .globe-box{height:calc(100dvh - 305px)}
+ html[data-layout=fluid] .studio #stage #scene-earth.on{grid-template-rows:auto}
+ .studio #stage #scene-markets.on{align-content:center}
+ .studio #tvLine{font-size:clamp(21px,1.65vw,33px)}
+ .studio #cue{max-width:28%;text-align:right}
+ .studio .crawl .controls{position:absolute;bottom:70px;right:24px;background:#071529;border-radius:9px;opacity:0;transition:opacity .2s}
+ .studio .crawl:focus-within .controls,.studio .crawl:hover .controls,.studio .crawl .controls:hover{opacity:1}
+}
+@media(max-width:700px){
+ html[data-layout=fluid] .grouped #leadFact{display:none}
+ html[data-layout=fluid] .grouped .bar{padding-top:6px}
+ .grouped #stage[data-scene=earth] #dispatchTitle{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .grouped #stage[data-scene=earth] #dispatchSource{font-size:11px}
+ .grouped #scene-earth .layer-key{order:4}
+ .grouped #stage[data-scene=earth] #programme{gap:4px}
+ .grouped #stage[data-scene=earth] .globe-box{height:min(70vw,37dvh)!important}
+}

@@ -76,6 +76,7 @@ def test_browser(docs, shots):
             if not fixed:
                 page.wait_for_function("Object.keys(NordlBrief.meta).length===NordlBrief.names.length")
                 assert page.locator("#calendarButton").get_attribute("hidden") is None
+                page.locator("#sections [data-group=World]").click()
                 page.locator("#dots button").last.click()
                 assert page.locator("#stage").get_attribute("data-scene")=="brief"
                 assert page.locator("#worldWire a").count()>0
@@ -150,7 +151,7 @@ def test_browser(docs, shots):
                 assert "CAPSTONE" in page.locator("#launchName").text_content()
                 assert "09:55 UTC" in page.locator("#launchTime").inner_text()
                 assert "Māhia" in page.locator("#launchTag").text_content()
-                page.locator("#dots button").first.click()
+                page.locator("#sections [data-group=World]").click()
                 assert page.locator("#scene-earth #globeBox").count()==1
                 if width == 390:
                     page.locator("#theme").click()
@@ -158,10 +159,10 @@ def test_browser(docs, shots):
                     page.locator("#theme").click()
                     page.wait_for_selector('#theme[aria-pressed=false]')
                 if width < 860:
-                    page.locator("#dots button").nth(1).click()
+                    page.locator("#sections [data-group=Energy]").click()
                     for el in ["flowRows","finRows"]:
                         assert "MW" in page.locator("#"+el).inner_text()
-                page.locator("#dots button").first.click()
+                page.locator("#sections [data-group=World]").click()
             print(width, page.evaluate("NordlLive.earthKind()"), "five scenes", flush=True)
             if fixed:
                 offline = True
@@ -213,6 +214,7 @@ def test_browser(docs, shots):
             page.on("pageerror",lambda error:errors.append(str(error)))
             page.goto(ORIGIN+"live/?scene=grid&motion=0")
             for scene in ("grid","air","sea"):
+                page.locator("#sections [data-group="+("Energy" if scene=="grid" else "World")+"]").click()
                 page.locator("#dots button").nth({"grid":6,"air":7,"sea":8}[scene]).click()
                 page.wait_for_selector("#netRows button",timeout=7500)
                 page.wait_for_timeout(800)
@@ -269,11 +271,12 @@ def test_browser(docs, shots):
                 page.keyboard.press("Escape")
                 page.wait_for_function("!document.querySelector('iframe')")
                 assert page.locator("#pause").get_attribute("aria-label")=="Resume rotation"
-                page.locator("#dots button").nth(4).click()
+                page.locator("#sections [data-group=Space]").click()
                 page.wait_for_selector("#launchList button:has-text('Blue Moon')")
                 page.locator("#launchList button").filter(has_text="Starliner").click()
                 assert "Atlas V" in page.locator("#launchVehicle").inner_text()
                 assert page.locator("#launchCountdown").is_hidden()
+                page.locator("#sections [data-group=World]").click()
                 page.locator("#dots button").last.click()
                 assert page.locator("#worldDigest a").count()>1
                 page.locator("#next").click()
@@ -316,6 +319,49 @@ def test_browser(docs, shots):
         assert not page.locator("#scene-report").is_visible()
         page.close()
         print("News corroboration, disagreement, expiry, opt-out, correction and return passed",flush=True)
+        # Exercise the real poller, using only a local, clearly artificial response.
+        import time
+        endpoint="https://nordl-live-desk.gauchovidar.workers.dev/v1/live"
+        now=int(time.time()*1000)
+        observed=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime(now/1000-8))
+        first=dict(topic="Air travel",area="Japan",decision="Airspace closure reported in Japan",
+                   indexed=observed,publisher="AP",url="https://apnews.com/article/fixture1")
+        second=dict(first,publisher="BBC",url="https://www.bbc.com/news/fixture2")
+        snap=dict(version=1,at=now,ok=True,marineOK=True,ships=[[60.6,23.5,now-5000,7]],
+                  desk=dict(observedAt=observed,retrievedAt=observed,items=[first]))
+        inputs[endpoint]=json.dumps(snap).encode()
+        page=browser.new_page(viewport={"width":1920,"height":1080})
+        page.route("**/*",route)
+        page.on("pageerror",lambda error:errors.append(str(error)))
+        page.add_init_script("""const native=window.setInterval;
+          window.setInterval=(f,delay,...rest)=>{
+            if(delay===20000)window.updateFromDesk=f;
+            return native(f,delay,...rest);
+          }""")
+        page.goto(ORIGIN+"live/?tv=1&dwell=90")
+        page.wait_for_function("window.NordlLive && NordlBrief.feeds['news-desk']?.fast")
+        assert page.locator("#tvBand").is_visible()
+        assert page.evaluate("NordlBrief.liveShips().length===1 && !NordlWorld.nextBulletin()")
+        page.evaluate("NordlLayers.meta.earthquakes={ok:false}")
+        snap['desk']['items'].append(second)
+        snap['at']+=100
+        inputs[endpoint]=json.dumps(snap).encode()
+        page.evaluate("updateFromDesk()")
+        page.wait_for_selector("#scene-report.news-report.on .locked",timeout=9000)
+        assert "Japan" in page.locator("#tvLine").inner_text()
+        assert page.locator("#newsProof a").count()==3
+        assert page.evaluate("document.documentElement.scrollHeight<=innerHeight+1")
+        snap["at"]+=100
+        snap["desk"]["items"]=[]
+        inputs[endpoint]=json.dumps(snap).encode()
+        page.evaluate("updateFromDesk()")
+        page.wait_for_selector("#scene-world.on",timeout=4000)
+        page.evaluate("NordlLive.show(8)")
+        assert "Cargo" in page.locator("#netDetail").inner_text()
+        assert "5 min" in page.locator("#netExplain").inner_text() or "five minutes" in page.locator("#netExplain").inner_text()
+        page.close()
+        del inputs[endpoint]
+        print("20-second feed contract, TV bulletin, camera, withdrawal and individual ship passed",flush=True)
         # Rehearse only against in-memory projections. A synthetic report never reaches a public asset.
         page=browser.new_page(viewport={"width":1440,"height":900})
         page.route("**/*",route)

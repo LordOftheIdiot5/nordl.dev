@@ -46,12 +46,14 @@
     return recent(r.interval) && Number.isInteger(r.articles) && Number.isInteger(r.total) && r.articles>=0 && r.articles<=r.total;
   }
   async function load(name) {
+    if(name==="news-desk"&&feeds[name]?.fast&&fastUntil>Date.now())return;
     const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),12000);
     try {
       const response=await fetch("/data/live/"+name+".json",{cache:"no-cache",signal:controller.signal});
       if (!response.ok) throw Error("HTTP");
       const d=await response.json();
       if (d.use?.web===false) delete feeds[name];
+      if(name==="news-desk"&&feeds[name]?.fast&&fastUntil>Date.now())return;
       const s=d.sections?.records, rows=s?.data?.items;
       if (d.use?.web!==true || d.feed!==name || d.schema!=="nordl.live."+name+".v1" ||
           !["ok","carried"].includes(s?.status) || !recent(s.retrievedAt) ||
@@ -62,7 +64,7 @@
       if (["oslo-flights","baltic-ships","news-desk"].includes(name) && !recent(s.observedAt)) throw Error("Missing timestamp");
       feeds[name]={...s,credit:d.attribution,interrupt:d.use.automaticInterrupt===true};
       meta[name]={ok:true,carried:s.status==="carried"};
-    } catch { meta[name]={ok:false}; }
+    } catch { if(!(name==="news-desk"&&feeds[name]?.fast&&fastUntil>Date.now()))meta[name]={ok:false}; }
     finally {clearTimeout(timeout);}
   }
   const rows = name => feeds[name]?.data.items || [];
@@ -253,11 +255,59 @@
     } else note(v,"No coverage sample available.");
     v.append(link("https://www.gdeltproject.org/","GDELT Project · Article counts ↗"));
   }
-  window.NordlBrief={meta,feeds,names,news,renderCalendar,renderSignals,
+  // Refresh only the two fast layers. A slow Pages refresh cannot replace newer signals.
+  const fastURL="https://nordl-live-desk.gauchovidar.workers.dev/v1/live";
+  let inFlight=false,lastAt=0,ships=[],fastUntil=0;
+  function mark(){
+    const host=by("deskClock"), feed=feeds["news-desk"];
+    if(!host)return;
+    const minutes=Math.floor(age(feed?.observedAt)*60);
+    const live=fastUntil>Date.now() && meta["news-desk"]?.ok && feed?.fast;
+    host.textContent=Number.isFinite(minutes)&&minutes>=0?
+      (live?"Desk · ":"Last index · ")+(minutes<1?"<1m":minutes+"m")+" ago":"Index unavailable";
+    host.classList.toggle("delayed",!live||minutes>=5);
+    host.title=(live?"One-minute checks. ":"Fast updates unavailable. ")+"Index time can lag publication.";
+  }
+  async function poll(){
+    if(document.hidden || inFlight)return;
+    inFlight=true;
+    try{
+      const response=await fetch(fastURL,{signal:AbortSignal.timeout(9500),credentials:"omit",referrerPolicy:"no-referrer"});
+      if(!response.ok)throw Error("Desk offline");
+      const v=await response.json(), now=Date.now();
+      if(v.version!==1 || !Number.isSafeInteger(v.at) || v.at<lastAt || v.at>now+10000 || now-v.at>125000)throw Error("Old snapshot");
+      if(v.marineOK && Array.isArray(v.ships) && v.ships.length<=1200 && v.ships.every(p=>
+        Array.isArray(p)&&p.length===4&&p.every(Number.isFinite)&&p[0]>=59&&p[0]<66.5&&p[1]>=18&&p[1]<32&&p[2]<=v.at&&[6,7,8].includes(p[3])))ships=v.ships;
+      else ships=[];
+      const name="news-desk",s=v.desk;
+      if(!v.ok || !s || !recent(s.observedAt)||!recent(s.retrievedAt)||age(s.retrievedAt)>125/3600 ||
+        Date.parse(s.observedAt)>Date.parse(s.retrievedAt)||!Array.isArray(s.items)||s.items.length>96 ||
+        !s.items.every(r=>valid(name,r)&&Date.parse(r.indexed)<=Date.parse(s.observedAt)))throw Error("Bad sample");
+      if(v.at===lastAt&&feeds[name]?.fast&&meta[name]?.ok)return;
+      if(Date.parse(feeds[name]?.observedAt)>Date.parse(s.observedAt))return;
+      lastAt=v.at;fastUntil=v.at+125000;
+      feeds[name]={status:"ok",fast:true,interrupt:true,observedAt:s.observedAt,retrievedAt:s.retrievedAt,data:{items:s.items}};
+      meta[name]={ok:true,carried:false};
+      digest();
+    }catch{
+      fastUntil=0;
+      if(feeds["news-desk"]?.fast){meta["news-desk"]={ok:false};feeds["news-desk"].interrupt=false;}
+    }finally{mark();inFlight=false;}
+  }
+  function liveShips(){
+    const now=Date.now();
+    return ships.filter(p=>p[2]<=now && now-p[2]<300000);
+  }
+  function start(){
+    poll();
+    setInterval(poll,20000);
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll();});
+  }
+  window.NordlBrief={meta,feeds,names,news,start,liveShips,renderCalendar,renderSignals,
     async refresh() {
       await Promise.all(names.map(load));
       const fresh = name => retained(name) ? null : feeds[name];
       window.NordlLaunches.updatePlans(fresh("launch-plans"),fresh("launch-schedule"));
-      renderCalendar(); renderWire(); renderEconomy(); renderSignals();
+      renderCalendar(); renderWire(); renderEconomy(); renderSignals(); mark();
     }};
 })();

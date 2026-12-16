@@ -1,0 +1,319 @@
+{
+  "desks": {
+    "apnews.com": "AP",
+    "reuters.com": "Reuters",
+    "bbc.com": "BBC",
+    "bbc.co.uk": "BBC",
+    "theguardian.com": "The Guardian",
+    "france24.com": "France 24",
+    "dw.com": "DW",
+    "aljazeera.com": "Al Jazeera",
+    "afp.com": "AFP",
+    "cbc.ca": "CBC",
+    "abc.net.au": "ABC Australia",
+    "cnn.com": "CNN",
+    "npr.org": "NPR",
+    "cnbc.com": "CNBC",
+    "abcnews.go.com": "ABC News",
+    "news.sky.com": "Sky News",
+    "euronews.com": "Euronews",
+    "news.un.org": "UN News",
+    "tbsnews.net": "The Business Standard",
+    "gmanetwork.com": "GMA",
+    "hongkongfp.com": "HKFP",
+    "timesofisrael.com": "Times of Israel",
+    "independent.co.uk": "The Independent",
+    "newsinfo.inquirer.net": "Inquirer",
+    "japantimes.co.jp": "Japan Times",
+    "scmp.com": "SCMP",
+    "channelnewsasia.com": "CNA",
+    "straitstimes.com": "Straits Times",
+    "nrk.no": "NRK",
+    "thehindu.com": "The Hindu",
+    "nytimes.com": "New York Times",
+    "washingtonpost.com": "Washington Post",
+    "cbsnews.com": "CBS News",
+    "nbcnews.com": "NBC News",
+    "bloomberg.com": "Bloomberg",
+    "politico.eu": "Politico",
+    "ft.com": "Financial Times",
+    "lemonde.fr": "Le Monde",
+    "hindustantimes.com": "Hindustan Times",
+    "timesofindia.indiatimes.com": "Times of India",
+    "nzherald.co.nz": "NZ Herald",
+    "irishexaminer.com": "Irish Examiner",
+    "globalnews.ca": "Global News",
+    "oilprice.com": "OilPrice",
+    "kitco.com": "Kitco",
+    "cna.com.tw": "CNA Taiwan",
+    "abcnews.com": "ABC News",
+    "abcnews4.com": "ABC News 4",
+    "wsls.com": "WSLS",
+    "nbcsandiego.com": "NBC San Diego",
+    "clickorlando.com": "News 6",
+    "news.webindia123.com": "Webindia123",
+    "fox35orlando.com": "FOX 35",
+    "fox17.com": "FOX 17",
+    "perthnow.com.au": "PerthNow",
+    "jamaicaobserver.com": "Jamaica Observer",
+    "news.com.au": "News Australia",
+    "businesstimes.com.sg": "Business Times",
+    "theage.com.au": "The Age",
+    "politico.com": "Politico",
+    "euractiv.com": "Euractiv",
+    "rte.ie": "RTÉ",
+    "news24.com": "News24",
+    "jpost.com": "Jerusalem Post",
+    "latimes.com": "LA Times",
+    "thestar.com": "Toronto Star",
+    "yahoo.com": "Yahoo News",
+    "news.yahoo.com": "Yahoo News",
+    "indiatoday.in": "India Today",
+    "ndtv.com": "NDTV",
+    "indianexpress.com": "Indian Express",
+    "dawn.com": "Dawn",
+    "arabnews.com": "Arab News",
+    "economictimes.indiatimes.com": "Economic Times",
+    "marketwatch.com": "MarketWatch",
+    "barrons.com": "Barron's",
+    "cnbctv18.com": "CNBC TV18"
+  },
+  "areas": [
+    "United States",
+    "China",
+    "India",
+    "Japan",
+    "Brazil",
+    "United Kingdom",
+    "Australia",
+    "New Zealand",
+    "Canada",
+    "Germany",
+    "France",
+    "Norway",
+    "Sweden",
+    "Finland",
+    "Poland",
+    "Russia",
+    "Ukraine",
+    "Israel",
+    "Iran",
+    "Gaza",
+    "Pakistan",
+    "South Korea",
+    "Taiwan",
+    "Philippines",
+    "Indonesia",
+    "Mexico",
+    "South Africa",
+    "Italy",
+    "Spain",
+    "Egypt",
+    "Turkey",
+    "Thailand",
+    "Argentina",
+    "Venezuela",
+    "Sudan",
+    "Bangladesh",
+    "Lebanon",
+    "Syria",
+    "Saudi Arabia",
+    "Vietnam"
+  ],
+  "actions": [
+    [
+      "(?:calls|announces) (?:an? )?(?:snap|early) (?:general )?elections?",
+      "Elections",
+      "Early election announced in {}"
+    ],
+    [
+      "(?:signs|agrees to) (?:a |the )?ceasefire(?: agreement| deal)?",
+      "Diplomacy",
+      "Ceasefire agreement reported for {}"
+    ],
+    [
+      "(?:imposes|announces|introduces) new tariffs",
+      "Trade",
+      "New tariffs announced by {}"
+    ],
+    [
+      "(?:suspends|halts|stops) (?:all )?(?:crude )?oil exports",
+      "Oil exports",
+      "Oil export suspension reported in {}"
+    ],
+    [
+      "(?:resumes|restarts) (?:crude )?oil exports",
+      "Oil exports",
+      "Oil exports reported to resume in {}"
+    ],
+    [
+      "(?:suspends|halts|stops) (?:all )?(?:natural )?gas exports",
+      "Gas exports",
+      "Gas export suspension reported in {}"
+    ],
+    [
+      "(?:declares|announces) (?:a )?(?:national )?public health emergency",
+      "Public health",
+      "Public health emergency declared in {}"
+    ],
+    [
+      "(?:closes|shuts) (?:its )?airspace",
+      "Air travel",
+      "Airspace closure reported in {}"
+    ],
+    [
+      "reopens (?:its )?airspace",
+      "Air travel",
+      "Airspace reopening reported in {}"
+    ],
+    [
+      "declares (?:a )?(?:national )?state of emergency",
+      "Public safety",
+      "State of emergency declared in {}"
+    ],
+    [
+      "president resigns",
+      "Politics",
+      "Presidential resignation reported in {}"
+    ],
+    [
+      "(?:pm|prime minister) resigns",
+      "Politics",
+      "Prime minister resigns in {}"
+    ],
+    [
+      "(?:wildfire|bushfire) (?:now |is )?(?:under control|contained)",
+      "Wildfires",
+      "Wildfire reported under control in {}"
+    ],
+    [
+      "(?:wildfire|bushfire) (?:forces|prompts) evacuations",
+      "Wildfires",
+      "Wildfire prompts evacuations in {}"
+    ],
+    [
+      "(?:floods|flooding) (?:force|forces|prompt|prompts) evacuations",
+      "Flooding",
+      "Flooding prompts evacuations in {}"
+    ],
+    [
+      "(?:airport|international airport) (?:closes|halts flights|suspends flights)",
+      "Air travel",
+      "Airport operations disrupted in {}"
+    ],
+    [
+      "(?:restores|resumes) (?:electricity|power)",
+      "Power outages",
+      "Power restoration reported in {}"
+    ]
+  ],
+  "banks": {
+    "Federal Reserve": [
+      "United States",
+      "(?:us )?(?:federal reserve|fed)"
+    ],
+    "Bank of England": [
+      "United Kingdom",
+      "(?:bank of england|boe)"
+    ],
+    "Bank of Japan": [
+      "Japan",
+      "(?:bank of japan|boj)"
+    ],
+    "European Central Bank": [
+      "Germany",
+      "(?:ecb|european central bank)"
+    ],
+    "Bank of Canada": [
+      "Canada",
+      "bank of canada"
+    ],
+    "Reserve Bank of Australia": [
+      "Australia",
+      "(?:reserve bank of australia|rba)"
+    ],
+    "Norges Bank": [
+      "Norway",
+      "norges bank"
+    ]
+  },
+  "locations": {
+    "United States": "United States",
+    "China": "China",
+    "India": "India",
+    "Japan": "Japan",
+    "Brazil": "Brazil",
+    "United Kingdom": "United Kingdom",
+    "Australia": "Australia",
+    "New Zealand": "New Zealand",
+    "Canada": "Canada",
+    "Germany": "Germany",
+    "France": "France",
+    "Norway": "Norway",
+    "Sweden": "Sweden",
+    "Finland": "Finland",
+    "Poland": "Poland",
+    "Russia": "Russia",
+    "Ukraine": "Ukraine",
+    "Israel": "Israel",
+    "Iran": "Iran",
+    "Gaza": "Gaza",
+    "Pakistan": "Pakistan",
+    "South Korea": "South Korea",
+    "Taiwan": "Taiwan",
+    "Philippines": "Philippines",
+    "Indonesia": "Indonesia",
+    "Mexico": "Mexico",
+    "South Africa": "South Africa",
+    "Italy": "Italy",
+    "Spain": "Spain",
+    "Egypt": "Egypt",
+    "Turkey": "Turkey",
+    "Thailand": "Thailand",
+    "Argentina": "Argentina",
+    "Venezuela": "Venezuela",
+    "Sudan": "Sudan",
+    "Bangladesh": "Bangladesh",
+    "Lebanon": "Lebanon",
+    "Syria": "Syria",
+    "Saudi Arabia": "Saudi Arabia",
+    "Vietnam": "Vietnam",
+    "US": "United States",
+    "UK": "United Kingdom",
+    "Flinders Island": "Australia",
+    "California": "United States",
+    "Sydney": "Australia",
+    "Tasmania": "Australia",
+    "Queensland": "Australia",
+    "Texas": "United States",
+    "London": "United Kingdom",
+    "Los Angeles": "United States",
+    "Manila": "Philippines",
+    "Delhi": "India",
+    "Mumbai": "India",
+    "Tokyo": "Japan",
+    "Kyiv": "Ukraine",
+    "Oslo": "Norway",
+    "Paris": "France",
+    "Berlin": "Germany",
+    "Taipei": "Taiwan",
+    "Helsinki": "Finland"
+  },
+  "subjects": {
+    "Flooding": "flood(?:ing|s|ed)?",
+    "Storms": "hurricane|cyclone|typhoon|tornado|storm",
+    "Power outages": "blackout|power (?:cut|failure|outage)s?",
+    "Wildfires": "wildfires?|bushfires?",
+    "Air travel": "airports?|airspace|flights?|airlines?",
+    "Shipping": "shipping|container ship|tanker|cargo ship",
+    "Diplomacy": "summit|negotiations|peace talks|ceasefire|peace deal|prisoner exchange",
+    "Trade": "tariffs?|trade deal|trade agreement|sanctions",
+    "Politics": "resigns?|elections?|referendum|prime minister",
+    "Economy": "inflation|interest rates?|central bank|economic growth|recession|unemployment|gdp",
+    "Energy": "oil prices?|crude|electricity|power grid|natural gas|lng|solar power|offshore wind",
+    "Space": "spacex|nasa|rocket launch",
+    "Public safety": "evacuat\\w+|emergency declaration|landslide",
+    "Public health": "outbreak|pandemic",
+    "Demonstrations": "protests?|demonstrations?"
+  }
+}

@@ -40,6 +40,10 @@
   // approved newsrooms matching the same complete structured event, not just topic.
   const trusted = new Map(Object.entries({
     "apnews.com":"AP","reuters.com":"Reuters","bbc.com":"BBC","bbc.co.uk":"BBC",
+    "afp.com":"AFP","cnn.com":"CNN","npr.org":"NPR","nrk.no":"NRK","euronews.com":"Euronews",
+    "abcnews.go.com":"ABC News","cbsnews.com":"CBS News","nbcnews.com":"NBC News",
+    "washingtonpost.com":"Washington Post","scmp.com":"SCMP","japantimes.co.jp":"Japan Times",
+    "channelnewsasia.com":"CNA","independent.co.uk":"The Independent","straitstimes.com":"Straits Times",
     "cnbc.com":"CNBC","ft.com":"Financial Times","bloomberg.com":"Bloomberg",
     "cbc.ca":"CBC","abc.net.au":"ABC Australia","news.sky.com":"Sky News",
     "france24.com":"France 24","dw.com":"DW","theguardian.com":"The Guardian",
@@ -64,6 +68,7 @@
     const s=web && window.NordlBrief?.feeds["news-desk"];
     if(!s || s.status!=="ok" || !NordlBrief.meta["news-desk"]?.ok ||
        ![s.retrievedAt,s.observedAt].every(t=>age(t)>=0&&age(t)<.8))return [];
+    if(s.fast&&age(s.retrievedAt)>125/3600)return [];
     const groups=new Map();
     for(const x of s.data.items){
       if(!x.decision || !regions[x.area] || !Object.hasOwn(context,x.topic) || !(age(x.indexed)>=0&&age(x.indexed)<1))continue;
@@ -93,7 +98,7 @@
   function nextBulletin(active){
     const current=newsroom().filter(r=>r.corroborated);
     if(active)return current.find(r=>r.key===active.id && r.citations.map(c=>c.url).join("|")===active.updated);
-    if(Date.now()-lastStory<180000)return null;
+    if(Date.now()-lastStory<30000)return null;
     const item=current.find(r=>!shown.has(r.key));
     if(!item)return null;
     shown.add(item.key);lastStory=Date.now();

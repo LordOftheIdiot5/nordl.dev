@@ -259,7 +259,15 @@
     }
     const mk = market(), date = mk && mk.date;
     $("exNote").textContent = list.length ? "Average move on Cboe Europe · " + (mk.retained ? "retained " : "end of day ") + (date || "unknown") + "." : "Exchange moves unavailable right now.";
-    $("exList").innerHTML = list.slice(0, 6).map(m => "<li><span>" + esc(m.name) + '</span><span class="' + cls(m.avg) + '">' + sign(m.avg) + '%</span><span class="n">' + m.n + "</span></li>").join("");
+    const totals=new Map(),registry=new Map((data.listings?.records||[]).map(r=>[r.id,r]));
+    for(const row of data.cboe?.rows||[]){
+      const l=registry.get(row.listingId);
+      if(!l||(l.mic&&l.mic!==row.mic))continue;
+      const k=VENUE_KEY[l.venue]||l.venue;
+      totals.set(k,(totals.get(k)||0)+1);
+    }
+    if(!FIXED && list.length)$("exNote").textContent+=" Comparable / available closes by listing market.";
+    $("exList").innerHTML = list.map(m => "<li><span>" + esc(m.name) + '</span><span class="' + cls(m.avg) + '">' + sign(m.avg) + '%</span><span class="n">' + m.n + (FIXED?"":"/"+(totals.get(m.ex)||m.n)) + "</span></li>").join("");
     if (earth && earth.night === "unavailable" && earth.kind !== "none") $("earthSrc").textContent = "Imagery: NASA Blue Marble (day). Night lights did not load; the night side is shown dimmed. Historical imagery, not a live picture.";
   }
   function sunText(now) {
@@ -414,7 +422,7 @@
     if (!Array.isArray(rows) || !rows.length || rows.length > 12000) return null;
     const times = new Map();
     for (const r of rows) {
-      if (!stamp(r?.time) || !fin(r.value) || (!v2 && r.unit !== "MW")) return null;
+      if (!stamp(r?.time) || (!fin(r.value) && !(v2 && r.value===null)) || (!v2 && r.unit !== "MW")) return null;
       const t = Date.parse(r.time);
       if (!times.has(t)) times.set(t, new Map());
       const slot = times.get(t);
@@ -422,10 +430,10 @@
       slot.set(r.id, r.value);
     }
     // A self-supply ratio requires production and consumption in the same 3-minute slot.
-    const end = Math.max(...times.keys());
+    const end = Math.max(...[...times.keys()].filter(t=>[...times.get(t).values()].some(fin)));
     const paired = Math.max(...[...times.keys()].filter(t => fin(times.get(t).get("192")) && times.get(t).get("193") > 0));
     if (!fin(paired)) return null;
-    return {v2, rows, end, paired, pair:times.get(paired), collected:v2 ? doc.knownAt : doc.generated};
+    return {v2, rows:rows.filter(r=>fin(r.value)), end, paired, pair:times.get(paired), collected:v2 ? doc.knownAt : doc.generated};
   }
   function finView() {
     const choices = ["fingrid2", "fingrid"].filter(k => data[k]).map(k => ({
@@ -455,7 +463,7 @@
     for (let h = 0; h <= 24; h += 6) { const t = from + h * 3600e3, tx = el("text", {x: X(t) - 18, y: 388}, ax); tx.textContent = hhmm(new Date(t)); }
     for (const s of series) {
       let d = "", prev = null;
-      for (const p of s.pts) { d += (prev && p[0] - prev <= 10 * 6e4 ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1); prev = p[0]; }   // gaps stay gaps
+      for (const p of s.pts) { d += (prev && p[0] - prev <= (v2?3:10) * 6e4 ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1); prev = p[0]; }   // gaps stay gaps
       el("path", {d, fill: "none", stroke: s.color, "stroke-width": s.id === "193" ? 3 : 2, "stroke-linejoin": "round"}, svg);
     }
     const lg = el("g", {class: "legend"}, svg);
@@ -670,7 +678,98 @@
   const defaultWorld = webBrief && !P.has("program") && !P.has("scene");
   let idx = PIN >= 0 ? PIN : defaultWorld ? SCENES.findIndex(s=>s.id==="world") : 0, paused = PIN >= 0, started = performance.now(), pausedAt = 0;
   const dots = $("dots");
+  // Keep the existing scene IDs, deep links, keyboard controls and custom playlists.
+  const groups=[["World","earth","world","air","sea","brief"],["Markets","markets"],["Energy","energy","grid","commodities"],["Space","launches"]];
+  const TV=webBrief && P.get("tv")==="1"&&!P.has("program")&&!P.has("scene");
+  const grouped=webBrief&&!P.has("program")&&!TV;
+  const sceneIndex=id=>SCENES.findIndex(s=>s.id===id);
+  const byGroup=id=>groups.find(g=>g.slice(1).includes(id));
+  if(grouped){
+    document.body.classList.add("grouped");
+    for(const g of groups){
+      const b=document.createElement("button");
+      b.type="button";b.textContent=g[0];b.dataset.group=g[0];
+      b.onclick=()=>manual(sceneIndex(g[1]));
+      $("sections").append(b);
+    }
+    const link=document.createElement("a");
+    link.href="?tv=1";link.textContent="Watch TV";link.title="Open the TV rehearsal";
+    $("sections").append(link);
+    $("sections").hidden=false;
+    $("dots").setAttribute("aria-label","Views in this section");
+  }
+  if(TV){
+    document.body.classList.add("studio");
+    $("exitTV").hidden=false;
+  }
+  function groupNav(id){
+    if(!grouped)return;
+    const active=byGroup(id);
+    for(const button of $("sections").querySelectorAll("button"))
+      button.setAttribute("aria-pressed",String(button.dataset.group===active[0]));
+    for(const [i,li] of [...dots.children].entries())li.hidden=byGroup(SCENES[i].id)!==active;
+    dots.hidden=active.length===2;
+  }
+  function overview(){
+    if(!grouped||SCENES[idx].id!=="earth")return;
+    const mk=market(),g=data.energy?.grid;
+    const text=(id,v)=>{if($(id).textContent!==v)$(id).textContent=v;};
+    const n=mk?.companies?.length;
+    text("pulseMarket",n?sign(mk.mean)+"%":"—");
+    text("pulseMarketNote",n?(mk.retained?"Retained · ":"")+n+" listings · "+mk.date:"Awaiting comparable closes");
+    const top=(g?.flows||[]).filter(r=>fin(r.mw)&&r.mw>0).sort((a,b)=>b.mw-a.mw)[0];
+    text("pulsePower",top?Math.round(top.mw).toLocaleString("en-GB")+" MW":"—");
+    text("pulsePowerNote",top?top.from+" → "+top.to+" · "+g.checkedAt.slice(5,16).replace("T"," ")+" UTC":"Awaiting grid data");
+    const ship=webBrief.liveShips();
+    text("pulseSea",ship.length?ship.length+" ships":"Baltic AIS");
+    text("pulseSeaNote",ship.length?"Near Finland · Last 5 min":"See grouped observations");
+    const next=NordlLaunches.ticker().find(m=>m[2].includes("target"));
+    text("pulseSpace",next?.[0]||"Missions");
+    text("pulseSpaceNote",next?.[1]||"View launch calendar");
+  }
+  if(grouped){
+    const side=$("exList").parentNode;
+    const details=(id,label,children)=>{
+      const box=document.createElement("details"),summary=document.createElement("summary");
+      box.id=id;summary.textContent=label;
+      box.append(summary,...children);side.append(box);
+      box.addEventListener("toggle",()=>{if(box.open&&!paused)$("pause").click();});
+    };
+    const [sky,exchanges]=side.querySelectorAll(":scope > h2");
+    side.insertBefore($("eqPanel"),sky);
+    side.insertBefore(exchanges,sky);
+    side.insertBefore($("exNote"),sky);
+    side.insertBefore($("exList"),sky);
+    details("earthDetails","Natural events & daylight",[sky,$("sunLine"),$("sunNote"),$("evPanel")]);
+    details("spaceDetails","Space weather",[$("swPanel")]);
+    side.append($("earthSrc"));
+    $("glance").hidden=false;
+    for(const b of $("glance").querySelectorAll("button"))b.onclick=()=>manual(sceneIndex(b.dataset.to));
+  }
+  const rundown=["world","earth","markets","grid","sea","launches","energy","air","commodities"];
+  const tvOrder=["world","earth","grid","markets","sea","world","launches","air"];
+  let tvPos=0;
+  function cueLine(id){
+    let line=$("sceneTitle").textContent;
+    if(id==="report")line=$("reportPlace").textContent;
+    else if(id==="world")line=[$("focusRegion").textContent,$("focusTopic").textContent].join("   /   ");
+    else if(id==="earth")line=window.NordlLayers?.quakeLead()||line;
+    else if(network(id)&&$("netStat").textContent)line=$("netStat").textContent+"   /   "+$("netDetail").textContent;
+    else if(id==="launches"&&$("launchName").textContent)line=$("launchName").textContent+"   /   "+$("launchTime").textContent;
+    else if(id==="markets"&&$("leadFact").textContent)line=$("leadFact").textContent;
+    if($("tvLine").textContent!==line)$("tvLine").textContent=line;
+  }
+  function tvCue(id){
+    if(!TV)return;
+    const q=SCENES.find(s=>s.id===tvOrder[(tvPos+1)%tvOrder.length]);
+    $("cue").textContent="UP NEXT   /   "+q.title;
+    $("tvBand").hidden=false;
+    cueLine(id);
+    $("tvLabel").textContent=id==="report"?$("reportLabel").textContent:"NORDL   /   "+$("sceneKicker").textContent;
+  }
   function following(){
+    if(TV)return sceneIndex(tvOrder[(tvPos+1)%tvOrder.length]);
+    if(grouped&&SCENES[idx].id!=="brief")return sceneIndex(rundown[(rundown.indexOf(SCENES[idx].id)+1)%rundown.length]);
     let next=(idx+1)%SCENES.length;
     if (SCENES.length>1 && SCENES[next].id==="brief") next=(next+1)%SCENES.length;
     return next;
@@ -694,7 +793,7 @@
     $("scene-"+scene.id).classList.remove("on");
     $("scene-report").prepend(globeBox);
     $("scene-report").classList.add("on");
-    $("stage").dataset.scene="report";
+    $("stage").dataset.scene="report";tvCue("report");
     $("sceneKicker").textContent=q.desk?"NORDL":"USGS";
     $("sceneTitle").textContent=q.desk?"Breaking news":auto?"Earthquake update":"Map review";
     $("leadFact").textContent=q.place;
@@ -715,7 +814,7 @@
     $("scene-"+scene.id).classList.add("on");
     $("stage").dataset.scene=scene.id;
     $("sceneKicker").textContent=scene.kicker;
-    $("sceneTitle").textContent=scene.title;
+    $("sceneTitle").textContent=scene.title;tvCue(scene.id);
     if (!paused) started+=performance.now()-r.entered;
     sizeGlobe();
     if (scene.id==="earth") drawEarth(new Date(),0);
@@ -732,7 +831,10 @@
     const delta=((lon-earth.lon)%360+540)%360-180;
     earth.lon+=delta*f;
     earth.lat+=(lat-earth.lat)*f;
-    earth.opts.scale+=(.78-earth.opts.scale)*f;
+    // Establish the globe before a regional close-up, including from a zoomed grid.
+    const phase=Math.min(1,(performance.now()-report.entered)/1800);
+    const target=report.q.desk&&!STILL ? .42+.68*phase*phase*(3-2*phase):.78;
+    earth.opts.scale+=(target-earth.opts.scale)*f;
     earth.draw(now);
     globeBox.classList.toggle("locked",Math.abs(delta*(1-f))+Math.abs(earth.lat-lat)<.1);
   }
@@ -752,7 +854,7 @@
           current.lat!==q.lat || current.lon!==q.lon || (auto && t-entered>=18000)) returnToScene();
     } else if (automatic && !paused && earth?.ready && !document.hidden && scrollY<=45 &&
                !document.querySelector("dialog[open],.nsm-live[open]")) {
-      const q=reports.pick(rows)||NordlWorld.nextBulletin();
+      const q=NordlWorld.nextBulletin()||reports.pick(rows);
       if (q) focusMap(q,true);
     }
     if (!report) reports.wire(webBrief,paused);
@@ -763,6 +865,7 @@
   }
   if (reports) {
     $("programme").hidden=false;
+    webBrief.start();
     $("interruptions").hidden=!automatic;
     $("interruptions").onclick=()=>{
       automatic=!automatic;
@@ -796,6 +899,12 @@
     idx = (i + SCENES.length) % SCENES.length; started = performance.now();
     const s = SCENES[idx];
     if (paused) pausedAt = started;
+    if(TV){
+      const candidate=(tvPos+1)%tvOrder.length;
+      tvPos=tvOrder[candidate]===s.id?candidate:Math.max(0,tvOrder.indexOf(s.id));
+    }
+    groupNav(s.id);
+    overview();
     $("pause").textContent = paused ? "▶︎" : "❚❚";
     $("pause").setAttribute("aria-label", paused ? "Resume rotation" : "Pause rotation");
     if (network(s.id)) document.querySelector(".network").id="scene-"+s.id;
@@ -803,6 +912,7 @@
     $("stage").dataset.scene = s.id; $("sceneKicker").textContent = s.kicker; $("sceneTitle").textContent = s.title;
     [...dots.children].forEach((d, k) => { d.className = k < idx ? "done" : ""; d.firstChild.style.width = "0"; });
     [...dots.querySelectorAll("button")].forEach((b,k) => b.setAttribute("aria-current", String(k === idx)));
+    tvCue(s.id);
     if (s.id !== "launches" && !$("missionCalendar").hidden) {
       $("missionCalendar").hidden=true;
       $("launchList").hidden=false;
@@ -867,7 +977,7 @@
       hour = Math.floor(sec / 3600);
       if (data.energy) { run([renderEnergy]); crawlSoon(); }
     }
-    if (sec !== lastSec) { lastSec = sec; if (reports) updateProgramme(t); if (network(SCENES[idx].id)) NordlNetworks.refresh(); if (SCENES[idx].id==="world" && !report) NordlWorld.display(); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth") sunText(now); }
+    if (sec !== lastSec) { lastSec = sec; if(TV)cueLine($("stage").dataset.scene); if (reports) updateProgramme(t); if (network(SCENES[idx].id)) NordlNetworks.refresh(); if (SCENES[idx].id==="world" && !report) NordlWorld.display(); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth"){sunText(now);overview();} }
     if (!paused && !report) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !document.querySelector("dialog[open]")) show(following()); }
     const launch = SCENES[idx].id === "launches";
     if (launch && sec !== lastLaunchCheck) {
