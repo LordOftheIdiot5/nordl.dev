@@ -75,7 +75,7 @@
       when="Schematic routes · Regional reporting";hero="Six ocean corridors";
       note="Select a route to explore. Lines illustrate trade connections, not current ship movements or navigation guidance.";
       for(const [name,show,at,scale] of corridors)rows.push({name,show,at,scale,value:0});
-      for(const r of maritime().slice(0,3)){
+      for(const r of maritime().slice(0,3).reverse()){
         rows.unshift({at:r.at,scale:.82,name:r.place,show:r.status,detail:r.title,value:0,report:r});
         links.push([r.citations[0].publisher+" · "+time(r.postedAt),r.url]);
       }
@@ -180,11 +180,11 @@
   }
   function refresh(){
     if(layer==="main")return false;
-    const a=describe(layer),hash=JSON.stringify([layer,a.when,a.rows,a.hero,a.points[0]]);
+    const a=describe(layer),hash=JSON.stringify([layer,a.when,a.rows,a.hero,a.points[0],layer==="lanes"&&NordlBrief.investigations()?.checked]);
     if(hash===signature)return true;
     if(signature)chosen=-1;
     signature=hash;view=a;
-    const item=a.rows[chosen];a.focused=!!item;
+    const item=a.rows[chosen];a.focused=!!item;a.selected=item;
     if(item){
       a.camera=[...item.at,item.scale||(a.kind==="metric"?Math.max(4,a.camera[2]):.99)];
       if(item.matches)a.points=item.matches;
@@ -197,11 +197,23 @@
     node("h2",host,a.caption);node("p",host,a.note);
     $("netLegend").textContent=a.title+(item?" · "+item.name:"")+(item?.matches?" · Gold marks ports":"");
     if(layer==="lanes"){
+      const routes={
+        Suez:"The canal connects the Mediterranean and Red Sea. Sailing around southern Africa adds distance on Europe–Asia journeys.",
+        Malacca:"This strait links the Indian Ocean to the South China Sea via Singapore. It carries fuel and cargo to East Asian ports.",
+        Panama:"Ships crossing the canal between the Atlantic and Pacific avoid sailing around South America.",
+        "Cape of Good Hope":"The route around southern Africa links the Atlantic and Indian oceans. It is an alternative to the Suez Canal.",
+        "North Atlantic":"This crossing connects eastern North America with northern Europe. Ships follow different paths depending on weather and destination.",
+        "North Pacific":"This connection links East Asia with western North America. The curve follows the shape of the globe."
+      };
+      if(item&&Object.hasOwn(routes,item.name)){
+        item.detail=routes[item.name];
+        host.querySelector("p").textContent=item.detail;
+      }
       const story=item?.report||(!item&&a.rows[0]?.report);
       if(story){
         host.querySelector("p").textContent=story.meaning+" Regional view only.";
         if(item)host.querySelector("h2").textContent=story.title;
-      }else if(!a.rows.some(r=>r.report)&&!tv()){
+      }else if(!item&&!a.rows.some(r=>r.report)&&!tv()){
         node("p",host,"No recent incident matched our news feeds. Coverage is incomplete.");
       }
     }
@@ -209,11 +221,24 @@
     a.rows.slice(0,tv()?5:undefined).forEach((r,i)=>{
       const b=node("button",list);b.type="button";b.disabled=tv();
       b.setAttribute("aria-pressed",String(i===chosen));node("span",b,r.name);node("strong",b,r.show);
-      if(r.detail)node("small",b,r.detail);
+      if(r.detail&&(layer!=="lanes"||r.report))node("small",b,r.detail);
       b.style.setProperty("--amount",(a.rows[0].value?100*r.value/a.rows[0].value:0)+"%");
       b.onclick=()=>{pause();chosen=chosen===i?-1:i;signature=null;refresh();$("atlasPanel").querySelectorAll("button")[i].focus({preventScroll:true});};
     });
     list.scrollTop=scroll;
+    const notices=layer==="lanes"&&!tv()&&NordlBrief.investigations();
+    if(notices){
+      const box=node("details",host);box.id="safetyNotes";
+      node("summary",box,"UK accident investigations · "+notices.items.length+(notices.items.length===1?" update":" updates"));
+      node("small",box,"Dates refer to publications, not incident times. UK MAIB · Open Government Licence v3.0");
+      for(const row of notices.items){
+        const a=node("a",box,new Date(row.t).toISOString().slice(0,10)+"   /   "+(row.type==="report"?"Investigation report":"Preliminary assessment")+" ↗");
+        a.href=row.url;a.target="_blank";a.rel="noopener noreferrer";
+      }
+      const licence=node("a",box,"UK Open Government Licence ↗");
+      licence.href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/";
+      licence.target="_blank";licence.rel="noopener noreferrer";
+    }
     const sources=node("small",host);
     for(const [name,url] of a.links){
       if(sources.childNodes.length)sources.append(" · ");

@@ -35,6 +35,41 @@ const disruption=new RegExp("^(?:A |An )?(?:[Mm]ajor |[Ww]idespread |[Nn]ationwi
 export function dispatch(text){
   const lead=text.replace(/^(?:LIVE|EXCLUSIVE|UPDATE|FLASH|ALERT|ÚLTIMA HORA|URGENTE|EN DIRECT|EIL|BREAKING NEWS)\s*[:|–—-]\s*/i,"").trim();
   if(!lead||hazard.test(lead.replace(/\bopen-source\b/gi,"open"))||/\b(?:in|since|from|on|during) (?:19|20)\d\d\b|\b(?:fiction|theory|warning of|risks?|to be|appears?|seems?|asks?|op-ed|potential|prevented|attempted|denial)\b/i.test(lead))return;
+  // Narrow, attributed action matches. Require a definite verb and subject.
+  // Never infer a closure, cause or second confirmation from a topic tag.
+  const civilian=lead.match(/^(?:Militants|Gunmen|Attackers) (?:kill|killed) ([1-9]\d{0,3}) civilians(?:, (?:a )?soldier)? in (Pakistan|India|Nigeria|Sudan|Syria|Ukraine|Somalia)(?= after |[.!]|$)/);
+  if(civilian&&!/\b(?:military|near|claims?|estimate|disputed|denies|police say)\b/i.test(lead))
+    return decision(civilian[2],"Civilian impact",civilian[1]+" civilian"+(civilian[1]==="1"?" was":"s were")+" reported killed in "+civilian[2],
+      "This count covers civilians. It may change as local authorities confirm details.");
+  const supply=lead.match(/^(Nvidia|Microsoft|Apple|Google|Amazon|Meta|Intel|Tesla|OpenAI|Anthropic) is in talks with lenders to raise (?:about |up to )?\$[\d,.]+ (?:billion|million) to buy chips from (Nvidia|Intel|AMD)(?=[,.!]|$)/);
+  if(supply)return decision("United States","Business",supply[1]+" is discussing financing for a purchase of "+supply[2]+" chips",
+    "The talks concern funding. They do not confirm a loan, order or delivery date.");
+  const reopening=lead.match(/^(?:The )?(Suez Canal|Panama Canal) (?:has )?(reopens|reopened|closes|closed) to (?:commercial shipping|commercial traffic|all traffic)(?:[.!]|$)/);
+  if(reopening){
+    const open=reopening[2].startsWith("re");
+    return decision(reopening[1],"Maritime","The "+reopening[1]+(open?" reopened":" closed")+" to commercial traffic",
+      open?"Vessels waiting for passage may still face delays.":"Operators may have to wait or reroute. The duration of the closure is unclear.");
+  }
+  const portChange=lead.match(/^(?:El |Le |Der )?(?:puerto de|port de|Hafen von) (Rotterdam|Hamburgo|Hambourg|Hamburg|Marsella|Marseille|Barcelona|Barcelone|Valencia) (suspende|suspendió|reanuda|suspend|reprend|stoppt) (?:las |ses |den )?(operaciones|opérations|Betrieb)(?:[.!]|$)/i);
+  if(portChange){
+    const city=({Hamburgo:"Hamburg",Hambourg:"Hamburg",Marsella:"Marseille",Barcelone:"Barcelona"})[portChange[1]]||portChange[1];
+    const nation=({Hamburg:"Germany",Rotterdam:"Netherlands",Barcelona:"Spain",Marseille:"France",Valencia:"Spain"})[city];
+    if(nation)return decision(nation,"Maritime","The port of "+city+(/^(?:reanuda|reprend)$/i.test(portChange[2])?" resumed":" suspended")+" operations",
+      "This update applies to a single port. Check individual operators for changes to sailing times.");
+  }
+  const port=lead.match(/^(?:The )?(?:Port of )?(Rotterdam|Hamburg|Antwerp|Valencia|Marseille|Singapore|Los Angeles|Long Beach|Baltimore|Felixstowe|Dover|Shanghai|Oslo)( Port| port)? (?:has )?(suspends|suspended|halts|halted|resumes|resumed) (?:all )?(?:cargo |container |port )?operations(?:[.!]|$)/);
+  if(port&&(port[2]||/Port of | port operations/.test(lead))){
+    const nation=({Rotterdam:"Netherlands",Hamburg:"Germany",Antwerp:"Belgium",Valencia:"Spain",Marseille:"France",Singapore:"Singapore",Felixstowe:"United Kingdom",Dover:"United Kingdom",Shanghai:"China",Oslo:"Norway"})[port[1]]||"United States";
+    return decision(nation,"Maritime","The port of "+port[1]+(port[3].startsWith("resum")?" resumed":" suspended")+
+      (/ cargo operations/.test(lead)?" cargo":/ container operations/.test(lead)?" container":"")+" operations",
+      "One port can affect connected sailings without closing the wider shipping route.");
+  }
+  const grid=lead.match(/^(?:El |Le |Un |Une )?(?:apagón|corte de luz|panne de courant|coupure de courant) (?:afecta a|deja sin luz a|touche|affecte) (?:más de |plus de )?[1-9][0-9 .\u202f]* (?:hogares|viviendas|foyers) (?:en|au) (France|España|Canada|México|Portugal|Belgique|Allemagne|Italia|Argentina|Chile)(?:[.!]|$)/i);
+  if(grid){
+    const area=place.get(grid[1])||({México:"Mexico",Portugal:"Portugal",Belgique:"Belgium"})[grid[1]];
+    if(area)return decision(area,"Power outages","Households in "+area+" were affected by a power outage",
+      "The report concerns homes without electricity. It does not establish a nationwide blackout or a restoration time.");
+  }
   // No allegations are repeated as established wrongdoing. The office,
   // action and company must be explicit, including the subject after "into".
   const regulator=lead.match(/^(?:The )?(?:(?:[A-Z][a-z]+ ){1,3}[A-Z][a-z]+, (?:the )?)?(attorney general of (?:New York|California|Texas)|(?:New York|California|Texas) attorney general|(?:US |U\.S\. )?(?:Justice Department|Federal Trade Commission|SEC|FTC)|European Commission)(?: [A-Z][a-z]+ [A-Z][a-z]+)?[,]? (?:has )?(?:opens|opened|launches|launched|begins|began) (?:a |an )?(?:formal |new )?(?:investigation|inquiry|probe) into ([A-Za-z]+)(?:[.!]|$| over | for | on | following )/i);

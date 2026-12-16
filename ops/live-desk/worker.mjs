@@ -1,6 +1,7 @@
 import {DurableObject} from "cloudflare:workers";
 import {bostonFerries,shipWeather,ferries,flights,families,regionalBatch,publicAir,brisbane,toulon,bordeaux} from "./traffic.mjs";
-import {news,marine,desks,editions,suppressRepeats,combine,taiwan,britishGrid} from "./source.mjs";
+import {news,marine,marineBulletins,desks,editions,suppressRepeats,combine,taiwan,britishGrid} from "./source.mjs";
+const maibURL="https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=marine-accident-investigation-branch&order=updated-newest";
 const shipsURL="https://www.ndbc.noaa.gov/ship_obs.php?time=3";
 const rss="https://data.gdeltproject.org/gdeltv3/gal/feed.rss";
 const ais="https://meri.digitraffic.fi/api/ais/v1/";
@@ -8,6 +9,7 @@ const headers={"User-Agent":"NordlLive/3R (+https://nordl.dev/live/)","Digitraff
 async function read(url,max,etag,key,binary=false,timeout=12000){
   const requestHeaders={...headers,Accept:url===rss?"application/rss+xml, application/xml, */*":"application/json","Accept-Encoding":"gzip"};
   if(url.startsWith("https://api.entur.io/"))requestHeaders["ET-Client-Name"]="nordl-live";
+  if(url===maibURL)requestHeaders.Accept="application/atom+xml";
   if(url===shipsURL)requestHeaders.Accept="text/html";
   if(binary)requestHeaders.Accept="application/x-protobuf, application/octet-stream, */*";
   if(key){
@@ -60,6 +62,8 @@ export class Desk extends DurableObject{
       const checkFR=now>=(prev?.nextFR||0);
       const checkBoston=now>=(prev?.nextBoston||0);
       const checkOcean=now>=(prev?.nextOcean||0);
+      // Share the UK request slot. A report update is never an alert.
+      const checkMAIB=!checkGB&&now>=(prev?.nextMAIB||0);
       const checkTBM=now>=(prev?.nextTBM||0);
       // Start the publishers first. Readers can use a finished press frame
       // while slower transport feeds are pending, without re-dating those feeds.
@@ -74,7 +78,7 @@ export class Desk extends DurableObject{
         if(frame.worldPress.count)this.flash=frame;
         return frame;
       });
-      const [head,sea,wire,market,norway,air,regions,aus,fr,gb,ocean,ma,tbm]=await Promise.allSettled([
+      const [head,sea,wire,market,norway,air,regions,aus,fr,gb,ocean,ma,tbm,uk]=await Promise.allSettled([
         read(rss,16000000,prev?.etag).then(x=>{
           if(!x)return {desk:{...prev.desk,retrievedAt:new Date().toISOString()},etag:prev.etag};
           const desk=news(x.body,Date.now());
@@ -101,7 +105,8 @@ export class Desk extends DurableObject{
         checkBoston?read("https://api-v3.mbta.com/vehicles?filter%5Broute_type%5D=4",150000)
           .then(r=>bostonFerries(JSON.parse(r.body),Date.now())):null,
         checkTBM?read("https://bdx.mecatran.com/utw/ws/gtfsfeed/vehicles/bordeaux?apiKey=opendata-bordeaux-metropole-flux-gtfs-rt",500000,null,null,true)
-          .then(r=>bordeaux(r.body,Date.now())):null
+          .then(r=>bordeaux(r.body,Date.now())):null,
+        checkMAIB?read(maibURL,250000,null,null,false,5000).then(r=>marineBulletins(r.body,Date.now())):null
       ]);
       for(const item of [head,sea,market,ocean])if(item.status==="rejected")console.warn("Live source failed",String(item.reason?.message).slice(0,90));
       if(regions.value?.failed)console.warn("Regional samples unavailable",regions.value.failed,regions.value.retry||0);
@@ -136,7 +141,9 @@ export class Desk extends DurableObject{
       const boston=ma.value??(prev?.boston||[]).filter(p=>at-p[2]<300000);
       const nextTBM=checkTBM?backoff(tbm,tbm.status==="fulfilled"?0:900000):prev.nextTBM;
       const gironde=tbm.value??(prev?.gironde||[]).filter(p=>at-p[2]<300000);
-      const state={...update,fingerprints:wire.value?.fingerprints??prev?.fingerprints??[],pressAt,gironde,nextTBM,boston,nextBoston,marineWeather,nextOcean,at,ok,press,globalPress,worldPress,international,provence,nextFR,britain,nextGB,queensland,nextAus,regions:regions.status==="fulfilled"?regions.value:null,sky:sky||null,boats,nextAir,nextFerry,airStep,tw:tw||null,twAttempt:checkTW?now:prev.twAttempt,marineOK:ships.length>0,ships};
+      const nextMAIB=checkMAIB?backoff(uk,uk.status==="fulfilled"?21600000:3600000):prev?.nextMAIB||0;
+      const maib=uk.value&&uk.value.items[0].t>=(prev?.maib?.items[0].t||0)?uk.value:prev?.maib||null;
+      const state={...update,maib,nextMAIB,fingerprints:wire.value?.fingerprints??prev?.fingerprints??[],pressAt,gironde,nextTBM,boston,nextBoston,marineWeather,nextOcean,at,ok,press,globalPress,worldPress,international,provence,nextFR,britain,nextGB,queensland,nextAus,regions:regions.status==="fulfilled"?regions.value:null,sky:sky||null,boats,nextAir,nextFerry,airStep,tw:tw||null,twAttempt:checkTW?now:prev.twAttempt,marineOK:ships.length>0,ships};
       await this.ctx.storage.put("public",state);
       this.snap=state;
     }finally{this.flash=null;this.busy=false;}
@@ -152,7 +159,7 @@ export class Desk extends DurableObject{
     const aircraft=sky?{model:sky.model,points:sky.points.filter(current)}:null;
     const {globalPress,international,boston=[],provence=[],britain}=this.snap||{};
     const pulse=this.flash?project(this.flash.worldPress):null;
-    return {version:1,worldPress:project(this.snap?.worldPress),pressAt:this.flash?.pressAt||this.snap?.pressAt||at||0,pulse,
+    return {version:1,maib:this.snap?.maib||null,worldPress:project(this.snap?.worldPress),pressAt:this.flash?.pressAt||this.snap?.pressAt||at||0,pulse,
       gironde:(this.snap?.gironde||[]).filter(current),boston:boston.filter(current),marineWeather:this.snap?.marineWeather||null,globalPress:project(globalPress),international:project(international),provence:provence.filter(current),britain:britain||null,queensland:queensland.filter(current),flightSamples,press:project(press),tw,boats:boats.filter(current),aircraft,at:at||0,ok:!!ok,desk:project(desk)||null,marineOK:!!marineOK&&!!ships.length,ships:ships.filter(p=>Date.now()-p[2]<300000)};
   }
 }
