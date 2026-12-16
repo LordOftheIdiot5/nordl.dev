@@ -69,7 +69,7 @@
     if(item.notice)return;
     const refs=item.citations?.filter(c=>NordlWorld.direct(c)).sort((a,b)=>a.indexed.localeCompare(b.indexed));
     const stamp=refs?.[0]?.indexed||item.postedAt;
-    const status=item.status||"Reported",key=status+"|"+(refs?.[0]?.url||item.url);
+    const status=item.status||"Reported",key=status+"|"+item.place+"|"+item.title;
     const visible=(element,text)=>{
       const r=element.getBoundingClientRect();
       if(!r.width||!r.height||r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth||
@@ -94,16 +94,18 @@
       const values=[...timings.values()].filter(r=>r.inSession);
       const stats=kind=>{
         const rows=values.filter(r=>r.status===kind);
-        return kind+" "+rows.filter(r=>r.seconds<=120).length+"/"+rows.length;
+        return kind+" "+(rows.length?rows.filter(r=>r.seconds<=120).length+"/"+rows.length:"—");
       };
       $("screenDelay").textContent=values.length?"Post to screen · Fact + context within 2 min · "+["Reported","Breaking","Corroborated"].map(stats).join(" · "):
         "Already posted when this tab opened · "+seconds+" s old at first display";
       if(!inSession)return;
+      const check=Date.parse(item.checked);
+      const split=check>=start&&check<=seen?" · To desk "+Math.ceil((check-start)/1000)+" s · To screen "+Math.ceil((seen-check)/1000)+" s":"";
       const li=document.createElement("li"),a=document.createElement("a");
       a.href=url;a.textContent=title;a.target="_blank";a.rel="noopener noreferrer";
       const clock=t=>new Date(t).toISOString().slice(11,19);
       li.append(a,document.createElement("br"),status+" · "+seconds+" s · Post "+clock(stamp)+
-        (Number.isFinite(Date.parse(item.checked))?" · Check "+clock(item.checked):"")+" · Screen "+clock(seen)+" UTC");
+        (Number.isFinite(Date.parse(item.checked))?" · Check "+clock(item.checked):"")+" · Screen "+clock(seen)+" UTC"+split);
       const list=$("proofList");list.prepend(li);
       if(list.children.length>100)list.lastChild.remove();
     }));
@@ -115,10 +117,10 @@
     if(paused){flash=null;return;}
     const live=news.filter(x=>x.priority&&x.postedAt&&Date.parse(x.postedAt)<=now&&now-Date.parse(x.postedAt)<=120000)
       .sort((a,b)=>Number(!!a.notice)-Number(!!b.notice)||Date.parse(b.postedAt)-Date.parse(a.postedAt));
-    const key=x=>x.url+"|"+x.title;
+    const key=x=>x.notice?x.url:x.place+"|"+x.title;
     if(flash&&now<expires){
       const current=live.find(x=>key(x)===key(flash));
-      if(current&&(!current.notice||live[0].notice))return {...current,contextTurn:expires-now<8500};
+      if(current&&(!current.notice||live[0].notice))return current;
     }
     flash=live.find(x=>!flashed.has(key(x)));
     if(!flash)return;

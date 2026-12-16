@@ -641,11 +641,16 @@
     if(!w||!h)return;
     const k=Math.min(devicePixelRatio||1,2);
     if(c.width!==Math.round(w*k)||c.height!==Math.round(h*k)){c.width=Math.round(w*k);c.height=Math.round(h*k);}
+    const moon=!view&&NordlLaunches.mission.lunar;
+    const picture=moon?[NordlLaunches.mission.name,w,h,k,TV].join("|"):"";
+    if(picture&&c.dataset.picture===picture)return;
+    c.dataset.picture=picture;
     const ctx=c.getContext("2d"),project=NordlLayers.projector(earth);
     ctx.setTransform(k,0,0,k,0,0);ctx.clearRect(0,0,w,h);
     const dot=(p,r,color)=>{
       ctx.beginPath();ctx.arc(p.x,p.y,r,0,2*Math.PI);ctx.fillStyle=color;ctx.fill();
     };
+    if(moon)return lunarView(ctx,w,h-(TV?18:66),NordlLaunches.mission);
     if(!view){
       for(const site of NordlLaunches.sites()){
         const p=project(...site.at);
@@ -713,6 +718,7 @@
       NordlLaunches.enter(() => {
         if(!FIXED){orbitChoice=true;setOrbit(0);}
         if (!paused && !FIXED) $("pause").click();
+        if(!TV&&!FIXED&&innerWidth>=950)$("launchCard").scrollIntoView({block:"start",behavior:"instant"});
         headline();
         if (!FIXED && innerWidth < 950) globeBox.scrollIntoView({block:"start", behavior:STILL ? "instant" : "smooth"});
       }, !paused);
@@ -727,10 +733,54 @@
       drawEarth(new Date(),0);
     }
   }
+  // Original schematic. Surface markings are illustrative, with no projected path.
+  function lunarView(ctx,w,h,mission){
+    ctx.save();
+    const x=w*.5,y=h*.46,r=Math.min(w*.306,h*.30);
+    ctx.fillStyle="#040e21";ctx.fillRect(0,0,w,h+66);
+    for(let i=1;i<=128;i++){
+      ctx.fillStyle=i%4?"#83cfff65":"#f0fcffbb";
+      ctx.fillRect((i*i*23.37)%w,(i*71.73)%h,i%3?1:2,1.3);
+    }
+    const glow=ctx.createRadialGradient(x,y,r*.89,x,y,r*1.35);
+    glow.addColorStop(0,"#7da9ec62");glow.addColorStop(1,"#122a5400");
+    ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
+    ctx.translate(x,y);
+    ctx.strokeStyle="#66dbfb66";ctx.lineWidth=1;
+    for(let i=0;i<60;i++){
+      const a=i*Math.PI/30;
+      ctx.beginPath();ctx.moveTo(Math.cos(a)*r*1.09,Math.sin(a)*r*1.09);
+      ctx.lineTo(Math.cos(a)*r*(i%5?1.105:1.15),Math.sin(a)*r*(i%5?1.105:1.15));ctx.stroke();
+    }
+    ctx.save();ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.clip();
+    const ball=ctx.createRadialGradient(-r*.53,-r*.55,0,0,0,r*1.06);
+    for(const [k,c] of [[0,"#f3f6fe"],[.56,"#c0cbdf"],[.86,"#72869f"],[1,"#263959"]])ball.addColorStop(k,c);
+    ctx.fillStyle=ball;ctx.fillRect(-r,-r,r*2,r*2);
+    let seed=594;
+    const random=()=>((seed=seed*16807%2147483647)/2147483647);
+    for(let i=0;i<340;i++){
+      const a=random()*Math.PI*2,d=Math.sqrt(random()),size=(.002+Math.pow(random(),6)*.11)*r;
+      ctx.save();ctx.rotate(a);ctx.translate(r*d,0);ctx.scale(Math.max(.12,Math.sqrt(1-d*d)),1);
+      ctx.fillStyle="#15274029";ctx.strokeStyle="#fcffff33";
+      ctx.beginPath();ctx.arc(0,0,size,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.restore();
+    }
+    const shade=ctx.createLinearGradient(-r,-r,r,r);
+    shade.addColorStop(.38,"#00091d00");shade.addColorStop(.65,"#00091dd9");shade.addColorStop(1,"#00091dfe");
+    ctx.fillStyle=shade;ctx.fillRect(-r,-r,r*2,r*2);ctx.restore();
+    ctx.textAlign="center";ctx.font="700 "+Math.min(28,w/17)+"px system-ui";ctx.fillStyle="#f1fbff";
+    ctx.fillText(mission.region,0,h*.411,w*.9);
+    ctx.font="600 "+Math.min(16,w/30)+"px system-ui";ctx.fillStyle="#76dfef";
+    ctx.fillText("MOON   /   DESTINATION ILLUSTRATION",0,h*.465,w*.9);
+    ctx.restore();
+  }
   function drawLaunch(now, dt) {
     const pin = $("launchPin");
     if (!earth || earth.kind === "none") { pin.hidden = true; return; }
     const view=FIXED?null:orbitView(now);
+    if(!FIXED&&!view&&NordlLaunches.mission.lunar){
+      pin.hidden=true;
+      drawOrbit(now,null);return;
+    }
     const [lat, lon] = view?[view.lat,view.lon-12]:NordlLaunches.mission.at;
     const f = STILL || !dt ? 1 : 1 - Math.exp(-dt/310);
     earth.lon += (((lon - earth.lon) % 360 + 540) % 360 - 180) * f;
@@ -853,7 +903,7 @@
   const tvOrder=["world","earth","grid","markets","sea","world","launches","air"];
   let tvPos=0;
   function cueLine(id){
-    let worldLead,worldContext,line=$("sceneTitle").textContent;
+    let worldLead,line=$("sceneTitle").textContent;
     if(id==="report")line=$("reportPlace").textContent;
     else if(id==="world")line=$("focusCopy").querySelector("strong")?.textContent||[$("focusRegion").textContent,$("focusTopic").textContent].join("   /   ");
     else if(id==="earth")line=window.NordlLayers?.quakeLead()||line;
@@ -871,13 +921,9 @@
       }
     }
     const atlas=network(id)&&NordlAtlas.view;
-    if(id==="report"&&report?.q.desk&&performance.now()-report.entered>=9200){
-      label=report.q.item.place+"  /  Context";
-      line=report.q.item.meaning;
-      // Keep the full context on screen through the end of the narrated cut-in.
-    }else if(id==="world"){
+    if(id==="world"){
       const story=NordlWorld.story();
-      if(story)[label,line,worldLead,worldContext]=story;
+      if(story)[label,line,worldLead]=story;
     }else if(id==="sea"&&atlas?.layer==="hour"&&atlas.rows.length){
       const region=atlas.rows[0];
       label="NOAA  /  Ship observations  ·  "+atlas.when.slice(-9);
@@ -892,9 +938,10 @@
       if(atlas.layer==="gas"||atlas.layer==="hydro")line=atlas.caption.replace(" · "," was ");
     }
     if(id==="sea"&&atlas?.layer==="lanes"){
-      const event=atlas.rows[0]?.report;
+      const event=atlas.selected?.report||(!atlas.selected&&atlas.rows[0]?.report);
+      if(event)worldLead=event;
       label=event?event.status+" / "+event.citations[0].publisher:"Trade routes  /  Schematic";
-      line=event?event.title:"Suez links Europe and Asia. The longer route around southern Africa avoids the canal.";
+      line=event?event.title:atlas.selected?.detail||"Suez links Europe and Asia. The longer route around southern Africa avoids the canal.";
     }
     if(id==="launches"&&orbitSample){
       label="Calculated orbit  /  CelesTrak";
@@ -908,59 +955,51 @@
       label=front.publisher+"  /  Posted "+front.postedAt.slice(11,19)+" UTC";
     }else if(front){
       bulletin=front;
-      label=front.source.replace("Nordl via ","");
-      if(front.contextTurn&&front.why){
-        label="Context  /  "+label;
-        line=front.why;
-      }else{
-        line=front.title;
-        NordlReports.measure($("tvLine"),front);
-      }
-    }else if(id!=="report"&&id!=="world"&&!atlas&&!paused&&Math.floor(Date.now()/1000)%24<9){
-      const news=NordlWorld.newsroom().slice(0,4);
-      const r=news[Math.floor(Date.now()/24000)%news.length];
-      if(r){
-        bulletin=r;
-        label=r.status+"   /   "+r.citations[0].publisher+
-          (NordlWorld.direct(r.citations[0])?" · Posted ":" · Indexed ")+r.indexed.slice(11,16)+" UTC";
-        line=r.title;
-        NordlReports.measure($("tvLine"),r);
-      }
     }
     const band=$("tvBand"),flag=$("tvFlag");
-    const isContext=!!(!front&&worldContext)||!!(front?.contextTurn&&front.why)||!!(id==="report"&&bulletin&&performance.now()-report.entered>=9200);
-    const explanation=bulletin?.meaning||bulletin?.why||"";
+    let explanation=bulletin?.meaning||bulletin?.why||"";
     const state=front?.notice?"Source alert":bulletin?.status||"";
-    // Let late-starting local speech finish before changing to context.
-    // The source must still be present. New alerts, corrections and
-    // scene changes override the hold immediately.
-    const same=band.dataset.scene===id&&band.dataset.headline&&
-      (isContext||id==="world"&&!front&&!worldLead)&&
-      NordlWorld.newsroom().some(r=>r.url===band.dataset.headline&&
-        r.title===band.dataset.title&&r.status===band.dataset.bulletin);
-    if(!paused&&same&&window.NordlVoice?.active)return;
+    // A verified, still-current bulletin can finish over a scene transition.
+    // Never hold a withdrawn item over its correction or a new alert.
+    const holding=band.dataset.headline;
+    if(!paused&&holding&&window.NordlVoice?.active&&id!=="report"&&!front&&state!=="Breaking"&&
+       NordlWorld.newsroom().some(r=>r.url===holding&&r.title===band.dataset.title&&r.status===band.dataset.bulletin))return;
     band.dataset.scene=id;
-    band.dataset.headline=!isContext&&bulletin?bulletin.url:"";
+    band.dataset.headline=bulletin?.url||"";
     band.dataset.title=bulletin?.title||"";
     flag.hidden=!state;
     if(band.dataset.bulletin!==state){
       band.dataset.bulletin=state;
       flag.textContent=state;
     }
+    const meta={story:bulletin,urgent:id==="report"};
     let voice=front?.notice?"":line;
     if(bulletin){
-      const name=bulletin.citations[0].publisher;
-      const when=bulletin.postedAt?.slice(11,19);
-      const credit=bulletin.citations.map(c=>c.publisher).join(" + ");
-      if(!isContext)label=[bulletin.place,credit,when?when+" UTC":"Indexed report"].join("   /   ");
-      voice=(isContext?"":state==="Breaking"?"Breaking news. ":name+" reports. ")+line;
-      if(!isContext)NordlReports.measure($("tvLine"),bulletin);
-    }
-    // Keep both pieces in view while the optional voice reads them in order.
-    if(bulletin&&explanation){
       line=bulletin.title;
       label=[bulletin.place,bulletin.citations.map(c=>c.publisher).join(" + "),
         bulletin.postedAt?bulletin.postedAt.slice(11,19)+" UTC":"Indexed report"].join("   /   ");
+      const who=bulletin.citations[0].publisher;
+      const intro=state==="Breaking"?"Breaking news. ":state==="Corroborated"?"Multiple newsrooms report. ":who+" reports. ";
+      voice=intro+line+(/[.!?]$/.test(line)?" ":". ")+explanation;
+      NordlReports.measure($("tvLine"),bulletin);
+    }else if(!front&&id==="launches"){
+      const m=NordlLaunches.mission;
+      if(orbitSample){
+        meta.key="orbit|"+orbitIndex;meta.ttl=10*60000;
+        voice="Based on orbital calculations, "+line;
+      }else if(m){
+        line=m.name+"   /   "+m.summary;
+        label=(m.launched?"Archive":"Mission plan")+"   /   "+$("launchTime").textContent;
+        const purpose=m.detail.split(/(?<=[.!?])\s+/)[0];
+        explanation=purpose;
+        voice=(m.launched?"From the archive. ":"Mission preview. ")+m.name+". "+purpose;
+        meta.key="mission|"+m.name+"|"+m.target+"|"+m.scheduled;
+      }
+    }else if(!front&&network(id)){
+      meta.key=id+"|"+(atlas?.layer||"overview")+"|"+(atlas?.focused?atlas.caption:"");
+      meta.ttl=4*60000;
+    }else if(!front&&id==="world"&&!worldLead&&!line.endsWith(".")&&line.includes("   /   ")){
+      voice="";
     }
     const detail=$("tvWhy");
     if(detail.textContent!==explanation)detail.textContent=explanation;
@@ -972,7 +1011,7 @@
       if(!STILL)$("tvLine").animate?.([{opacity:.4,transform:"translateX(-12px)"},{opacity:1,transform:"none"}],{duration:320,easing:"ease-out"});
     }
     band.dataset.script=voice;
-    window.NordlVoice?.cue(voice,paused);
+    window.NordlVoice?.cue(voice,paused,meta);
     $("tvBand").classList.toggle("voiced",$("narrate").getAttribute("aria-pressed")==="true");
   }
   function tvCue(id){

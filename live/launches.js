@@ -65,7 +65,7 @@
     $("launchTime").textContent = timing(m);
     $("launchStory").textContent = m.summary;
     $("launchDetail").textContent = m.detail;
-    $("launchRegion").textContent = m.region;
+    $("launchRegion").textContent = (m.lunar?"Destination · ":"")+m.region;
     $("launchVehicle").textContent = m.provider + "  /  " + m.vehicle;
     $("launchSource").textContent = m.launched ? "NASA launch record ↗" : source(m) + " · checked " + m.reviewed + " ↗";
     $("launchSource").href = m.url;
@@ -113,6 +113,13 @@
     ["clps-flight-blue-origins-blue-moon-mark-1","Blue Moon MK1","Blue Origin","New Glenn","Cape Canaveral",[28.5,-80.6],
       "A delivery near the lunar south pole","Blue Origin plans to land science instruments and demonstrate technology for later crewed missions."]
   ];
+  // Destination-only profiles do not imply a launch pad, route or telemetry.
+  const lunar=[
+    ["clps-flight-astrobotics-griffin-mission-one","Griffin-1","Voyager","Nobile Crater","Testing lunar mobility","The FLIP rover will test how vehicles can travel near the Moon’s south pole."],
+    ["clps-flight-intuitive-machines-im-3","IM-3","Intuitive Machines","Lunar surface","Lunar Vertex","The Nova-C lander will carry the Lunar Vertex investigation and experiments from international partners."],
+    ["clps-flight-intuitive-machines-im-4-2","IM-4","Intuitive Machines","Mons Mouton","Science near the south pole","The lander will take scientific instruments and technology to a mountain near the Moon’s south pole."],
+    ["clps-flight-firefly-aerospaces-blue-ghost-mission-2","Blue Ghost 2","Firefly Aerospace","Lunar far side","Beyond Earth’s view","The mission will deliver science and technology to the side of the Moon that faces away from Earth."]
+  ];
   function updatePlans(plans, calendar) {
     if (!web) return;
     const next = missions.filter(m=>!m.dynamic);
@@ -131,6 +138,11 @@
     for(const [slug,name,provider,vehicle,site,at,summary,detail] of moreFlights){
       const entry=calendar?.data.items.find(m=>m.url==="https://www.nasa.gov/event/"+slug+"/");
       if(entry) next.push({name,provider,vehicle,region:site+", Florida",at,summary,detail,
+        url:entry.url,target:entry.window,dynamic:calendar.retrievedAt,reviewed:calendar.retrievedAt.slice(0,10)});
+    }
+    for(const [slug,name,provider,region,summary,detail] of lunar){
+      const entry=calendar?.data.items.find(m=>m.url==="https://www.nasa.gov/event/"+slug+"/");
+      if(entry)next.push({lunar:true,name,provider,vehicle:"Lunar lander",region,summary,detail,
         url:entry.url,target:entry.window,dynamic:calendar.retrievedAt,reviewed:calendar.retrievedAt.slice(0,10)});
     }
     missions.splice(0,missions.length,...next.sort(sortByTarget));
@@ -158,7 +170,7 @@
       select(choices[rotate ? cursor % choices.length : 0]);
       if (rotate) cursor++;
     },
-    sites(){return [...new Map(missions.filter(current).map(m=>[m.region,{region:m.region,at:m.at}])).values()];},
+    sites(){return [...new Map(missions.filter(m=>current(m)&&m.at).map(m=>[m.region,{region:m.region,at:m.at}])).values()];},
     get mission() { return selected; },
     expire() {
       countdown();

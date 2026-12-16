@@ -291,3 +291,19 @@ export function britishGrid(generation,emissions,now,prior){
   if(Math.abs(sum-100)>.5)throw Error("GB total");
   return {from:g.from,to:g.to,actual,forecast,mix,source:"NESO",checkedAt:now};
 }
+
+// MAIB publication dates describe updates to investigations, never the accident time.
+export function marineBulletins(xml,at){
+  if(typeof xml!=="string"||xml.length>250000||!xml.includes("Marine Accident Investigation Branch (MAIB)")||
+      !xml.includes("</feed>")||/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error("Invalid MAIB edition");
+  const rows=[];
+  for(const [,entry] of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)){
+    const title=entry.match(/<title>([^<>]+)<\/title>/)?.[1]?.trim()||"";
+    const type=/ report published$/i.test(title)?"report":/ preliminary assessment update$/i.test(title)?"assessment":null;
+    const url=entry.match(/<link [^>]*href="(https:\/\/www\.gov\.uk\/government\/news\/[a-z0-9-]+)"/)?.[1];
+    const t=Date.parse(entry.match(/<updated>([^<>]+)<\/updated>/)?.[1]);
+    if(type&&url&&t<=at&&t>at-180*86400000&&!rows.some(x=>x.url===url))rows.push({type,url,t});
+  }
+  if(!rows.length)throw Error("Missing MAIB publications");
+  return {checked:at,items:rows.sort((a,b)=>b.t-a.t).slice(0,3)};
+}

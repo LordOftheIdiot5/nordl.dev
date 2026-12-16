@@ -376,3 +376,37 @@ test("An identical bulletin after 41 minutes cannot restart the publication cloc
  await suppressRepeats([current],[],now);
  assert.equal(current.value.length,1);
 });
+
+test("Reported actions and regional impacts stay attributed, never two-source triggers",async()=>{
+ const {dispatch}=await import("./dispatch.mjs");
+ for(const [headline,area,topic] of [
+  ["Gunmen killed 3 civilians in Pakistan.","Pakistan","Civilian impact"],
+  ["Anthropic is in talks with lenders to raise about $5 billion to buy chips from Nvidia.","United States","Business"],
+  ["Suez Canal reopens to commercial shipping.","Suez Canal","Maritime"],
+  ["Le port de Marseille suspend ses opérations.","France","Maritime"],
+  ["El puerto de Barcelona reanuda las operaciones.","Spain","Maritime"],
+  ["The Port of Rotterdam suspended container operations.","Netherlands","Maritime"],
+  ["Der Hafen von Hamburg stoppt den Betrieb.","Germany","Maritime"],
+  ["Un apagón afecta a 5.000 hogares en España.","Spain","Power outages"],
+  ["Une panne de courant touche 900 foyers en France.","France","Power outages"]
+ ]){
+   const result=dispatch(headline);
+   assert.equal(result?.reportOnly,true,headline);
+   assert.equal(result.area,area);assert.equal(result.topic,topic);
+   assert.ok(result.why.length>=12&&result.why.length<=160);
+ }
+ for(const s of ["Rotterdam suspends operations","Suez Canal closes to commercial traffic?","Suez Canal closed to commercial traffic last year.",
+ "Rumour: The Port of Dover halted operations","El puerto de Barcelona reanuda las operaciones mañana","Gunmen kill 3 civilians in Pakistan in 2024",
+ "Anthropic may be in talks with lenders to raise $5 billion to buy chips from Nvidia."])
+   assert.equal(dispatch(s),undefined,s);
+});
+test("UK publication metadata excludes incident details, unsafe links, future and stale dates",async()=>{
+ const {marineBulletins}=await import("./source.mjs");
+ const feed=(time,host="www.gov.uk")=>'<feed><title>Marine Accident Investigation Branch (MAIB)</title><entry><updated>'+
+   new Date(time).toISOString()+'</updated><title>Test report published</title><link href="https://'+host+
+   '/government/news/test-report-published"/><summary>never repeat this</summary></entry></feed>';
+ const good=marineBulletins(feed(now-60000),now);
+ assert.deepEqual(good.items,[{type:"report",t:now-60000,url:"https://www.gov.uk/government/news/test-report-published"}]);
+ for(const x of [feed(now+1),feed(now-181*86400000),feed(now,"www.gov.uk.example.org"),feed(now).replace("report published","alert"),"<!DOCTYPE>"+feed(now)])
+  assert.throws(()=>marineBulletins(x,now));
+});

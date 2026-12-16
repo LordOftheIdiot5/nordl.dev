@@ -1009,3 +1009,9 @@ html[data-layout=fluid] #scene-launches .globe-box>#orbitControl{display:grid;po
  .studio #stage:has(#tvWhy:not([hidden])) #scene-grid .netPanel{padding-block:9px}
  .studio #stage:has(#tvWhy:not([hidden])) #gbBars>div{padding-block:5px}
 }
+#safetyNotes{border-top:1px solid #68c7f733;padding:10px 0;color:#c5dced;line-height:1.45}
+#safetyNotes summary{cursor:pointer;font-size:15px;font-weight:650}
+#safetyNotes small,#safetyNotes a{display:block;padding:6px 0}
+#safetyNotes a{font-size:14px}
+.studio #tvBand.speaking #tvLabel::after{content:"AI VOICE  •  SPEAKING";color:#80ffe4}
+html[data-layout=fluid] #launchCard{scroll-margin-top:155px}

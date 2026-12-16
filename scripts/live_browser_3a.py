@@ -612,6 +612,38 @@ def test_browser(docs, shots):
         page.wait_for_function("document.querySelector('#launchType').textContent.includes('Archive')", timeout=3500)
         assert "MUSE" not in page.locator("#crawl").text_content()
         assert not errors, errors
+        # A story can move from a breaking card to World, Sea and a map
+        # interruption. The same voice history must cover all these callers.
+        voice_page=browser.new_page()
+        voice_page.set_content('<button hidden id="narrate"></button><button id="theme"></button><div id="tvBand"></div>')
+        voice_page.evaluate("""()=>{
+          window.lines=[];window.u=null;
+          Object.defineProperty(window,"speechSynthesis",{value:{
+            getVoices:()=>[{localService:false,lang:'en-US'},{localService:true,lang:'en-GB'}],
+            addEventListener(){},speak(u){window.u=u;lines.push(u.text);u.onstart()},
+            cancel(){window.u=null}
+          }});
+          window.SpeechSynthesisUtterance=class {constructor(text){this.text=text;}};
+        }""")
+        voice_page.add_script_tag(path=str(ROOT/'live'/'theme.js'))
+        spoken=voice_page.evaluate("""()=>{
+          const story={place:"Spain",title:"A port suspended operations",status:"Reported",citations:[{publisher:"One"}]};
+          const say=(item=story)=>NordlVoice.cue(item.title+". Affected sailings are uncertain.",false,{story:item});
+          say();document.querySelector("#narrate").click();
+          if(!u.voice.localService)throw Error("Non-local voice");
+          say();u.onend();
+          NordlVoice.cue("A chart",false,{urgent:true});u.onend();
+          say({...story,citations:[{publisher:"Two"}]});
+          const extra={...story,status:"Breaking",citations:[...story.citations,{publisher:"Two"}]};
+          say(extra);u.onend();say({...extra,status:"Corroborated"});
+          say({...story,title:"Operations have resumed"});u.onend();
+          NordlVoice.cue("Another chart",false,{});
+          NordlVoice.cue("Paused",true,{urgent:true});
+          return lines;
+        }""")
+        assert len(spoken)==4 and "Affected" in spoken[0] and spoken[1]=="A chart" and "One and Two" in spoken[2] and "resumed" in spoken[3],spoken
+        voice_page.close()
+        print("Narration duplicate suppression, confirmation, pacing and new facts passed",flush=True)
         print("Program round trip passed",flush=True)
         browser.close()
 

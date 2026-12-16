@@ -286,6 +286,7 @@
         p.every(Number.isSafeInteger)&&Math.abs(p[0])<90&&Math.abs(p[1])<180&&p[2]>0&&p[2]<=8000&&p[3]>=x.from&&p[3]<=x.through))marine=x;
   }
   const shipWeather=()=>marine&&Date.now()-marine.through<7200000?marine:null;
+  let investigations=null;
   let taiwan=null,air=null,regional=null,ferries=[],brisbane=[],toulon=[],boston=[],gironde=[],britain=null;
   function gridSample(g,at){
     if(!g||g.source!=="NESO"||!Number.isSafeInteger(g.checkedAt)||g.checkedAt>at||
@@ -324,6 +325,11 @@
         Array.isArray(p)&&p.length===4&&p.every(Number.isFinite)&&p[0]>=59&&p[0]<66.5&&p[1]>=18&&p[1]<32&&p[2]<=v.at&&[6,7,8].includes(p[3])))ships=v.ships;
       else ships=[];
       const fresh=t=>Number.isSafeInteger(t)&&t<=v.at&&t>0;
+      const notices=v.maib;
+      if(notices&&fresh(notices.checked)&&notices.checked>=(investigations?.checked||0)&&
+        Array.isArray(notices.items)&&notices.items.length>0&&notices.items.length<=3&&
+        notices.items.every(i=>i&&fresh(i.t)&&i.t<=notices.checked&&["report","assessment"].includes(i.type)&&
+          /^https:\/\/www\.gov\.uk\/government\/news\/[a-z0-9-]+$/.test(i.url)))investigations=notices;
       const good=(r,n,s,w,e)=>Array.isArray(r)&&r.length===4&&r.every(Number.isFinite)&&fresh(r[2])&&
         r[0]>=s&&r[0]<=n&&r[1]>=w&&r[1]<=e;
       ferries=Array.isArray(v.boats)&&v.boats.length<=400&&v.boats.every(p=>good(p,72,57,4,32)&&p[3]===9)?v.boats:[];
@@ -400,7 +406,7 @@
     setInterval(poll,15000);
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll();});
   }
-  window.NordlBrief={taiwan:()=>taiwan,meta,feeds,names,news,start,liveShips,liveAir,gbGrid,shipWeather,shipHour,renderCalendar,renderSignals,
+  window.NordlBrief={investigations:()=>investigations&&Date.now()-investigations.checked<86400000?investigations:null,taiwan:()=>taiwan,meta,feeds,names,news,start,liveShips,liveAir,gbGrid,shipWeather,shipHour,renderCalendar,renderSignals,
     async refresh() {
       await Promise.all(names.map(load));
       const fresh = name => retained(name) ? null : feeds[name];
