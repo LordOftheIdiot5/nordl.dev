@@ -1023,7 +1023,7 @@
       hour = Math.floor(sec / 3600);
       if (data.energy) { run([renderEnergy]); crawlSoon(); }
     }
-    if (sec !== lastSec) { lastSec = sec; if(TV)cueLine($("stage").dataset.scene); if (reports) updateProgramme(t); if (network(SCENES[idx].id)) NordlNetworks.refresh(); if (SCENES[idx].id==="world" && !report) NordlWorld.display(0,false,!paused); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth"){sunText(now);overview();} }
+    if (sec !== lastSec) { lastSec = sec; if (reports) updateProgramme(t); if (network(SCENES[idx].id)) NordlNetworks.refresh(); if(TV)cueLine($("stage").dataset.scene); if (SCENES[idx].id==="world" && !report) NordlWorld.display(0,false,!paused); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth"){sunText(now);overview();} }
     if (!paused && !report) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !document.querySelector("dialog[open]")) show(following()); }
     const launch = SCENES[idx].id === "launches";
     if (launch && sec !== lastLaunchCheck) {
@@ -1044,12 +1044,12 @@
     }
     requestAnimationFrame(frame);
   }
+  window.NordlLive = {data, meta, status, show, scenes: SCENES, quality: () => tier && tier.name, earthKind: () => earth ? earth.kind : "none",
+    layout: () => document.body.dataset.layout, get scale() { return scale; }};
   show(idx);
   refresh();
   // Refresh every 5 minutes while the page is visible; a page that comes back after longer refreshes at once.
   setInterval(() => { if (!document.hidden) refresh(); }, 5 * 60e3);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastRefresh > 5 * 60e3) refresh(); });
   requestAnimationFrame(frame);
-  window.NordlLive = {data, meta, status, show, scenes: SCENES, quality: () => tier && tier.name, earthKind: () => earth ? earth.kind : "none",
-    layout: () => document.body.dataset.layout, get scale() { return scale; }};
 })();
