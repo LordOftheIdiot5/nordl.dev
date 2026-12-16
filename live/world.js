@@ -3,7 +3,10 @@
   "use strict";
   const $=id=>document.getElementById(id), web=document.body.dataset.layout==="fluid";
   const regions={
-    "Haiti":[19,-72],"Yemen":[15,48],"European Union":[50.85,4.35],
+    "Red Sea":[20,39],"Gulf of Aden":[12,48],"Black Sea":[43,34],"Gulf of Guinea":[2,4],"Arabian Sea":[15,65],
+    "Persian Gulf":[27,52],"Strait of Hormuz":[26,56],"Strait of Malacca":[4,100],"Suez Canal":[30,32],
+    "Panama Canal":[9,-80],"Baltic Sea":[57,19],"Mediterranean":[36,18],"South China Sea":[14,114],"Indian Ocean":[-9,77],
+    "Oman":[21,57],"Haiti":[19,-72],"Yemen":[15,48],"European Union":[50.85,4.35],
     "Hong Kong":[22.32,114.17],"United Arab Emirates":[24,54],"Singapore":[1.35,103.82],
     "Belarus":[53,28],"Ukraine":[49,32],"Russia":[56,54],"Sudan":[15,30],"South Sudan":[7,30],
     "Bangladesh":[24,90],"China":[35,104],"Zambia":[-14,28],"Botswana":[-22,24],"Israel":[31,35],
@@ -41,6 +44,19 @@
   // Reporting can lead the web programme. Interruptions require two separate
   // approved newsrooms matching the same complete structured event, not just topic.
   const trusted = new Map(Object.entries({
+    "thehill.com":"The Hill",
+    "marketwatch.com":"MarketWatch",
+    "financialtimes.com":"Financial Times",
+    "kyivpost.com":"Kyiv Post",
+    "abc.es":"ABC Spain",
+    "20minutos.es":"20minutos",
+    "efe.com":"EFE",
+    "zeit.de":"DIE ZEIT",
+    "theinformation.com":"The Information",
+    "english.nv.ua":"NV",
+    "themoscowtimes.com":"The Moscow Times",
+    "irishtimes.com":"The Irish Times",
+
     "theverge.com":"The Verge",
     "techcrunch.com":"TechCrunch",
     "arstechnica.com":"Ars Technica",
@@ -86,6 +102,8 @@
     return !!m&&trusted.get(m[1])===r.publisher;
   }
   const context={
+    "Business":"The timing and terms of this change may affect customers or staff.",
+    "Politics":"Formal implementation still requires confirmation.",
     "Product announcement":"Dates and prices vary by market.",
     "Civilian impact":"Check regional updates for local conditions.",
     "Spaceflight":"Payload deployment needs separate confirmation.",
@@ -126,7 +144,10 @@
     if(s.fast&&age(s.retrievedAt)>125/3600)return [];
     const groups=new Map(),stories=[];
     const singles=new Set();
-    for(const x of s.data.items){
+    // Keep the earliest available timestamp for repeat summaries. A later
+    // article cannot make an old bulletin look like a fast new report.
+    const ordered=s.data.items.slice().sort((a,b)=>a.indexed.localeCompare(b.indexed));
+    for(const x of ordered){
       if(x.reportOnly===true && typeof x.summary==="string" && x.summary.length>8 && x.summary.length<=145 &&
           regions[x.area] && Object.hasOwn(context,x.topic) && age(x.indexed)>=0 && age(x.indexed)<.5 &&
           (direct(x)||trusted.get(new URL(x.url).hostname.replace(/^www\./,""))===x.publisher)){
@@ -192,6 +213,7 @@
   function regional(item){
     const live=window.NordlLive,place=item?.place;
     if(!live||!place||item.old||item.path)return null;
+    if(item.topic==="Maritime")return ["Commercial shipping","Compare ocean corridors and recent regional reports.","./?scene=sea&layer=lanes"];
     if(item.topic==="Civilian impact")return ["Humanitarian updates · OCHA","Check the latest regional situation reports on ReliefWeb.","https://reliefweb.int/"];
     if(item.topic==="Spaceflight")return ["Space desk","Explore selected missions and calculated civilian orbits.","./?scene=launches"];
     if(item.topic==="Product announcement")return null;
@@ -415,7 +437,7 @@
     const related=!selected.desk&&ageMs>=13500&&regional(selected);
     if(related)return ["Regional data  /  "+related[0],related[1]];
     if(selected.desk){
-      if(ageMs>=9000)return [selected.place+"  /  Context",selected.meaning];
+      if(ageMs>=9000)return [selected.place+"  /  Context",selected.meaning,selected,true];
       return [selected.status+"  /  "+selected.citations[0].publisher,selected.title,selected];
     }
     // Only read a complete sentence that fits this scene, with the original

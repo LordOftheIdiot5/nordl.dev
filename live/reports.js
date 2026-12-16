@@ -62,15 +62,20 @@
   // Never substitute discovery/index time. Samples stay in this tab.
   const timings=new Map(),pending=new WeakMap();
   function measure(element,item){
+    const why=item.meaning||item.why;
+    const detail=element.id==="tvLine"?$("tvWhy"):element.id==="dispatchTitle"?$("dispatchWhy"):
+      element.id==="reportPlace"?$("reportContext"):element.parentElement?.querySelector("span");
+    if(!why||!detail)return;
     if(item.notice)return;
     const refs=item.citations?.filter(c=>NordlWorld.direct(c)).sort((a,b)=>a.indexed.localeCompare(b.indexed));
     const stamp=refs?.[0]?.indexed||item.postedAt;
     const status=item.status||"Reported",key=status+"|"+(refs?.[0]?.url||item.url);
-    const visible=()=>{
+    const visible=(element,text)=>{
       const r=element.getBoundingClientRect();
       if(!r.width||!r.height||r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth||
         document.hidden||document.querySelector("dialog[open]")||getComputedStyle(element).visibility!=="visible"||
-        !element.textContent.includes(item.title))return false;
+        (getComputedStyle(element).overflowY!=="visible"&&element.scrollHeight>element.clientHeight+1&&element.clientHeight>0)||
+        !element.textContent.includes(text))return false;
       const front=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
       return !!front&&(element.contains(front)||front.contains(element));
     };
@@ -80,7 +85,7 @@
     pending.set(element,url);
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
       pending.delete(element);
-      if(timings.has(key)||!visible())return;
+      if(timings.has(key)||!visible(element,title)||!visible(detail,why))return;
       const seen=Date.now(),seconds=Math.ceil((seen-start)/1000);
       if(seconds<0)return;
       const inSession=start>=performance.timeOrigin;
@@ -91,7 +96,7 @@
         const rows=values.filter(r=>r.status===kind);
         return kind+" "+rows.filter(r=>r.seconds<=120).length+"/"+rows.length;
       };
-      $("screenDelay").textContent=values.length?"Post to screen · Within 2 min · "+["Reported","Breaking","Corroborated"].map(stats).join(" · "):
+      $("screenDelay").textContent=values.length?"Post to screen · Fact + context within 2 min · "+["Reported","Breaking","Corroborated"].map(stats).join(" · "):
         "Already posted when this tab opened · "+seconds+" s old at first display";
       if(!inSession)return;
       const li=document.createElement("li"),a=document.createElement("a");
@@ -117,7 +122,7 @@
     }
     flash=live.find(x=>!flashed.has(key(x)));
     if(!flash)return;
-    expires=now+17000;
+    expires=now+(flash.notice?6000:17000);
     flashed.add(key(flash));
     if(flashed.size>120)flashed.delete(flashed.values().next().value);
     return flash;
@@ -140,7 +145,7 @@
     if(free)lastLead=lead;
     const item=front&&free?front:news[turn%news.length];
     const why=$("dispatchWhy");
-    const extra=item.why&&front&&free?item.why:"";
+    const extra=item.priority&&item.why?item.why:"";
     if(why.textContent!==extra)why.textContent=extra;
     why.hidden=!extra;
     measure($("dispatchTitle"),item);

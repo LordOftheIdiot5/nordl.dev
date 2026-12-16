@@ -411,15 +411,18 @@ def test_browser(docs, shots):
         pulse=dict(second,decision="",reportOnly=True,summary="A vessel ran aground in Japan",topic="Maritime",
                    publisher="The Independent",url="https://bsky.app/profile/the-independent.com/post/3klavmfcrpt26",
                    why="The port authority has yet to confirm any disruption.")
-        inputs[endpoint]=json.dumps(dict(snap,at=now+350,pressAt=now+550,pulse=dict(count=1,total=48,items=[pulse]))).encode()
+        inputs[endpoint]=json.dumps(dict(snap,at=now+350,pressAt=now+550,pulse=dict(count=1,total=60,items=[pulse]))).encode()
         page.evaluate("updateFromDesk()")
         page.wait_for_function("document.querySelector('#tvLine').textContent.includes('ran aground')",timeout=5500)
         assert page.evaluate("!NordlWorld.nextBulletin()")
-        assert page.evaluate("NordlBrief.feeds['news-desk'].press==='1/48' && NordlWorld.newsroom()[0].meaning.includes('port authority')")
+        assert page.evaluate("NordlBrief.feeds['news-desk'].press==='1/60' && NordlWorld.newsroom()[0].meaning.includes('port authority')")
         assert page.locator("#tvFlag").inner_text().lower()=="reported"
         assert page.locator("#narrate").is_visible()
         page.wait_for_function("document.querySelector('#screenDelay').innerText.includes('screen') || document.querySelector('#screenDelay').innerText.includes('display')")
-        for scene,layer in (("grid","usa"),("sea","ports"),("air","airports")):
+        assert "port authority" in page.locator("#tvWhy").inner_text()
+        assert page.locator("#tvWhy").is_visible()
+        assert page.evaluate("document.documentElement.scrollHeight<=1080")
+        for scene,layer in (("grid","usa"),("sea","ports"),("air","airports"),("sea","lanes")):
             page.goto(ORIGIN+f"live/?scene={scene}&layer={layer}")
             page.wait_for_selector(".atlasRows button",timeout=9000)
             assert page.evaluate("NordlAtlas.view.layer")==layer
@@ -443,6 +446,15 @@ def test_browser(docs, shots):
         page.wait_for_function("Number(document.querySelector('#trafficLayer')?.dataset.air)>0 && Number(document.querySelector('#trafficLayer')?.dataset.ships)>0")
         assert page.evaluate("NordlBrief.liveShips().length===2 && !NordlWorld.nextBulletin()")
         assert "train derailment" in page.evaluate("NordlBrief.news()[0].title")
+        assert page.evaluate("""()=>{
+          const items=NordlBrief.feeds['news-desk'].data.items;
+          const previous=items[1].indexed;
+          items[1].indexed=new Date(Date.parse(previous)-67000).toISOString();
+          const reports=NordlWorld.newsroom();
+          const valid=reports.length===1&&reports[0].postedAt===items[1].indexed&&!reports[0].breaking;
+          items[1].indexed=previous;
+          return valid;
+        }""")
         page.locator("#airCount").click()
         page.wait_for_selector("#scene-air.on")
         assert "A320" in page.locator("#netDetail").inner_text()
