@@ -78,3 +78,93 @@ export function marine(positions,ships,now){
   if(!active.size)throw Error("no current ships");
   return [...active.values()].sort((a,b)=>b[2]-a[2]).slice(0,1200);
 }
+
+
+// Public newsroom accounts. Pin the domain and DID together. No reposts,
+// replies, article downloads, quoted post text or third-party media.
+export const desks=[
+  ["cnn.com","CNN","dzezcmpb3fhcpns4n4xm4ur5"],
+  ["nbcnews.com","NBC News","wmho6q2uiyktkam3jsvrms3s"],
+  ["washingtonpost.com","Washington Post","k5nskatzhyxersjilvtnz4lh"],
+  ["euronews.com","Euronews","6uybbvnd3pfjh5oztjngzdss"],
+  ["japantimes.co.jp","Japan Times","rddeinqb45gzem3n3zyma7im"],
+  ["cnbc.com","CNBC","m7ks2xhfuku7errrtfjux2lg"],
+  ["cbsnews.com","CBS News","3bxtpdpr73tf7tldv5q4oyqc"],
+  ["thetimes.com","The Times","klknudxgybzgrr4nkyjm2owg"],
+  ["reuters.com","Reuters","jbvnehrrdqoulco4rf5gxg5r"],
+  ["apnews.com","AP","a67zdrt4nl2tv2qojpngogbq"],
+  ["theguardian.com","The Guardian","vovinwhtulbsx4mwfw26r5ni"],
+  ["aljazeera.com","Al Jazeera","2lofqead276vtc5647ye7sl2"],
+  ["france24.com","France 24","wkreszch2k4mumsrlkeaflgn"],
+  ["nytimes.com","New York Times","eclio37ymobqex2ncko63h4r"],
+  ["bloomberg.com","Bloomberg","uewxgchsjy4kmtu7dcxa77us"],
+  ["npr.org","NPR","ln72v57ivz2g46uqf4xxqiuh"]
+];
+const subjectsExtra=[
+ ["Diplomacy",/\b(diplomat|foreign minister|embassy|summit|hostages?|cease-fire|negotiators?|peace agreement)\b/i],
+ ["Politics",/\b(vote|parliament|veto|resignation|coup|president|cabinet|election|senate)\b/i],
+ ["Markets",/\b(wall street|nasdaq|s&p 500|stocks|equities|yields|bitcoin|markets?|bonds?)\b/i],
+ ["World affairs",/\b(conflict|war|protesters?|airstrikes?|violence|international court|border|humanitarian|refugees?)\b/i],
+ ["Technology",/\b(semiconductors?|chipmakers?|technology|cyberattack|artificial intelligence|data cent(?:re|er)s?)\b/i],
+ ["Transport",/\b(trains?|railways?|travel|transport|ports?)\b/i],
+ ["Weather",/\b(storms?|snow|weather|rainfall|extreme heat)\b/i]
+];
+export function posts(feed,[domain,publisher,key],now){
+  if(!Array.isArray(feed?.feed)||feed.feed.length>20)throw Error("invalid newsroom feed");
+  const out=[],did="did:plc:"+key, prefix="at://"+did+"/app.bsky.feed.post/";
+  for(const entry of feed.feed){
+    const post=entry?.post,r=post?.record;
+    if(!r||entry.reason||entry.reply||r.reply||post.author?.handle!==domain||post.author.did!==did||
+       post.labels?.length||r.embed?.$type?.includes("record")||r.$type!=="app.bsky.feed.post"||!post.uri?.startsWith(prefix))continue;
+    const id=post.uri.slice(prefix.length),t=Date.parse(r.createdAt),seen=Date.parse(post.indexedAt);
+    if(!/^[a-z2-7]{13}$/.test(id)||!(t<=now&&t>now-1800000&&seen>=t-60000&&seen<=now))continue;
+    const text=typeof r.text==="string"?r.text.replace(/\s+/g," ").trim():"";
+    if(!text||text.length>1500||/\b(correction|corrected|clarification|retracted|opinion|analysis|podcast|fact.check|satire|explainer|sponsored|commentary|archive|football|cricket|baseball)\b/i.test(text))continue;
+    const clean=text.replace(/^(?:(?:breaking(?: news)?|just in|alert|update)\s*[:\-–—]\s*)/i,"")
+      .replace(/https?:\/\/\S+/g,"").trim();
+    const extra=subjectsExtra.find(([,rx])=>rx.test(clean));
+    const data=describe(clean);
+    if(!data&&!extra)continue;
+    const countries=new Set(clean.match(location));
+    const area=countries.size===1?[...countries][0]:"Global";
+    const row=data||{area,topic:extra[0],decision:""};
+    if(row.decision&&/\b(according to|citing|via|says|interview|quote|report by|sources|told|said|predicted|unless|denied|suggested)\b/i.test(text))row.decision="";
+    const canonical=clean.toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
+    if(!canonical)continue;
+    out.push({...row,publisher,indexed:iso(t),url:"https://bsky.app/profile/"+domain+"/post/"+id,canonical});
+  }
+  return out;
+}
+export function combine(inputs){
+  const seen=new Set(),rows=[];
+  for(const {canonical,...r} of inputs.flat().sort((a,b)=>b.indexed.localeCompare(a.indexed))){
+    if(seen.has(canonical)||seen.has(r.url))continue;
+    seen.add(canonical);seen.add(r.url);rows.push(r);
+  }
+  return rows.slice(0,64);
+}
+
+// Same provider, ROC date and validation boundary as Stockwatch's 11549 adapter.
+// Publish only a small selection of actual closes, never an unofficial index.
+const selected=new Map([["2330","TSMC"],["2317","Hon Hai"],["2454","MediaTek"],["2308","Delta Electronics"],["2303","UMC"],["2412","Chunghwa Telecom"]]);
+export function taiwan(rows,now,prior){
+  if(!Array.isArray(rows)||rows.length<500||rows.length>10000)throw Error("TWSE shape");
+  let session="";
+  const seen=new Set(),prices=[];
+  for(const item of rows){
+    const {Date:day,Code:code,ClosingPrice:value}=item;
+    if(typeof day!=="string"||!/^\d{7}$/.test(day)||typeof code!=="string"||seen.has(code))throw Error("TWSE identity");
+    seen.add(code);
+    const date=(Number(day.slice(0,3))+1911)+"-"+day.slice(3,5)+"-"+day.slice(5);
+    if(session&&date!==session)throw Error("mixed session");
+    session=date;
+    if(!selected.has(code)||!value||/^[-]+$/.test(value))continue;
+    if(typeof value!=="string"||!/^\d{1,8}(?:\.\d{1,5})?$/.test(value)||!(+value>0))throw Error("TWSE amount");
+    prices.push({code,name:selected.get(code),close:+value});
+  }
+  const stamp=Date.parse(session);
+  if(!(stamp<=now-19800000&&stamp>=now-14*86400000)||iso(stamp).slice(0,10)!==session||
+     [0,6].includes(new Date(stamp).getUTCDay())||session<prior?.session||prices.length!==selected.size)throw Error("TWSE date or coverage");
+  prices.sort((a,b)=>Number(b.code==="2330")-Number(a.code==="2330"));
+  return {session,prices,checked:now};
+}

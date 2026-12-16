@@ -57,14 +57,21 @@
     if (seen.size>256) seen.delete(seen.keys().next().value);
   }
   let turn=0, changed=0;
+  let lastLead="";
   function wire(brief,paused) {
     const link=$("dispatch"), news=brief.news();
     link.hidden=!news.length;
     if (!news.length) {link.removeAttribute("href");revision=null;return;}
-    if (!paused && !link.matches(":hover,:focus") && Date.now()-changed>=15000) {
+    // Let fresh reports lead immediately instead of waiting an entire rotation.
+    const free=!paused && !link.matches(":hover,:focus");
+    const lead=news[0].priority?news[0].source+news[0].url:"";
+    if(free && lead && lead!==lastLead){
+      turn=0;changed=Date.now();
+    } else if (free && Date.now()-changed>=15000) {
       if (changed) turn++;
       changed=Date.now();
     }
+    if(free)lastLead=lead;
     const item=news[turn%news.length];
     if (revision===item.source+item.url+item.title) return;
     revision=item.source+item.url+item.title;

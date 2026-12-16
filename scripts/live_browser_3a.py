@@ -247,7 +247,10 @@ def test_browser(docs, shots):
                 assert page.locator("#worldFocus").bounding_box()["y"]+page.locator("#worldFocus").bounding_box()["height"]<1016
             else:
                 page.wait_for_selector("#focusLinks a")
-                page.wait_for_function("/CC BY-SA|GDELT/.test(document.getElementById('focusCredit').textContent)")
+                page.wait_for_function("/CC BY-SA|GDELT|Bluesky/.test(document.getElementById('focusCredit').textContent)")
+                assert page.locator("#cityGrid a").count()==18
+                assert page.locator("#capTable li").count()==20
+                assert page.locator("#glFrame iframe").count()==0
                 page.wait_for_timeout(1500)
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
                 assert not any("youtube" in u for u in requests)
@@ -341,9 +344,15 @@ def test_browser(docs, shots):
         page.goto(ORIGIN+"live/?tv=1&dwell=90")
         page.wait_for_function("window.NordlLive && NordlBrief.feeds['news-desk']?.fast")
         assert page.locator("#tvBand").is_visible()
+        assert page.locator("#glView,#cityGrid").count()==0
         assert page.evaluate("NordlBrief.liveShips().length===1 && !NordlWorld.nextBulletin()")
         page.evaluate("NordlLayers.meta.earthquakes={ok:false}")
-        snap['desk']['items'].append(second)
+        # Direct newsroom + independent index. A spoofed profile must not qualify.
+        second.update(publisher="Reuters",url="https://bsky.app/profile/reuters.com/post/3klavmfcrpt26")
+        assert page.evaluate("r=>NordlWorld.direct(r)",second)
+        assert not page.evaluate("r=>NordlWorld.direct({...r,publisher:'AP'})",second)
+        assert not page.evaluate("r=>NordlWorld.direct({...r,url:r.url+'?spoof'})",second)
+        snap['press']=dict(count=1,total=16,items=[second])
         snap['at']+=100
         inputs[endpoint]=json.dumps(snap).encode()
         page.evaluate("updateFromDesk()")
@@ -353,6 +362,7 @@ def test_browser(docs, shots):
         assert page.evaluate("document.documentElement.scrollHeight<=innerHeight+1")
         snap["at"]+=100
         snap["desk"]["items"]=[]
+        snap["press"]["items"]=[]
         inputs[endpoint]=json.dumps(snap).encode()
         page.evaluate("updateFromDesk()")
         page.wait_for_selector("#scene-world.on",timeout=4000)
