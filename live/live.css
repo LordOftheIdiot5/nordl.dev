@@ -927,3 +927,24 @@ html[data-layout=fluid] .controls button#narrate{width:auto;padding-inline:12px;
   color:#e4fffa;margin-left:1em;border:1px solid #95d8ef88;border-radius:4px;padding:2px 6px}
 .studio #tvBand #cue{flex-shrink:0}
 .studio #atlasPanel .atlasRows button[aria-pressed=true]{background:#69f1da;color:#041a2b}
+
+/* A source link can lead any web map without taking over its camera. */
+#stage[data-scene] #programme #dispatch.deskFlash:not([hidden]){
+ display:block;border-left:3px solid #61eed7;padding-left:12px;min-width:0;
+}
+#stage[data-scene] #programme:has(.deskFlash:not([hidden]))::before{display:none}
+@media (prefers-reduced-motion:no-preference){
+ .studio .atlasRows button{animation:rankIn .45s ease-out both}
+ .studio .atlasRows button:nth-child(2){animation-delay:.06s}
+ .studio .atlasRows button:nth-child(3){animation-delay:.12s}
+ .studio .atlasRows button:nth-child(n+4){animation-delay:.18s}
+ @keyframes rankIn{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+}
+
+.studio #scene-sea #areaBoard:has(button:nth-of-type(6)) button:first-of-type{grid-column:auto;font-size:22px}
+.studio #scene-sea:has(#areaBoard button:nth-of-type(6)) #netSource{font-size:15px}
+#localRead:not([hidden]){display:block;color:#a6e5ff;font-size:14px;line-height:1.45;margin-top:12px;padding:10px 12px;border-left:3px solid #35cdf8;background:#123154;text-decoration:none}
+#localRead:is(:hover,:focus-visible){text-decoration:underline}
+.studio #worldFocus #localRead{display:none}
+.studio #scene-sea:has(#areaBoard button:nth-of-type(6)) #netDetail{font-size:20px}
+.studio #scene-sea:has(#areaBoard button:nth-of-type(6)) #netSource{line-height:1.2}

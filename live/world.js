@@ -120,6 +120,11 @@
         place:first.area,at:regions[first.area],checked:s.retrievedAt,url:citations[0].url,
         indexed:citations[0].indexed,citations,meaning:context[first.topic]});
     }
+    for(const story of stories){
+      // Index timestamps measure discovery only. Use the earliest direct
+      // post in the citations even if an index row is listed first.
+      story.postedAt=story.citations.filter(direct).map(x=>x.indexed).sort()[0];
+    }
     return stories.sort((a,b)=>Number(b.corroborated)-Number(a.corroborated)||b.indexed.localeCompare(a.indexed));
   }
   const shown=new Set();
@@ -139,6 +144,32 @@
     if(refs.every(direct)){host.append("Nordl · Original newsroom posts on ");link(host,"Bluesky","https://bsky.app/");return;}
     if(refs.some(direct))host.append("Direct newsroom posts + ");
     host.append("Nordl · Coverage indexed by ");link(host,"GDELT","https://www.gdeltproject.org/");
+  }
+  // Separate, dated regional context. No inferred connection to the cause
+  // of the event or the performance of a particular company.
+  function regional(item){
+    const live=window.NordlLive,place=item?.place;
+    if(!live||!place||item.old||item.path)return null;
+    const valid=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&age(d)>=0&&age(d)<=7*24;
+    if(["Taiwan","China","Japan","South Korea","Hong Kong","Singapore"].includes(place)){
+      const sample=NordlBrief.taiwan(),c=sample?.prices.find(x=>x.code==="2330");
+      if(c&&valid(sample.session))return ["Asia · FSC Securities and Futures Bureau / TWSE · "+sample.session,
+        "TSMC closed at "+c.close.toLocaleString("en-GB")+" Taiwan dollars.","https://data.gov.tw/en/datasets/11549"];
+    }
+    if(["United States","Canada","Mexico"].includes(place)){
+      const grid=live.data.usgrid,peak=grid?.authorities?.filter(x=>x.coreMarket&&Number.isFinite(x.peakDemandMW)&&x.peakDemandMW>0)
+        .sort((a,b)=>b.peakDemandMW-a.peakDemandMW)[0];
+      if(peak&&valid(grid.date))return ["North America · US EIA · "+grid.date+" · Preliminary",
+        peak.code+" recorded a peak demand of "+peak.peakDemandMW.toLocaleString("en-GB")+" megawatts.",
+        "./?scene=grid&layer=usa"];
+    }
+    if(["Norway","Sweden","France","Germany","Italy","Spain","Netherlands","Ireland","Portugal","United Kingdom",
+        "Poland","Belgium","Denmark","Finland","Greece","Hungary","Romania","Ukraine","Switzerland"].includes(place)){
+      const eu=live.data.energy?.gasStorage?.countries?.find(x=>x.code==="EU");
+      if(valid(eu?.date)&&Number.isFinite(eu.fullPct)&&eu.fullPct>=0&&eu.fullPct<=100)
+        return ["Europe · GIE · "+eu.date,"EU gas storage was "+eu.fullPct.toFixed(1)+"% full.","./?scene=grid&layer=gas"];
+    }
+    return null;
   }
   function bulletin(item){
     $("reportLabel").textContent="Breaking · "+item.topic;
@@ -210,6 +241,12 @@
     if(key===lastKey) return;
     lastKey=key; start=performance.now();
     links.replaceChildren();credit.replaceChildren();
+    const card=$("localRead"),related=web&&regional(r);
+    card.hidden=!related;
+    if(related){
+      card.href=related[2];
+      card.textContent=related[0]+"  ↗  "+related[1];
+    }
     $("focusCount").textContent=r?String(index+1).padStart(2,"0")+" / "+list.length:"";
     $("focusTopic").textContent=!r?"Earth":storm?"Storm track":(r.recent?"New report · ":"")+r.topic;
     $("focusRegion").textContent=!r?"Earth right now":storm?r.title:r.place||"World report";
@@ -328,6 +365,8 @@
   function story(){
     if(!selected||selected.path||selected.old)return null;
     const ageMs=performance.now()-start;
+    const related=ageMs>=13500&&regional(selected);
+    if(related)return ["Regional data  /  "+related[0],related[1]];
     if(selected.desk){
       if(ageMs>=9000)return [selected.place+"  /  Context",selected.meaning];
       return [(selected.corroborated?"Breaking":"Reported")+"  /  "+selected.citations[0].publisher,selected.title];
@@ -337,7 +376,7 @@
     if(!selected.title||selected.title.length>170||age(selected.day)>48)return null;
     return ["World briefing  /  "+selected.day,selected.title];
   }
-  window.NordlWorld={story,direct,enter,leave,draw,display,reports,newsroom,nextBulletin,bulletin};
+  window.NordlWorld={regional,story,direct,enter,leave,draw,display,reports,newsroom,nextBulletin,bulletin};
 })();
 
 /* Nothing connects to YouTube until the viewer chooses a player. */

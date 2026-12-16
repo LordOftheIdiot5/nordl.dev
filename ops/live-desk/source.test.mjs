@@ -125,7 +125,7 @@ test("Ferry-only GTFS positions enforce bounds, timestamps and complete fields",
  assert.throws(()=>brisbane(b,time*1000+300000));
 });
 import {britishGrid} from "./source.mjs";
-import {toulon} from "./traffic.mjs";
+import {toulon,bordeaux} from "./traffic.mjs";
 test("GB half hours require matching, complete, non-regressing data",()=>{
   const pair={from:"2026-12-16T07:00Z",to:"2026-12-16T07:30Z"};
   const time=Date.parse(pair.to);
@@ -146,9 +146,15 @@ test("Toulon accepts only the three scheduled maritime lines in the bay",()=>{
   const time=1700000000,encode=v=>v<128?[v]:[128+v%128,...encode(Math.floor(v/128))];
   const msg=(tag,b)=>[tag*8+2,...encode(b.length),...b];
   const f=n=>[...new Uint8Array(new Float32Array([n]).buffer)];
-  const boat=(name,lat,status=0)=>msg(2,msg(4,[...msg(1,[...msg(5,[...new TextEncoder().encode(name)]),32,status]),...msg(2,[13,...f(lat),21,...f(5.93)]),40,...encode(time-10)]));
+  const boat=(name,lat,status=0,lon=5.93)=>msg(2,msg(4,[...msg(1,[...msg(5,[...new TextEncoder().encode(name)]),32,status]),...msg(2,[13,...f(lat),21,...f(lon)]),40,...encode(time-10)]));
   const b=Uint8Array.from([...msg(1,[24,...encode(time)]),...boat("8M",43.09),...boat("18M",43.1),...boat("28M",43.11),...boat("0018",43.12),...boat("18M",43.13,3),...boat("18M",44)]);
   assert.equal(toulon(b,time*1000).length,3);
+  const tbm=Uint8Array.from([...msg(1,[24,...encode(time)]),...boat("951",44.87,0,-.55),
+    ...boat("951",44.87,0,-.55),...boat("952",44.86,0,-.54),...boat("953",44.88,0,-.53),
+    ...boat("954",44.89,0,-.57),...boat("951",44.84,3,-.55),...boat("953",44.85)]);
+  assert.deepEqual(bordeaux(tbm,time*1000).map(p=>p[3]),[13,13,13]);
+  assert.equal(bordeaux(b,time*1000).length+toulon(tbm,time*1000).length,0);
+  assert.throws(()=>bordeaux(tbm,(time+300)*1000));
   assert.equal(toulon(b,(time+291)*1000).length,0);
   assert.equal(brisbane(b,time*1000).length,0);
 });
@@ -203,6 +209,13 @@ test("New international desks require exact account identity and local events re
     const event="A cargo ship ran aground in Ireland";
     assert.equal(row(event).reportOnly,true);
     assert.equal(row(event).area,"Ireland");
+    assert.equal(row("JUST IN: A cargo ship sank in Japan").reportOnly,true);
+    assert.equal(row("Breaking news: A blackout left thousands without power in Germany").reportOnly,true);
+    const notice=row("BREAKING: A new cabinet announcement in London");
+    assert.equal(notice.notice,true);
+    assert.equal(notice.decision,"");
+    assert.ok(!row("BREAKING: A cargo ship could sink in Japan")?.notice);
+    assert.ok(!row("CORRECTION: A cargo ship sank in Japan"));
     assert.equal(row(event,"example.com"),undefined);
     assert.equal(row("Typhoon Ling made landfall in Hong Kong").reportOnly,true);
     for(const text of ["A cargo ship ran aground in Ireland and Spain","A cargo ship ran aground in Ireland last year",

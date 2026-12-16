@@ -131,8 +131,17 @@
     // Give both desks a turn even during a run of statements from one publisher.
     const second=list.findIndex(r=>r.k!==list[0].k);
     if (second>1) list.splice(1,0,...list.splice(second,1));
-    const lead=NordlWorld.newsroom().map(r=>({priority:true,postedAt:NordlWorld.direct(r.citations[0])?r.indexed:null,title:r.title,url:r.url,
+    const lead=NordlWorld.newsroom().map(r=>({priority:true,postedAt:r.postedAt,title:r.title,url:r.url,
       source:(r.corroborated?"Breaking":"Reported")+" · Nordl via "+r.citations.map(c=>c.publisher).join(" + ")+(NordlWorld.direct(r.citations[0])?" · Posted ":" · Indexed ")+time(r.indexed)}));
+    const desk=feeds["news-desk"];
+    if(desk?.fast&&fastUntil>Date.now()&&meta["news-desk"]?.ok){
+      for(const row of desk.data.items){
+        if(!row.notice||!NordlWorld.direct(row)||age(row.indexed)<0||age(row.indexed)>2/60||row.decision||row.summary)continue;
+        lead.push({priority:true,notice:true,postedAt:row.indexed,url:row.url,
+          title:row.publisher+" issued a news alert. Details pending verification.",
+          source:"Source alert · Posted "+time(row.indexed)});
+      }
+    }
     // Topic-only links stay in the reading panel. The programme carries
     // actual event descriptions, with the originating publisher and clock.
     const press=NordlWorld.reports().filter(r=>!r.old).slice(0,8);
@@ -275,7 +284,7 @@
         p.every(Number.isSafeInteger)&&Math.abs(p[0])<90&&Math.abs(p[1])<180&&p[2]>0&&p[2]<=8000&&p[3]>=x.from&&p[3]<=x.through))marine=x;
   }
   const shipWeather=()=>marine&&Date.now()-marine.through<7200000?marine:null;
-  let air=null,regional=null,ferries=[],brisbane=[],toulon=[],boston=[],britain=null;
+  let taiwan=null,air=null,regional=null,ferries=[],brisbane=[],toulon=[],boston=[],gironde=[],britain=null;
   function gridSample(g,at){
     if(!g||g.source!=="NESO"||!Number.isSafeInteger(g.checkedAt)||g.checkedAt>at||
       typeof g.from!=="string"||typeof g.to!=="string"||Date.parse(g.to)-Date.parse(g.from)!==1800000||
@@ -289,7 +298,7 @@
     return {...britain,retained:lag>60||lag<0};
   }
   const elapsedGB=t=>(Date.now()-Date.parse(t))/60000;
-  let inFlight=false,lastAt=0,ships=[],fastUntil=0;
+  let inFlight=false,lastAt=0,lastPress=0,ships=[],fastUntil=0;
   function mark(){
     const host=by("deskClock"), feed=feeds["news-desk"];
     if(!host)return;
@@ -322,6 +331,8 @@
         v.provence.every(p=>good(p,43.15,43.02,5.85,6.01)&&p[3]===11)?v.provence:[];
       boston=Array.isArray(v.boston)&&v.boston.length<=100&&
         v.boston.every(p=>good(p,42.475,42.215,-71.075,-70.865)&&p[3]===12)?v.boston:[];
+      gironde=Array.isArray(v.gironde)&&v.gironde.length<=150&&
+        v.gironde.every(p=>good(p,44.922,44.79,-.587,-.493)&&p[3]===13)?v.gironde:[];
       acceptOcean(v.marineWeather,v.at);
       if(gridSample(v.britain,v.at)&&(!britain||v.britain.to>=britain.to))britain=v.britain;
       const f=v.flightSamples;
@@ -332,25 +343,27 @@
       const a=v.aircraft;
       air=a&&["A320","B738","A20N","A21N"].includes(a.model)&&Array.isArray(a.points)&&a.points.length<=3500&&
         a.points.every(p=>good(p,90,-90,-180,180)&&Number.isInteger(p[3])&&p[3]>=-1&&p[3]<360)?a:null;
-      window.NordlGlobal?.update(v.tw);
-      const name="news-desk",press=v.globalPress?.total===28?v.globalPress:v.international?.total===22?v.international:v.press;
+      if(window.NordlGlobal?.update(v.tw)&&(!taiwan||v.tw.session>=taiwan.session))taiwan=v.tw;
+      const pressAt=v.pressAt??v.at;
+      if(!Number.isSafeInteger(pressAt)||pressAt>now+10000||pressAt<lastPress)return;
+      const name="news-desk",press=v.pulse?.total===28?v.pulse:v.globalPress?.total===28?v.globalPress:v.international?.total===22?v.international:v.press;
       let s=v.desk, direct="";
-      if(press?.count>0 && Number.isInteger(press.count)&&press.count<=press.total&&[16,22,28].includes(press.total)&&
+      if(now-pressAt<=125000&&press?.count>0 && Number.isInteger(press.count)&&press.count<=press.total&&[16,22,28].includes(press.total)&&
         Array.isArray(press.items)&&press.items.length<=64&&press.items.every(r=>valid(name,r)&&NordlWorld.direct(r)&&
-          Date.parse(r.indexed)<=v.at && v.at-Date.parse(r.indexed)<1850000)){
+          Date.parse(r.indexed)<=pressAt && pressAt-Date.parse(r.indexed)<1850000)){
         direct=press.count+"/"+press.total;
         const rows=v.ok&&s&&recent(s.observedAt)&&age(s.observedAt)<.75&&recent(s.retrievedAt)&&age(s.retrievedAt)<=125/3600&&
           Array.isArray(s.items)&&s.items.length<=96&&s.items.every(r=>valid(name,r)&&Date.parse(r.indexed)<=Date.parse(s.observedAt))?s.items:[];
-        const stamp=new Date(v.at).toISOString();
+        const stamp=new Date(Math.max(v.at,pressAt)).toISOString();
         s={observedAt:stamp,retrievedAt:stamp,items:[...press.items,...rows]
           .sort((a,b)=>Number(!!b.decision)-Number(!!a.decision)||b.indexed.localeCompare(a.indexed)).slice(0,96)};
       }
       if((!v.ok&&!direct) || !s || !recent(s.observedAt)||!recent(s.retrievedAt)||age(s.retrievedAt)>125/3600 ||
         Date.parse(s.observedAt)>Date.parse(s.retrievedAt)||!Array.isArray(s.items)||s.items.length>96 ||
         !s.items.every(r=>valid(name,r)&&Date.parse(r.indexed)<=Date.parse(s.observedAt)))throw Error("Bad sample");
-      if(v.at===lastAt&&feeds[name]?.fast&&meta[name]?.ok)return;
+      if(v.at===lastAt&&pressAt===lastPress&&feeds[name]?.fast&&meta[name]?.ok)return;
       if(!feeds[name]?.press&&Date.parse(feeds[name]?.observedAt)>Date.parse(s.observedAt))return;
-      lastAt=v.at;fastUntil=v.at+125000;
+      lastAt=v.at;lastPress=pressAt;fastUntil=(direct?pressAt:v.at)+125000;
       feeds[name]={status:"ok",fast:true,press:direct,interrupt:true,observedAt:s.observedAt,retrievedAt:s.retrievedAt,data:{items:s.items}};
       meta[name]={ok:true,carried:false};
       digest();
@@ -361,7 +374,7 @@
   }
   function liveShips(){
     const now=Date.now();
-    return ships.concat(ferries,brisbane,toulon,boston).filter(p=>p[2]<=now && now-p[2]<300000).sort((a,b)=>b[2]-a[2]);
+    return ships.concat(ferries,brisbane,toulon,boston,gironde).filter(p=>p[2]<=now && now-p[2]<300000).sort((a,b)=>b[2]-a[2]);
   }
   function liveAir(){
     const now=Date.now();
@@ -382,10 +395,10 @@
   }
   function start(){
     poll();
-    setInterval(poll,20000);
+    setInterval(poll,15000);
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll();});
   }
-  window.NordlBrief={meta,feeds,names,news,start,liveShips,liveAir,gbGrid,shipWeather,shipHour,renderCalendar,renderSignals,
+  window.NordlBrief={taiwan:()=>taiwan,meta,feeds,names,news,start,liveShips,liveAir,gbGrid,shipWeather,shipHour,renderCalendar,renderSignals,
     async refresh() {
       await Promise.all(names.map(load));
       const fresh = name => retained(name) ? null : feeds[name];

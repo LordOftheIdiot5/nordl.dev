@@ -139,15 +139,18 @@ export function posts(feed,[domain,publisher,key],now){
     if(!/^[a-z2-7]{13}$/.test(id)||!(t<=now&&t>now-1800000&&seen>=t-60000&&seen<=now))continue;
     const text=typeof r.text==="string"?r.text.replace(/\s+/g," ").trim():"";
     if(!text||text.length>1500||/\b(correction|corrected|clarification|retracted|opinion|analysis|podcast|fact.check|satire|explainer|sponsored|commentary|archive|football|cricket|baseball)\b/i.test(text))continue;
-    const clean=text.replace(/^(?:(?:breaking(?: news)?|just in|alert|update)\s*[:\-–—]\s*)/i,"")
+    const urgent=/^(?:\u{1F534}\s*)?(?:breaking(?: news)?|just in|news alert)\s*[:\-–—]/iu.test(text);
+    const clean=text.replace(/^\u{1F534}\s*/u,"").replace(/^(?:(?:breaking(?: news)?|just in|alert|update)\s*[:\-–—]\s*)/i,"")
       .replace(/https?:\/\/\S+/g,"").trim();
     const extra=subjectsExtra.find(([,rx])=>rx.test(clean));
     const data=describe(clean);
-    if(!data&&!extra)continue;
+    if(!data&&!extra&&!urgent)continue;
     const countries=new Set(clean.match(location));
     const area=countries.size===1?[...countries][0]:"Global";
-    const row=data||{area,topic:extra[0],decision:""};
+    const row=data||{area,topic:extra?.[0]||"World news",decision:""};
     if(row.decision&&/\b(according to|citing|via|says|interview|quote|report by|sources|told|said|predicted|unless|denied|suggested)\b/i.test(text))row.decision="";
+    // A publisher flag can surface a link. It never asserts a fact.
+    if(urgent&&!row.decision&&!risk.test(clean))row.notice=true;
     const canonical=clean.toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
     if(!canonical)continue;
     out.push({...row,publisher,indexed:iso(t),url:"https://bsky.app/profile/"+domain+"/post/"+id,canonical});

@@ -1,11 +1,11 @@
 import {DurableObject} from "cloudflare:workers";
-import {bostonFerries,shipWeather,ferries,flights,families,regionalBatch,publicAir,brisbane,toulon} from "./traffic.mjs";
+import {bostonFerries,shipWeather,ferries,flights,families,regionalBatch,publicAir,brisbane,toulon,bordeaux} from "./traffic.mjs";
 import {news,marine,desks,posts,combine,taiwan,britishGrid} from "./source.mjs";
 const shipsURL="https://www.ndbc.noaa.gov/ship_obs.php?time=3";
 const rss="https://data.gdeltproject.org/gdeltv3/gal/feed.rss";
 const ais="https://meri.digitraffic.fi/api/ais/v1/";
-const headers={"User-Agent":"NordlLive/3N (+https://nordl.dev/live/)","Digitraffic-User":"NordlLive/nordl.dev"};
-async function read(url,max,etag,key,binary=false){
+const headers={"User-Agent":"NordlLive/3O (+https://nordl.dev/live/)","Digitraffic-User":"NordlLive/nordl.dev"};
+async function read(url,max,etag,key,binary=false,timeout=12000){
   const requestHeaders={...headers,Accept:url===rss?"application/rss+xml, application/xml, */*":"application/json","Accept-Encoding":"gzip"};
   if(url.startsWith("https://api.entur.io/"))requestHeaders["ET-Client-Name"]="nordl-live";
   if(url===shipsURL)requestHeaders.Accept="text/html";
@@ -14,7 +14,7 @@ async function read(url,max,etag,key,binary=false){
     if(new URL(url).origin!=="https://api.flyitalyadsb.com")throw Error("Bad provider origin");
     requestHeaders["X-Api-Key"]=key;
   }
-  const res=await fetch(url,{headers:etag?{...requestHeaders,"If-None-Match":etag}:requestHeaders,redirect:"manual",signal:AbortSignal.timeout(key?5000:12000)});
+  const res=await fetch(url,{headers:etag?{...requestHeaders,"If-None-Match":etag}:requestHeaders,redirect:"manual",signal:AbortSignal.timeout(key?5000:timeout)});
   if(res.status===429){
     const error=Error("rate limit"),retry=res.headers.get("Retry-After");
     error.retry=retry&&/^\d+$/.test(retry)?Date.now()+Number(retry)*1000:Date.parse(retry);
@@ -54,7 +54,22 @@ export class Desk extends DurableObject{
       const checkFR=now>=(prev?.nextFR||0);
       const checkBoston=now>=(prev?.nextBoston||0);
       const checkOcean=now>=(prev?.nextOcean||0);
-      const [head,sea,wire,market,norway,air,regions,aus,fr,gb,ocean,ma]=await Promise.allSettled([
+      const checkTBM=now>=(prev?.nextTBM||0);
+      // Start the publishers first. Readers can use a finished press frame
+      // while slower transport feeds are pending, without re-dating those feeds.
+      const direct=Promise.allSettled(desks.map(async desk=>{
+          const res=await read("https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor="+desk[0]+"&limit=10&filter=posts_no_replies",1200000,null,null,false,7500);
+          return posts(JSON.parse(res.body),desk,Date.now());
+        })).then(results=>{
+        const assemble=n=>{
+          const fresh=results.slice(0,n).filter(r=>r.status==="fulfilled");
+          return {total:n,count:fresh.length,items:combine(fresh.map(r=>r.value))};
+        };
+        const frame={pressAt:Date.now(),press:assemble(16),international:assemble(22),globalPress:assemble(desks.length)};
+        if(frame.globalPress.count)this.flash=frame;
+        return frame;
+      });
+      const [head,sea,wire,market,norway,air,regions,aus,fr,gb,ocean,ma,tbm]=await Promise.allSettled([
         read(rss,16000000,prev?.etag).then(x=>{
           if(!x)return {desk:{...prev.desk,retrievedAt:new Date().toISOString()},etag:prev.etag};
           const desk=news(x.body,Date.now());
@@ -62,10 +77,7 @@ export class Desk extends DurableObject{
           return {desk,etag:x.etag};
         }),
         Promise.all(["locations","vessels"].map(k=>read(ais+k,3000000).then(x=>JSON.parse(x.body)))).then(([p,s])=>marine(p,s,Date.now())),
-        Promise.allSettled(desks.map(async desk=>{
-          const res=await read("https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor="+desk[0]+"&limit=10&filter=posts_no_replies",1200000);
-          return posts(JSON.parse(res.body),desk,Date.now());
-        })),
+        direct,
         checkTW?read("https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL",2400000)
           .then(x=>taiwan(JSON.parse(x.body),Date.now(),prev?.tw)):prev.tw,
         now>=(prev?.nextFerry||0)?read("https://api.entur.io/realtime/v1/rest/vm",3500000)
@@ -82,7 +94,9 @@ export class Desk extends DurableObject{
           .then(r=>JSON.parse(r.body)))).then(([g,c])=>britishGrid(g,c,Date.now(),prev?.britain)):null,
         checkOcean?read(shipsURL,2700000).then(r=>shipWeather(r.body,Date.now())):null,
         checkBoston?read("https://api-v3.mbta.com/vehicles?filter%5Broute_type%5D=4",150000)
-          .then(r=>bostonFerries(JSON.parse(r.body),Date.now())):null
+          .then(r=>bostonFerries(JSON.parse(r.body),Date.now())):null,
+        checkTBM?read("https://bdx.mecatran.com/utw/ws/gtfsfeed/vehicles/bordeaux?apiKey=opendata-bordeaux-metropole-flux-gtfs-rt",500000,null,null,true)
+          .then(r=>bordeaux(r.body,Date.now())):null
       ]);
       for(const item of [head,sea,market,ocean])if(item.status==="rejected")console.warn("Live source failed",String(item.reason?.message).slice(0,90));
       if(regions.value?.failed)console.warn("Regional samples unavailable",regions.value.failed,regions.value.retry||0);
@@ -93,13 +107,7 @@ export class Desk extends DurableObject{
       // Instances can hibernate between ticks. Replace one anonymous frame in
       // the existing cache, never append samples or store vessel identifiers.
       const ships=sea.status==="fulfilled"?sea.value:[];
-      const results=wire.status==="fulfilled"?wire.value:[];
-      function assemble(n){
-        const fresh=results.slice(0,n).filter(r=>r.status==="fulfilled");
-        return {total:n,count:fresh.length,items:combine(fresh.map(r=>r.value))};
-      }
-      // Existing clients validate the original sixteen desks.
-      const press=assemble(16),international=assemble(22),globalPress=assemble(desks.length);
+      const {pressAt,press,international,globalPress}=wire.value||{};
       const tw=market.status==="fulfilled"?market.value:prev?.tw;
       // One global aircraft type per four minutes at most. Honour longer
       // Retry-After windows and pause a full day on unspecified rate limits.
@@ -121,10 +129,12 @@ export class Desk extends DurableObject{
       const nextOcean=checkOcean?backoff(ocean,900000):prev.nextOcean;
       const nextBoston=checkBoston?backoff(ma,ma.status==="fulfilled"?0:900000):prev.nextBoston;
       const boston=ma.value??(prev?.boston||[]).filter(p=>at-p[2]<300000);
-      const state={...update,boston,nextBoston,marineWeather,nextOcean,at,ok,press,globalPress,international,provence,nextFR,britain,nextGB,queensland,nextAus,regions:regions.status==="fulfilled"?regions.value:null,sky:sky||null,boats,nextAir,nextFerry,airStep,tw:tw||null,twAttempt:checkTW?now:prev.twAttempt,marineOK:ships.length>0,ships};
+      const nextTBM=checkTBM?backoff(tbm,tbm.status==="fulfilled"?0:900000):prev.nextTBM;
+      const gironde=tbm.value??(prev?.gironde||[]).filter(p=>at-p[2]<300000);
+      const state={...update,pressAt,gironde,nextTBM,boston,nextBoston,marineWeather,nextOcean,at,ok,press,globalPress,international,provence,nextFR,britain,nextGB,queensland,nextAus,regions:regions.status==="fulfilled"?regions.value:null,sky:sky||null,boats,nextAir,nextFerry,airStep,tw:tw||null,twAttempt:checkTW?now:prev.twAttempt,marineOK:ships.length>0,ships};
       await this.ctx.storage.put("public",state);
       this.snap=state;
-    }finally{this.busy=false;}
+    }finally{this.flash=null;this.busy=false;}
   }
   snapshot(){
     const {desk,at,ok,press,tw,sky,boats=[],queensland=[],marineOK,ships=[]}=this.snap||{};
@@ -136,7 +146,9 @@ export class Desk extends DurableObject{
     const flightSamples=publicAir(this.snap?.regions,Date.now());
     const aircraft=sky?{model:sky.model,points:sky.points.filter(current)}:null;
     const {globalPress,international,boston=[],provence=[],britain}=this.snap||{};
-    return {version:1,boston:boston.filter(current),marineWeather:this.snap?.marineWeather||null,globalPress:project(globalPress),international:project(international),provence:provence.filter(current),britain:britain||null,queensland:queensland.filter(current),flightSamples,press:project(press),tw,boats:boats.filter(current),aircraft,at:at||0,ok:!!ok,desk:project(desk)||null,marineOK:!!marineOK&&!!ships.length,ships:ships.filter(p=>Date.now()-p[2]<300000)};
+    const pulse=this.flash?project(this.flash.globalPress):null;
+    return {version:1,pressAt:this.flash?.pressAt||this.snap?.pressAt||at||0,pulse,
+      gironde:(this.snap?.gironde||[]).filter(current),boston:boston.filter(current),marineWeather:this.snap?.marineWeather||null,globalPress:project(globalPress),international:project(international),provence:provence.filter(current),britain:britain||null,queensland:queensland.filter(current),flightSamples,press:project(press),tw,boats:boats.filter(current),aircraft,at:at||0,ok:!!ok,desk:project(desk)||null,marineOK:!!marineOK&&!!ships.length,ships:ships.filter(p=>Date.now()-p[2]<300000)};
   }
 }
 const desk=env=>env.DESK.get(env.DESK.idFromName("world"));
@@ -150,7 +162,7 @@ export default {
     const value=await desk(env).snapshot();
     // Avoid re-caching the previous minute for another full ten seconds
     // just as a new desk frame is due. No extra upstream polling.
-    const ttl=value.at?Math.min(10,Math.max(3,Math.ceil((value.at+60000-Date.now())/1000))):10;
+    const ttl=value.pulse?3:value.at?Math.min(8,Math.max(3,Math.ceil((value.at+60000-Date.now())/1000))):10;
     const response=Response.json(value,{headers:{"Access-Control-Allow-Origin":"https://nordl.dev","Cache-Control":"public, max-age=0, s-maxage="+ttl,"X-Content-Type-Options":"nosniff"}});
     ctx.waitUntil(caches.default.put(req,response.clone()));
     return response;

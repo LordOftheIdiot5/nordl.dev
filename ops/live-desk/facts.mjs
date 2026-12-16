@@ -11,6 +11,10 @@ const aliases={
  "Dublin":"Ireland","Madrid":"Spain","Brussels":"Belgium","Rome":"Italy","Lisbon":"Portugal",
  "Delhi":"India","Mumbai":"India","Chennai":"India","Kolkata":"India","Jakarta":"Indonesia",
  "Chicago":"United States","Los Angeles":"United States","Seattle":"United States","Atlanta":"United States",
+ "Manila":"Philippines","Shanghai":"China","Beijing":"China","Bangkok":"Thailand",
+ "Hamburg":"Germany","Rotterdam":"Netherlands","Barcelona":"Spain","Manchester":"United Kingdom",
+ "Boston":"United States","Houston":"United States","San Francisco":"United States","Miami":"United States",
+ "Montreal":"Canada","Osaka":"Japan","Bengaluru":"India","Karachi":"Pakistan",
  "Balochistan":"Pakistan","Oslo":"Norway","Seoul":"South Korea"
 };
 const local=[
@@ -61,6 +65,13 @@ export function extractor(countries){
     // developing strip only. Never corroborate a local outage by country.
     if(!/\b(?:may|might|would|should|risk|warning|warns?|possible|planned|set to|will|due to start|unlikely|staged|test|lifted|averted|prevented|avoided|reopened|ends?|restored|unverified|unconfirmed|disputed|accused|denied|refutes?|amid|fear|despite|near|denies|after|about|as if)\b/i.test(clause)){
       const actions=[
+        ["Elections",/\b(?:prime minister|president) (?:has )?(?:called|calls) (?:a |an )?(?:snap|early) (?:general )?election\b/i,"An early election was called in "],
+        ["Maritime",/\b(?:container ship|cargo ship|oil tanker|passenger ferry) (?:has )?(?:sunk|sank|sinks|capsized|capsizes)\b/i,"A ship sank or capsized in "],
+        ["Severe weather",/\b(?:tornado|typhoon|hurricane|cyclone) (?:[A-Za-z-]+ )?(?:has )?(?:hit|hits|struck|strikes)\b/i,"Severe weather struck in "],
+        ["Public safety",/\b(?:authorities|officials) (?:have )?(?:issued|issue) (?:a |an )?(?:mandatory )?evacuation order\b/i,"Authorities issued an evacuation order in "],
+        ["Transport disruption",/\b(?:bridge|tunnel|railway line) (?:has been |was |is )closed to (?:all )?traffic\b/i,"A transport link closed to traffic in "],
+        ["Power outages",/\b(?:power outage|blackout|power cuts?) (?:has |have )?(?:left|leaves) [^,.;]{1,34} without (?:electricity|power)\b/i,"A power outage affected customers in "],
+        ["Industrial fire",/\b(?:explosion|blast) (?:has )?(?:hit|hits|rocked|rocks) (?:a |an |the )?(?:refinery|oil refinery|gas terminal|power plant|chemical plant)\b/i,"An explosion was reported at an industrial site in "],
         ["Maritime",/\b(?:cargo ship|container ship|tanker|passenger ferry) (?:has )?(?:run aground|ran aground|runs aground)\b/i,"A vessel ran aground in "],
         ["Maritime",/\b(?:cargo ship|container ship|tanker|passenger ferry) (?:has )?(?:collided|collides) with (?:a |an |another )(?:ship|vessel|ferry|tanker|cargo ship)\b/i,"Two vessels collided in "],
         ["Severe weather",/\b(?:typhoon|hurricane|cyclone) (?:[A-Za-z-]+ )?(?:has )?(?:made|makes) landfall\b/i,"A tropical storm system made landfall in "],

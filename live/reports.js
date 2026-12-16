@@ -86,8 +86,29 @@
       $("screenDelay").title="Direct newsroom posts only. Includes verification, rotation and time off screen.";
     }));
   }
+  let flash,expires=0;
+  const flashed=new Set();
+  function priority(news,paused){
+    const now=Date.now();
+    if(paused){flash=null;return;}
+    const live=news.filter(x=>x.priority&&x.postedAt&&Date.parse(x.postedAt)<=now&&now-Date.parse(x.postedAt)<=120000)
+      .sort((a,b)=>Number(!!a.notice)-Number(!!b.notice)||Date.parse(b.postedAt)-Date.parse(a.postedAt));
+    const key=x=>x.url+"|"+x.title;
+    if(flash&&now<expires){
+      const current=live.find(x=>key(x)===key(flash));
+      if(current&&(!current.notice||live[0].notice))return current;
+    }
+    flash=live.find(x=>!flashed.has(key(x)));
+    if(!flash)return;
+    expires=now+12000;
+    flashed.add(key(flash));
+    if(flashed.size>120)flashed.delete(flashed.values().next().value);
+    return flash;
+  }
   function wire(brief,paused) {
     const link=$("dispatch"), news=brief.news();
+    const front=priority(news,paused);
+    link.classList.toggle("deskFlash",!!front&&!document.body.classList.contains("studio"));
     link.hidden=!news.length;
     if (!news.length) {link.removeAttribute("href");revision=null;return;}
     // Let fresh reports lead immediately instead of waiting an entire rotation.
@@ -100,7 +121,7 @@
       changed=Date.now();
     }
     if(free)lastLead=lead;
-    const item=news[turn%news.length];
+    const item=front&&free?front:news[turn%news.length];
     measure($("dispatchTitle"),item);
     if (revision===item.source+item.url+item.title) return;
     revision=item.source+item.url+item.title;
@@ -109,5 +130,5 @@
     $("dispatchSource").textContent="World  /  "+item.source+" ↗";
     link.title=item.title;
   }
-  window.NordlReports={measure,reviewed,pick,render,wire};
+  window.NordlReports={priority,measure,reviewed,pick,render,wire};
 })();
