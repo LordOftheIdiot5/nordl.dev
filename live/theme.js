@@ -41,7 +41,9 @@
         tone(t+offset+.5625,n,.021,.025,3.2,-.52);
         tone(t+offset+1.125,n,.009,.04,3.6,.62);
       });
-      for (let beat=0; beat<4; beat++) {
+      // Drop the pulse for a half-phrase and let the harmony open up.
+      if(bar===7||bar===15)tone(t+.75,c[2]+12,.028,.4,4.2,-.18);
+      for (let beat=0; beat<(bar%8===7?0:4); beat++) {
         tone(t+beat*.75,34,.063,.008,.43,0);
         tone(t+beat*.75+.375,88,.009,.012,.29,-.3);
       }
@@ -56,8 +58,11 @@
   }
   let context, gain, buffer, level=.55;
   window.addEventListener("nordl-duck",e=>{
-    level=e.detail?.speaking ? .12 : .55;
-    if(context&&gain&&!button.disabled)gain.gain.setTargetAtTime(level,context.currentTime,level<.55 ? .06 : .38);
+    level=e.detail?.speaking ? .075 : .55;
+    if(context&&gain&&!button.disabled){
+      gain.gain.cancelScheduledValues(context.currentTime);
+      gain.gain.setTargetAtTime(level,context.currentTime,level<.55 ? .045 : 1.05);
+    }
   });
   button.onclick = async () => {
     button.disabled = true;
@@ -99,13 +104,17 @@
 // Rehearsal only. No fallback to a network speech service.
 (() => {
   const b=document.getElementById("narrate"),s=window.speechSynthesis;
-  let enabled=false,utterance,requestedAt=0;
-  const voice=()=>s?.getVoices().find(v=>v.localService===true&&/^en(-|_|$)/i.test(v.lang));
+  let enabled=false,utterance,watchdog,releaseAt=0;
+  // Prefer higher-quality installed voices. Never opt into network speech.
+  const rank=v=>(/natural|enhanced|neural|premium/i.test(v.name||"")?4:0)+
+    (v.lang===navigator.language?2:0)+(v.default?1:0);
+  const voice=()=>s?.getVoices().filter(v=>v.localService===true&&/^en(-|_|$)/i.test(v.lang)).sort((a,b)=>rank(b)-rank(a))[0];
   const duck=speaking=>{
     document.getElementById("tvBand").classList.toggle("speaking",speaking);
     window.dispatchEvent(new CustomEvent("nordl-duck",{detail:{speaking}}));
   };
   function stop(){
+    clearTimeout(watchdog);releaseAt=0;
     if(!utterance)return;
     utterance=null;s.cancel();duck(false);
   }
@@ -149,7 +158,7 @@
     const key=story?storyKey(story):"view|"+(meta.key||normalize(line));
     const prior=heard.get(key),recent=prior&&now<prior.until;
     if(utterance){
-      if(activeKey===key&&now-requestedAt<20000)return;
+      if(activeKey===key)return;
       stop();
     }
     if(recent){
@@ -161,33 +170,52 @@
     // Leave room between sentences. Scene statistics are optional and should
     // never keep up a running commentary on every change in a counter.
     if(!story&&!meta.urgent){
-      if(now-lastEnd<13000||meta.remaining<6500)return;
+      // A routine statistic should not silence the entire next news slot.
+      if(meta.briefing ? now-lastEnd<2300||meta.remaining<1500 : now-lastEnd<13000||meta.remaining<6500)return;
       if(meta.scene!==undefined&&meta.scene===spokenScene)return;
     }
     const v=voice();
     if(!v){update();return;}
     const words=line.replace(/\s+\/\s+/g,". ").replace(/\bISS\b/g,"International Space Station")
-      .replace(/\bAP reports/g,"Associated Press reports").replace(/\bUS\b/g,"U.S.").replace(/\bkm\b/g,"kilometres")
+      .replace(/\bAP\b/g,"Associated Press").replace(/\bUS\b/g,"U.S.").replace(/\bkm\b/g,"kilometres")
       .replace(/\bgCO₂\/kWh/g,"grams of carbon dioxide per kilowatt hour")
+      .replace(/\bCboe\b/gi,"C Bo").replace(/\bUSGS\b/g,"U.S. Geological Survey")
+      .replace(/£(\d+)\b/g,"$1 pounds").replace(/\b(\d+)%/g,"$1 percent")
       .replace(/\bMW\b/g,"megawatts").replace(/\bTWh\b/g,"terawatt hours");
     const u=new SpeechSynthesisUtterance(words);
-    u.voice=v;u.lang=v.lang;u.rate=words.length>104?1.09:1;utterance=u;activeKey=key;
-    u.onstart=()=>{if(utterance===u)duck(true);};
+    u.voice=v;u.lang=v.lang;
+    u.rate=(meta.urgent||story?.status==="Breaking")?1:.96;
+    utterance=u;activeKey=key;
+    // A missing browser callback must not pin the player indefinitely. Allow
+    // startup separately and extend the fail-safe as each word progresses.
+    const guard=ms=>{
+      clearTimeout(watchdog);
+      watchdog=setTimeout(()=>{
+        if(utterance!==u)return;
+        u.onerror();s.cancel();
+      },ms);
+    };
+    const alive=()=>{if(utterance===u)guard(Math.max(60000,words.length*400));};
+    u.onstart=()=>{if(utterance===u)alive();};
+    u.onboundary=alive;
     u.onend=()=>{
       if(utterance!==u)return;
       remember(key,!!confirmed,story?30*60000:meta.ttl||8*60000);
-      spokenScene=meta.scene;lastEnd=performance.now();utterance=null;duck(false);
+      clearTimeout(watchdog);
+      spokenScene=meta.scene;lastEnd=performance.now();releaseAt=lastEnd+650;
+      utterance=null;duck(false);
     };
     u.onerror=()=>{
       if(utterance!==u)return;
-      utterance=null;duck(false);
+      clearTimeout(watchdog);utterance=null;duck(false);
       enabled=false;update();
       b.textContent="Retry voice";
       b.title="Local narration stopped. Select to retry.";
     };
-    requestedAt=now;s.speak(u);
+    duck(true);guard(18000);
+    try{s.speak(u);}catch{u.onerror();}
   }
   window.NordlVoice={cue,stop,get active(){
-    return !!utterance&&performance.now()-requestedAt<20000;
+    return !!utterance||performance.now()<releaseAt;
   }};
 })();

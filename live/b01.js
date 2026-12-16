@@ -903,7 +903,15 @@
   const tvOrder=["world","earth","grid","markets","sea","world","launches","air"];
   let tvPos=0;
   function cueLine(id){
-    let worldLead,line=$("sceneTitle").textContent;
+    const band=$("tvBand"),flag=$("tvFlag");
+    // Hold the lower third through speech and its short tail. A correction or
+    // withdrawal invalidates a spoken report immediately, even during a zoom.
+    if(!paused&&window.NordlVoice?.active&&band.dataset.scene===id){
+      const {headline,title}=band.dataset;
+      if(!headline||NordlWorld.newsroom().some(r=>r.url===headline&&r.title===title&&r.meaning===$("tvWhy").textContent))return;
+      window.NordlVoice.stop();
+    }
+    let worldLead,worldWhy,line=$("sceneTitle").textContent;
     if(id==="report")line=$("reportPlace").textContent;
     else if(id==="world")line=$("focusCopy").querySelector("strong")?.textContent||[$("focusRegion").textContent,$("focusTopic").textContent].join("   /   ");
     else if(id==="earth")line=window.NordlLayers?.quakeLead()||line;
@@ -923,7 +931,7 @@
     const atlas=network(id)&&NordlAtlas.view;
     if(id==="world"){
       const story=NordlWorld.story();
-      if(story)[label,line,worldLead]=story;
+      if(story)[label,line,worldLead,worldWhy]=story;
     }else if(id==="sea"&&atlas?.layer==="hour"&&atlas.rows.length){
       const region=atlas.rows[0];
       label="NOAA  /  Ship observations  ·  "+atlas.when.slice(-9);
@@ -956,18 +964,8 @@
     }else if(front){
       bulletin=front;
     }
-    const band=$("tvBand"),flag=$("tvFlag");
-    let explanation=bulletin?.meaning||bulletin?.why||"";
+    let explanation=bulletin?.meaning||bulletin?.why||(!front&&worldWhy)||"";
     const state=front?.notice?"Source alert":bulletin?.status||"";
-    // A verified, still-current bulletin can finish over a scene transition.
-    // Never hold a withdrawn item over its correction or a new alert.
-    const holding=band.dataset.headline;
-    // Keep an ordinary sentence with its caption while a map refreshes.
-    // Breaking news, corrections and the pause control retain priority.
-    if(!paused&&!front&&!bulletin&&!holding&&id!=="report"&&band.dataset.scene===id&&
-       window.NordlVoice?.active)return;
-    if(!paused&&holding&&window.NordlVoice?.active&&id!=="report"&&!front&&state!=="Breaking"&&
-       NordlWorld.newsroom().some(r=>r.url===holding&&r.title===band.dataset.title&&r.status===band.dataset.bulletin))return;
     band.dataset.scene=id;
     band.dataset.headline=bulletin?.url||"";
     band.dataset.title=bulletin?.title||"";
@@ -983,14 +981,44 @@
       label=[bulletin.place,bulletin.citations.map(c=>c.publisher).join(" + "),
         bulletin.postedAt?bulletin.postedAt.slice(11,19)+" UTC":"Indexed report"].join("   /   ");
       const who=bulletin.citations[0].publisher;
-      const intro=state==="Breaking"?"Breaking news. ":state==="Corroborated"?"Multiple newsrooms report. ":who+" reports. ";
+      const intro=state==="Breaking"?"Breaking news. ":state==="Corroborated"?"Here’s what we can confirm from multiple reports. ":"A report from "+who+". ";
       voice=intro+line+(/[.!?]$/.test(line)?" ":". ")+explanation;
       NordlReports.measure($("tvLine"),bulletin);
+    }else if(!front&&id==="world"){
+      meta.briefing=worldWhy!==undefined;
+      voice=meta.briefing?line+(worldWhy?" "+worldWhy:""):"";
+    }else if(!front&&id==="markets"){
+      const m=market();
+      voice="";
+      if(m?.companies.length){
+        const up=m.companies.filter(c=>c.changePct>0).length;
+        const down=m.companies.filter(c=>c.changePct<0).length;
+        const date=new Date(m.date+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"long",timeZone:"UTC"});
+        label=(m.retained?"Retained close":"Cboe Europe close")+"  /  "+m.date;
+        line=m.companies.length+" listings on Cboe Europe   /   "+up+" up, "+down+" down, "+(m.companies.length-up-down)+" unchanged";
+        explanation="Each listing gets one vote here. A handful of big companies can move an index in a different direction.";
+        voice=(m.retained?"From the last available figures. ":"")+"On "+date+", "+up+" listings rose and "+down+" fell in our Cboe Europe sample. "+explanation;
+        meta.key="breadth|"+m.date+"|"+up+"|"+down;
+      }
+    }else if(!front&&(id==="earth"||id==="report")){
+      const quake=line.match(/^(?:(Stale|Retained) · )?M([\d.]+) (.+?) · USGS /);
+      voice="";
+      if(quake||report){
+        const magnitude=quake?quake[2]:report.q.mag.toFixed(1);
+        const place=quake?quake[3]:report.q.place;
+        if(!quake)line="Magnitude "+magnitude+"   /   "+place;
+        explanation=quake?"Depth and distance help explain why two places can feel very different levels of shaking.":$("reportContext").textContent;
+        const where=place==="earthquake"?"":/^\d+ km /.test(place)?" "+place:" in the area of "+place;
+        voice=(quake?.[1]?"From an earlier reading. ":"")+"The U.S. Geological Survey recorded a magnitude "+magnitude+" earthquake"+where+". "+explanation;
+        meta.key="quake|"+magnitude+"|"+place;
+      }
     }else if(!front&&id==="launches"){
+      voice="";
       const m=NordlLaunches.mission;
       if(orbitSample){
         meta.key="orbit|"+orbitIndex;meta.ttl=10*60000;
-        voice="Based on orbital calculations, "+line;
+        explanation="The map shows a calculated position. The curve traces the satellite’s path over Earth.";
+        voice=line+" "+explanation;
       }else if(m){
         line=m.name+"   /   "+m.summary;
         label=(m.launched?"Archive":"Mission plan")+"   /   "+$("launchTime").textContent;
@@ -1005,19 +1033,26 @@
       const stat=$("netStat").textContent,detail=$("netDetail").textContent;
       if(!atlas){
         const number=stat.match(/^[\d,]+/)?.[0];
-        if(!number)voice="";
+        if(id==="grid"&&label.startsWith("GREAT BRITAIN")){
+          explanation="Carbon intensity tells you how much carbon dioxide is produced for each unit of electricity.";
+          voice="In Great Britain, "+line.replaceAll("   /   ",", ")+". "+explanation;
+        }else if(!number)voice="";
         else if(id==="sea"&&/ ships?$/.test(stat)){
           const cargo=detail.match(/Cargo ([\d,]+)/)?.[1];
-          voice="The regional sample shows "+stat+(cargo?", including "+cargo+" cargo vessels":"")+".";
+          explanation="Coverage varies along the coast. Gaps on the map can mean a lack of reports.";
+          voice="We have positions for "+stat+(cargo?", including "+cargo+" cargo vessels":"")+". "+explanation;
         }else if(id==="sea")voice="The Finnish sample covers "+stat+".";
-        else if(id==="grid"&&stat.endsWith(" MW"))voice="The largest mapped electricity flow is "+stat+".";
+        else if(id==="grid"&&stat.endsWith(" MW")){
+          explanation="These links let one region draw on electricity generated in another.";
+          voice="The largest flow on this map is "+stat+". "+explanation;
+        }
         else if(id==="air"){
           const regions=detail.match(/^(\d+) regions reporting/)?.[1];
-          voice="The sample covers "+stat+(regions?" across "+regions+" regions":detail.includes("Oslo Airport")?" at Oslo Airport":"")+".";
+          explanation=detail.includes("Oslo Airport")?"These are scheduled routes. Actual departure times can change.":"The number of aircraft we see depends on receiver coverage.";
+          voice="The sample covers "+stat+(regions?" across "+regions+" regions":detail.includes("Oslo Airport")?" at Oslo Airport":"")+". "+explanation;
         }
       }
-    }else if(!front&&id==="world"&&!worldLead&&!line.endsWith(".")&&line.includes("   /   ")){
-      voice="";
+
     }
     const detail=$("tvWhy");
     if(detail.textContent!==explanation)detail.textContent=explanation;
@@ -1026,7 +1061,10 @@
     if($("tvLine").textContent!==line){
       $("tvLine").textContent=line;
       $("tvLine").classList.toggle("longCue",line.length>88);
-      if(!STILL)$("tvLine").animate?.([{opacity:.4,transform:"translateX(-12px)"},{opacity:1,transform:"none"}],{duration:320,easing:"ease-out"});
+      if(!STILL){
+        $("tvLine").animate?.([{opacity:.55,transform:"translateY(7px)"},{opacity:1,transform:"none"}],{duration:360,easing:"ease-out"});
+        if(explanation)detail.animate?.([{opacity:.55},{opacity:1}],{duration:480,easing:"ease-out"});
+      }
     }
     band.dataset.script=voice;
     window.NordlVoice?.cue(voice,paused,meta);
@@ -1077,6 +1115,7 @@
   }
   function returnToScene() {
     if (!report) return;
+    if(TV)window.NordlVoice?.stop();
     const r=report, scene=SCENES[idx];
     report=null;
     globeBox.classList.remove("locked");
@@ -1086,8 +1125,10 @@
     $("scene-"+scene.id).classList.add("on");
     $("stage").dataset.scene=scene.id;
     $("sceneKicker").textContent=scene.kicker;
-    $("sceneTitle").textContent=scene.title;tvCue(scene.id);
+    $("sceneTitle").textContent=scene.title;
     if (!paused) started+=performance.now()-r.entered;
+    if(TV&&scene.id==="world")NordlWorld.display(0,false,!paused);
+    tvCue(scene.id);
     sizeGlobe();
     if (scene.id==="earth") drawEarth(new Date(),0);
     if (scene.id==="world") NordlWorld.draw(earth,new Date(),0,STILL);
@@ -1111,20 +1152,21 @@
     globeBox.classList.toggle("locked",Math.abs(delta*(1-f))+Math.abs(earth.lat-lat)<.1);
   }
   function updateProgramme(t) {
+    const waiting=TV&&window.NordlVoice?.active;
     const rows=reports.reviewed(), btn=$("mapReview");
     btn.hidden=!rows.length || !earth?.ready;
     if (!btn.hidden) btn.textContent="Map · M"+rows[0].mag.toFixed(1)+" quake";
     if (report) {
       const {q,entered,auto}=report;
-      if(q.desk) $("nextScene").textContent="Resuming in "+Math.max(0,Math.ceil((18000-t+entered)/1000))+"s";
+      if(q.desk) $("nextScene").textContent=waiting&&t-entered>=18000?"Finishing narration":"Resuming in "+Math.max(0,Math.ceil((18000-t+entered)/1000))+"s";
       if(q.desk){
-        if(!NordlWorld.nextBulletin(q)||t-entered>=18000)returnToScene();
+        if(!NordlWorld.nextBulletin(q)||(!waiting&&t-entered>=18000))returnToScene();
         return;
       }
       const current=rows.find(x=>x.id===q.id);
       if (!current || current.updated!==q.updated || current.mag!==q.mag ||
-          current.lat!==q.lat || current.lon!==q.lon || (auto && t-entered>=18000)) returnToScene();
-    } else if (automatic && !paused && earth?.ready && !document.hidden && scrollY<=45 &&
+          current.lat!==q.lat || current.lon!==q.lon || (auto && !waiting && t-entered>=18000)) returnToScene();
+    } else if (automatic && !waiting && !paused && earth?.ready && !document.hidden && scrollY<=45 &&
                !document.querySelector("dialog[open],.nsm-live[open]")) {
       const q=NordlWorld.nextBulletin()||reports.pick(rows);
       if (q) focusMap(q,true);
@@ -1132,7 +1174,8 @@
     if (!report) reports.wire(webBrief,paused);
     const upcoming=SCENES[following()].title;
     const seconds=ms=>Math.max(0,Math.ceil(ms/1000))+"s";
-    $("nextScene").textContent=report ? (report.auto?"Resuming in "+seconds(18000-t+report.entered):"Map review") :
+    const overtime=report?report.auto&&t-report.entered>=18000:t-started>=DWELL;
+    $("nextScene").textContent=waiting&&overtime?"Finishing narration":report ? (report.auto?"Resuming in "+seconds(18000-t+report.entered):"Map review") :
       paused?"Paused":"Next · "+upcoming+" · "+seconds(DWELL-t+started);
   }
   if (reports) {
@@ -1250,7 +1293,7 @@
       hour = Math.floor(sec / 3600);
       if (data.energy) { run([renderEnergy]); crawlSoon(); }
     }
-    if (sec !== lastSec) { lastSec = sec; if (reports) updateProgramme(t); if (network(SCENES[idx].id)) NordlNetworks.refresh(); if(TV)cueLine($("stage").dataset.scene); if (SCENES[idx].id==="world" && !report) NordlWorld.display(0,false,!paused); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth"){sunText(now);overview();} }
+    if (sec !== lastSec) { lastSec = sec; if (reports) updateProgramme(t); if (network(SCENES[idx].id)) NordlNetworks.refresh(); if (SCENES[idx].id==="world" && !report) NordlWorld.display(0,false,!paused); if(TV)cueLine($("stage").dataset.scene); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth"){sunText(now);overview();} }
     if (!paused && !report) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !(TV&&window.NordlVoice?.active) && !document.querySelector("dialog[open]")) show(following()); }
     const launch = SCENES[idx].id === "launches";
     if (launch && sec !== lastLaunchCheck) {

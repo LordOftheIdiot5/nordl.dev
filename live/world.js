@@ -3,6 +3,7 @@
   "use strict";
   const $=id=>document.getElementById(id), web=document.body.dataset.layout==="fluid";
   const regions={
+    "Bosnia and Herzegovina":[44,18],"Zimbabwe":[-19,30],"Dominica":[15.4,-61.36],
     "Red Sea":[20,39],"Gulf of Aden":[12,48],"Black Sea":[43,34],"Gulf of Guinea":[2,4],"Arabian Sea":[15,65],
     "Persian Gulf":[27,52],"Strait of Hormuz":[26,56],"Strait of Malacca":[4,100],"Suez Canal":[30,32],
     "Panama Canal":[9,-80],"Baltic Sea":[57,19],"Mediterranean":[36,18],"South China Sea":[14,114],"Indian Ocean":[-9,77],
@@ -36,7 +37,7 @@
       // A country mentioned in a story isn't necessarily where it happened.
       // Prefer an explicit geographic phrase and keep ambiguous stories global.
       const named=names.find(n=>new RegExp("\\b(?:in|near|across|outside) (?:the )?(?:[^,.;]{1,32}, )?"+n+"\\b","i").test(r.title));
-      const place=named || (names.length===1 ? names[0] : null);
+      const place=named || (names.length===1 ? names[0] : /^The British government /.test(r.title)?"United Kingdom":null);
       return {...r,old,key:r.citations[0].url,checked:s.retrievedAt,place,at:regions[place],
         recent:!old && r.addedAt && age(r.addedAt)>=0 && age(r.addedAt)<1};
     });
@@ -194,7 +195,7 @@
   let lastStory=-Infinity;
   function nextBulletin(active){
     const current=newsroom().filter(r=>r.corroborated);
-    if(active)return current.find(r=>r.key===active.id && r.citations.map(c=>c.url).join("|")===active.updated);
+    if(active)return current.find(r=>r.key===active.id && r.title===active.item.title && r.meaning===active.item.meaning && r.citations.map(c=>c.url).join("|")===active.updated);
     if(Date.now()-lastStory<30000)return null;
     const item=current.find(r=>r.breaking&&!shown.has(r.key));
     if(!item)return null;
@@ -218,19 +219,19 @@
     if(item.topic==="Spaceflight")return ["Space desk","Explore selected missions and calculated civilian orbits.","./?scene=launches"];
     if(item.topic==="Product announcement")return null;
     const valid=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&age(d)>=0&&age(d)<=7*24;
-    if(["Taiwan","China","Japan","South Korea","Hong Kong","Singapore"].includes(place)){
+    if(place==="Taiwan"&&/\b(?:TSMC|Taiwan Semiconductor)\b/i.test(item.title)){
       const sample=NordlBrief.taiwan(),c=sample?.prices.find(x=>x.code==="2330");
       if(c&&valid(sample.session))return ["Asia · FSC Securities and Futures Bureau / TWSE · "+sample.session,
         "TSMC closed at "+c.close.toLocaleString("en-GB")+" Taiwan dollars.","https://data.gov.tw/en/datasets/11549"];
     }
-    if(["United States","Canada","Mexico"].includes(place)){
+    if(place==="United States"&&/electricity|power grid|power outage/i.test(item.title)){
       const grid=live.data.usgrid,peak=grid?.authorities?.filter(x=>x.coreMarket&&Number.isFinite(x.peakDemandMW)&&x.peakDemandMW>0)
         .sort((a,b)=>b.peakDemandMW-a.peakDemandMW)[0];
       if(peak&&valid(grid.date))return ["North America · US EIA · "+grid.date+" · Preliminary",
         peak.code+" recorded a peak demand of "+peak.peakDemandMW.toLocaleString("en-GB")+" megawatts.",
         "./?scene=grid&layer=usa"];
     }
-    if(["Norway","Sweden","France","Germany","Italy","Spain","Netherlands","Ireland","Portugal","United Kingdom",
+    if(/natural gas|gas storage|gas exports|gas imports/i.test(item.title)&&["Norway","Sweden","France","Germany","Italy","Spain","Netherlands","Ireland","Portugal","United Kingdom",
         "Poland","Belgium","Denmark","Finland","Greece","Hungary","Romania","Ukraine","Switzerland"].includes(place)){
       const eu=live.data.energy?.gasStorage?.countries?.find(x=>x.code==="EU");
       if(valid(eu?.date)&&Number.isFinite(eu.fullPct)&&eu.fullPct>=0&&eu.fullPct<=100)
@@ -293,6 +294,11 @@
     const news=[...newsroom(),...reports()], storms=tracks(), storm=!!storms.length&&(mode||!news.length);
     const list=storm?storms:news;
     const i=list.findIndex(r=>r.key===selected?.key);
+    if(document.body.classList.contains("studio")&&follow&&selected&&window.NordlVoice?.active){
+      const same=list[i];
+      if(same&&same.title===selected.title&&same.meaning===selected.meaning&&same.old===selected.old)return;
+      window.NordlVoice.stop();
+    }
     const lead=(!storm&&news[0]?.desk)?news[0].key:"";
     const newLead=lead&&lead!==lastLead;
     lastLead=lead;
@@ -429,23 +435,33 @@
   $("previousStory").onclick=()=>{pagePaused();display(-1);};
   $("nextStory").onclick=()=>{pagePaused();display(1);};
   $("weatherStory").onclick=()=>{pagePaused();mode=!mode;display();};
+  // Dated reports stay separate from the timed breaking-news desk. Extract
+  // only complete, explicit relationships. Never truncate a quote or a number.
+  function briefing(r){
+    const t=r.title;
+    if(!t||r.old||age(r.day)<0||age(r.day)>48)return null;
+    const vote=t.match(/^The National Assembly of ([^,]{2,36}), [^,]+ region in ([^,]{2,43}), votes \d+[–-]\d+ (?:with [a-z\d]+ absten[ts]ions? )?to elect ([\p{L} .'-]{2,42}) as the new prime minister\b/u);
+    if(vote)return [vote[1]+"’s assembly has elected "+vote[3]+" as prime minister.",
+      "The vote settles who runs the region. Choosing the national government of "+vote[2]+" is a separate process."];
+    const fee=t.match(/^The British government an{2,3}ounces that the £(\d{1,4}) television licence fee will be replaced with a universal £(\d{1,4}) levy on all households, whether they own a television or not\. The new fee, to be brought in from (\d{4}),/);
+    if(fee&&+fee[1]>+fee[2])return ["Britain plans to replace its £"+fee[1]+" TV licence with a £"+fee[2]+" household levy in "+fee[3]+".",
+      "That’s £"+(fee[1]-fee[2])+" less for those paying the full fee today. Households without a television would pay too."];
+    const toll=t.match(/^The death toll from (a [^,]{4,80}),[^.]{0,80}\b(?:increases|rises) to ([a-z\d-]+) following (a [a-z -]+ search)\.$/);
+    if(toll&&r.place)return ["In "+r.place+", the reported death toll from "+toll[1]+" has risen to "+toll[2]+".",
+      "That’s the total reported after "+toll[3]+", including deaths counted earlier."];
+    if(t.length>170||!/[.!?]$/.test(t)||r.topic==="Armed conflicts and attacks")return null;
+    if(/\bvote to elect \d+ members\b/i.test(t))return [t,"Voters are choosing representatives. The result is still to be reported in this briefing."];
+    if(/\bbringing the death toll\b/.test(t))return [t,"The total includes the deaths just reported."];
+    return [t,""];
+  }
   function story(){
     if(!selected||selected.path||selected.old)return null;
-    const ageMs=performance.now()-start;
-    // A desk explanation owns the remainder of this scene. A regional
-    // figure cannot interrupt the narrator in the middle of a sentence.
-    const related=!selected.desk&&ageMs>=13500&&regional(selected);
-    if(related)return ["Regional data  /  "+related[0],related[1]];
-    if(selected.desk){
-      if(ageMs>=9000)return [selected.place+"  /  Context",selected.meaning,selected,true];
-      return [selected.status+"  /  "+selected.citations[0].publisher,selected.title,selected];
-    }
-    // Only read a complete sentence that fits this scene, with the original
-    // adapted report, attribution, source links and publication date on screen.
-    if(!selected.title||selected.title.length>170||age(selected.day)>48)return null;
-    return ["World briefing  /  "+selected.day,selected.title];
+    if(selected.desk)return [selected.status+"  /  "+selected.citations[0].publisher,selected.title,selected];
+    const pair=briefing(selected);
+    if(!pair)return null;
+    return ["World briefing  /  "+selected.citations[0].publisher+"  /  "+selected.day,pair[0],null,pair[1]];
   }
-  window.NordlWorld={regional,story,direct,enter,leave,draw,display,reports,newsroom,nextBulletin,bulletin};
+  window.NordlWorld={regional,briefing,story,direct,enter,leave,draw,display,reports,newsroom,nextBulletin,bulletin};
 })();
 
 /* Nothing connects to YouTube until the viewer chooses a player. */

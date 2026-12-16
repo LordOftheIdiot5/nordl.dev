@@ -115,6 +115,8 @@
   function priority(news,paused){
     const now=Date.now();
     if(paused){flash=null;return;}
+    // Do not mark the next alert as shown while the presenter is busy.
+    if(window.NordlVoice?.active)return;
     const live=news.filter(x=>x.priority&&x.postedAt&&Date.parse(x.postedAt)<=now&&now-Date.parse(x.postedAt)<=120000)
       .sort((a,b)=>Number(!!a.notice)-Number(!!b.notice)||Date.parse(b.postedAt)-Date.parse(a.postedAt));
     const key=x=>x.notice?x.url:x.place+"|"+x.title;
