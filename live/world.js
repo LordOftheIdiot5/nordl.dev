@@ -410,11 +410,13 @@
   function story(){
     if(!selected||selected.path||selected.old)return null;
     const ageMs=performance.now()-start;
-    const related=ageMs>=13500&&regional(selected);
+    // A desk explanation owns the remainder of this scene. A regional
+    // figure cannot interrupt the narrator in the middle of a sentence.
+    const related=!selected.desk&&ageMs>=13500&&regional(selected);
     if(related)return ["Regional data  /  "+related[0],related[1]];
     if(selected.desk){
       if(ageMs>=9000)return [selected.place+"  /  Context",selected.meaning];
-      return [selected.status+"  /  "+selected.citations[0].publisher,selected.title];
+      return [selected.status+"  /  "+selected.citations[0].publisher,selected.title,selected];
     }
     // Only read a complete sentence that fits this scene, with the original
     // adapted report, attribution, source links and publication date on screen.

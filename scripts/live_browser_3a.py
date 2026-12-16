@@ -385,6 +385,17 @@ def test_browser(docs, shots):
         page.wait_for_function("document.querySelectorAll('#areaBoard button').length===6")
         assert page.evaluate("document.documentElement.scrollHeight<=1080")
         assert page.evaluate("document.querySelector('#netSource').getBoundingClientRect().bottom<=document.querySelector('#tvBand').getBoundingClientRect().top")
+        # Check the news caption and voice controls against the live grid.
+        page.evaluate("NordlLive.show(NordlLive.scenes.findIndex(s=>s.id==='grid'))")
+        page.wait_for_selector("#scene-grid.on")
+        assert page.evaluate("""()=>{
+          const band=document.querySelector('#tvBand').getBoundingClientRect();
+          const btn=document.querySelector('#narrate').getBoundingClientRect();
+          return document.documentElement.scrollHeight<=1080&&band.bottom<=document.querySelector('.crawl').getBoundingClientRect().top+.5&&
+            document.querySelector('#netSource').getBoundingClientRect().bottom<=band.top&&
+            document.elementFromPoint(btn.x+btn.width/2,btn.y+btn.height/2)?.id==='narrate';
+        }""")
+        page.evaluate("NordlLive.show(8)")
         # The press frame advances while ship and grid timestamps remain unchanged.
         pulse=dict(second,decision="",reportOnly=True,summary="A vessel ran aground in Japan",topic="Maritime",
                    publisher="The Independent",url="https://bsky.app/profile/the-independent.com/post/3klavmfcrpt26",
