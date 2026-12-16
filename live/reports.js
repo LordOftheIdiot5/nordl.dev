@@ -58,6 +58,34 @@
   }
   let turn=0, changed=0;
   let lastLead="";
+  // Measure only a rendered, visible headline carrying an original post time.
+  // Never substitute discovery/index time. Samples stay in this tab.
+  const timings=new Map(),pending=new WeakMap();
+  function measure(element,item){
+    const stamp=item.postedAt||(item.citations?.[0]&&NordlWorld.direct(item.citations[0])?item.indexed:null);
+    const start=Date.parse(stamp);
+    if(!Number.isFinite(start)||timings.has(item.url)||!item.url||pending.has(element))return;
+    const url=item.url,title=item.title;
+    pending.set(element,url);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      pending.delete(element);
+      const rect=element.getBoundingClientRect();
+      if(timings.has(url)||document.hidden||!element.textContent.includes(title)||!rect.width||!rect.height||
+        rect.bottom<=0||rect.top>=innerHeight||rect.left>=innerWidth||rect.right<=0||
+        getComputedStyle(element).visibility!=="visible"||document.querySelector("dialog[open]"))return;
+      const seen=Date.now(),seconds=Math.ceil((seen-start)/1000);
+      if(seconds<0)return;
+      const inSession=start>=performance.timeOrigin;
+      timings.set(url,{seconds,inSession,stamp,seen});
+      if(timings.size>100)timings.delete(timings.keys().next().value);
+      const values=[...timings.values()].filter(r=>r.inSession);
+      const text=values.length?"Post to screen · Latest "+values.at(-1).seconds+" s · "+
+        values.filter(r=>r.seconds<=120).length+" of "+values.length+" within 2 min this session":
+        "Already posted when this tab opened · "+seconds+" s old at first display";
+      $("screenDelay").textContent=text;
+      $("screenDelay").title="Direct newsroom posts only. Includes verification, rotation and time off screen.";
+    }));
+  }
   function wire(brief,paused) {
     const link=$("dispatch"), news=brief.news();
     link.hidden=!news.length;
@@ -73,6 +101,7 @@
     }
     if(free)lastLead=lead;
     const item=news[turn%news.length];
+    measure($("dispatchTitle"),item);
     if (revision===item.source+item.url+item.title) return;
     revision=item.source+item.url+item.title;
     link.href=item.url;
@@ -80,5 +109,5 @@
     $("dispatchSource").textContent="World  /  "+item.source+" ↗";
     link.title=item.title;
   }
-  window.NordlReports={reviewed,pick,render,wire};
+  window.NordlReports={measure,reviewed,pick,render,wire};
 })();

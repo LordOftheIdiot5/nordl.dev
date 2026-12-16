@@ -31,7 +31,7 @@ export function extractor(countries){
   const names=[...new Set([...countries,...Object.keys(aliases)])].sort((a,b)=>b.length-a.length);
   const region=new RegExp("\\b("+names.map(n=>n.replaceAll(".","\\.")).join("|")+")(?=\\s|[.,’':;]|$)","g");
   return function fact(text){
-    if(/\b(?:not|no|denied|denies|averted|despite|planned|threatens?|fears?|could|expected|reportedly|potential|alleged|allegedly|threat|awaits?|claims?|false|hoax|drill|simulation|if|after reports|last|yesterday|ago|months?|years?|anniversary|revisits?|previously|before|during the trial|trial over|202\d)\b|[?"“”]/i.test(text))return null;
+    if(/\b(?:never|didn['’]t|hasn['’]t|wasn['’]t|isn['’]t|weren['’]t|haven['’]t|not|no|denied|denies|averted|despite|planned|threatens?|fears?|could|expected|reportedly|potential|alleged|allegedly|threat|awaits?|claims?|false|hoax|drill|simulation|if|after reports|last|yesterday|ago|months?|years?|anniversary|revisits?|previously|before|during the trial|trial over|202\d)\b|[?"“”]/i.test(text))return null;
     const clause=text.split(/(?:[.!?] (?=[A-Z])|; | — |\shttps?:\/\/)/)[0].replace(/^the /i,"");
     const matches=[...clause.matchAll(region)].map(m=>m[1]);
     const areas=new Set(matches.map(n=>aliases[n]||n));
@@ -61,6 +61,11 @@ export function extractor(countries){
     // developing strip only. Never corroborate a local outage by country.
     if(!/\b(?:may|might|would|should|risk|warning|warns?|possible|planned|set to|will|due to start|unlikely|staged|test|lifted|averted|prevented|avoided|reopened|ends?|restored|unverified|unconfirmed|disputed|accused|denied|refutes?|amid|fear|despite|near|denies|after|about|as if)\b/i.test(clause)){
       const actions=[
+        ["Transport disruption",/\b(?:port|harbou?r) (?:was |is |has been )closed to (?:all )?(?:shipping|vessel traffic)\b/i,"A port closed to shipping in "],
+        ["Transport disruption",/\b(?:rail|railway|railroad|train) (?:traffic|services?) (?:was |is |has been |have been |were |are )halted\b/i,"Rail traffic was halted in "],
+        ["Industrial fire",/\bfire (?:broke|breaks) out (?:at|inside) (?:a |an |the )?(?:gas terminal|oil depot|battery plant|power plant|substation)\b/i,"A fire was reported at an energy facility in "],
+        ["Power outages",/\b(?:grid failure|grid outage) (?:has )?(?:left|leaves|cut off) [^,.;]{1,30} without (?:electricity|power)\b/i,"A grid failure disrupted power in "],
+        ["Flooding",/\b(?:floods?|flooding) (?:have |has )?(?:forced|prompted) (?:the )?closure of (?:a |the )?(?:roads?|railways?|airports?)\b/i,"Flooding disrupted transport in "],
         ["Power outages",/\b(?:power cut|blackout|power outage|electricity outage) (?:has )?(?:hit|hits|disrupted|disrupts|struck|affected|affects)\b/i,"Electricity disruption reported in "],
         ["Industrial fire",/\b(?:power (?:plant|station)|electrical substation|oil refinery) (?:has )?(?:caught|catches) fire\b/i,"A fire was reported at an energy facility in "],
         ["Transport disruption",/\b(?:port|harbou?r) (?:has |temporarily )?(?:suspended|suspends|halted|halts) (?:all )?(?:shipping|operations|vessel traffic)\b/i,"A port suspended operations in "],

@@ -54,7 +54,11 @@
     }
     return loop;
   }
-  let context, gain, buffer;
+  let context, gain, buffer, level=.55;
+  window.addEventListener("nordl-duck",e=>{
+    level=e.detail?.speaking ? .12 : .55;
+    if(context&&gain&&!button.disabled)gain.gain.setTargetAtTime(level,context.currentTime,level<.55 ? .06 : .38);
+  });
   button.onclick = async () => {
     button.disabled = true;
     button.setAttribute("aria-busy","true");
@@ -75,7 +79,7 @@
         gain.gain.value = 0;
         source.connect(gain).connect(context.destination);
         source.start();
-        gain.gain.setTargetAtTime(.55,context.currentTime,.35);
+        gain.gain.setTargetAtTime(level,context.currentTime,.35);
       }
     } catch {
       if (context) await context.close().catch(()=>{});
@@ -90,4 +94,46 @@
       button.disabled = button.title === "Audio unavailable in this browser";
     }
   };
+})();
+
+// Rehearsal only. No fallback to a network speech service.
+(() => {
+  const b=document.getElementById("narrate"),s=window.speechSynthesis;
+  let enabled=false,utterance,last="";
+  const voice=()=>s?.getVoices().find(v=>v.localService===true&&/^en(-|_|$)/i.test(v.lang));
+  const duck=speaking=>window.dispatchEvent(new CustomEvent("nordl-duck",{detail:{speaking}}));
+  function stop(){
+    if(!utterance)return;
+    utterance=null;s.cancel();duck(false);
+  }
+  function update(){
+    b.disabled=!voice()||!window.SpeechSynthesisUtterance;
+    if(b.disabled){enabled=false;stop();}
+    b.textContent=b.disabled?"No local voice":enabled?"AI voice on":"AI voice";
+    b.title=b.disabled?"Install a local English voice to rehearse narration":"AI-generated English narration on this device";
+    b.setAttribute("aria-pressed",String(enabled));
+  }
+  function cue(line,paused){
+    if(b.hidden){
+      b.hidden=false;update();
+      s?.addEventListener("voiceschanged",update);
+      document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
+      window.addEventListener("pagehide",stop);
+      b.onclick=()=>{
+        enabled=!enabled;last="";update();stop();
+        if(enabled)cue(document.getElementById("tvLine").textContent,false);
+      };
+    }
+    if(!enabled||paused||document.hidden||!line){stop();last="";return;}
+    if(line===last)return;
+    stop();last=line;
+    const v=voice();
+    if(!v){update();return;}
+    const u=new SpeechSynthesisUtterance(line.replaceAll("   /   ",". "));
+    u.voice=v;u.lang=v.lang;u.rate=1;utterance=u;
+    u.onstart=()=>{if(utterance===u)duck(true);};
+    u.onend=u.onerror=()=>{if(utterance===u){utterance=null;duck(false);}};
+    s.speak(u);
+  }
+  window.NordlVoice={cue,stop};
 })();

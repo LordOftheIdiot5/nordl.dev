@@ -46,6 +46,7 @@
   if (STILL) document.body.classList.add("still");
   const E = "https://energy.nordl.dev/data/", S = "https://stocks.nordl.dev/data/";
   const FEEDS = {energy: E + "energy.json", fingrid: E + "fingrid-v1.json", fingrid2: E + "fingrid-v2.json", econ: S + "economic-feeds.json", cboe: S + "cboe-eod-closes-v1.json", listings: S + "listing-coverage-v1.json"};
+  if(webBrief)FEEDS.usgrid=E+"us-grid-v1.json";
   const data = {}, meta = {};
   const stamp = t => typeof t === "string" && /(?:Z|[+-]\d\d:\d\d)$/.test(t) &&
     Number.isFinite(Date.parse(t)) && Date.parse(t) <= Date.now() + 60000;
@@ -91,6 +92,20 @@
 
   /* ---------- data ---------- */
   function validateFeed(k, next) {
+    if(k==="usgrid"){
+      const day=Date.parse(next.date+"T00:00:00Z");
+      const codes=new Set(["CISO","ERCO","NYIS","PJM","ISNE","MISO","SWPP"]);
+      if(next.schemaVersion!==1||!next.source?.includes("EIA-930")||!stamp(next.retrievedAt)||
+        !Number.isFinite(day)||day+86400000>Date.now()||next.date<data.usgrid?.date||
+        Date.parse(next.retrievedAt)<Date.parse(data.usgrid?.retrievedAt))throw Error("Invalid US grid date");
+      for(const row of next.authorities.filter(a=>a.coreMarket)){
+        const end=Date.parse(row.peakHourEndingUtc);
+        if(!codes.delete(row.code)||row.date!==next.date||row.hours!==24||!(end>day&&end<=day+86400000)||
+          !fin(row.peakDemandMW)||row.peakDemandMW<=0||row.peakDemandMW>1000000)throw Error("Invalid regional peak");
+      }
+      if(codes.size)throw Error("Incomplete US grid day");
+      return;
+    }
     if (k === "cboe") {
       if (!closingRows(next).length || next.session < data.cboe?.session ||
           (next.session === data.cboe?.session && Date.parse(next.generated) < Date.parse(data.cboe.generated)))
@@ -139,7 +154,7 @@
     finally { clearTimeout(timer); }
   }
   // Each feed renders as soon as it arrives; a slow or failed feed holds up nothing else.
-  const RENDERS = {energy: () => [renderEnergy], fingrid: () => [renderFinland], fingrid2: () => [renderFinland],
+  const RENDERS = {usgrid:()=>[], energy: () => [renderEnergy], fingrid: () => [renderFinland], fingrid2: () => [renderFinland],
     econ: () => [renderCommodities], cboe: () => [renderMarkets, renderEarthPanel], listings: () => [renderMarkets, renderEarthPanel]};
   let crawlTimer = 0, lastRefresh = 0, pending;
   function crawlSoon() { clearTimeout(crawlTimer); crawlTimer = setTimeout(() => { try { renderCrawl(); } catch (e) { console.error(e); } }, 400); }
@@ -764,7 +779,9 @@
     else if(id==="launches"&&$("launchName").textContent)line=$("launchName").textContent+"   /   "+$("launchTime").textContent;
     else if(id==="markets"&&$("leadFact").textContent)line=$("leadFact").textContent;
     let label=id==="report"?$("reportLabel").textContent:"NORDL   /   "+$("sceneKicker").textContent;
-    if(id==="grid"){
+    if(network(id)&&NordlAtlas.view){
+      label=NordlAtlas.view.title;line=NordlAtlas.view.caption;
+    }else if(id==="grid"){
       const gb=webBrief.gbGrid();
       if(gb&&!gb.retained&&Math.floor((performance.now()-started)/7000)%2===1){
         label="GREAT BRITAIN   /   NESO · "+gb.from.slice(11,16)+"–"+gb.to.slice(11,16)+" UTC";
@@ -778,10 +795,15 @@
         label=(r.corroborated?"Breaking":"Reported")+"   /   "+r.citations[0].publisher+
           (NordlWorld.direct(r.citations[0])?" · Posted ":" · Indexed ")+r.indexed.slice(11,16)+" UTC";
         line=r.title;
+        NordlReports.measure($("tvLine"),r);
       }
     }
     if($("tvLabel").textContent!==label)$("tvLabel").textContent=label;
-    if($("tvLine").textContent!==line)$("tvLine").textContent=line;
+    if($("tvLine").textContent!==line){
+      $("tvLine").textContent=line;
+      if(!STILL)$("tvLine").animate?.([{opacity:.4,transform:"translateX(-12px)"},{opacity:1,transform:"none"}],{duration:320,easing:"ease-out"});
+    }
+    window.NordlVoice?.cue(line,paused);
   }
   function tvCue(id){
     if(!TV)return;
@@ -935,7 +957,6 @@
     $("stage").dataset.scene = s.id; $("sceneKicker").textContent = s.kicker; $("sceneTitle").textContent = grouped&&s.id==="markets"?"World markets":s.title;
     [...dots.children].forEach((d, k) => { d.className = k < idx ? "done" : ""; d.firstChild.style.width = "0"; });
     [...dots.querySelectorAll("button")].forEach((b,k) => b.setAttribute("aria-current", String(k === idx)));
-    tvCue(s.id);
     if (s.id !== "launches" && !$("missionCalendar").hidden) {
       $("missionCalendar").hidden=true;
       $("launchList").hidden=false;
@@ -954,6 +975,7 @@
       NordlWorld.enter(earth,!paused,()=>{ if (!paused) $("pause").click(); });
       sizeGlobe();
     }
+    tvCue(s.id);
     renderCrawl();
     if (s.id === "markets") run([renderMarkets]);
     if (s.id === "energy" && data.energy) run([renderEnergy, renderFinland]);
@@ -969,7 +991,7 @@
   }
   $("prev").onclick = () => manual(idx - 1);
   $("next").onclick = () => manual(idx + 1);
-  $("pause").onclick = () => { returnToScene(); paused = !paused; if (paused) pausedAt = performance.now(); else started += performance.now() - pausedAt; $("pause").textContent = paused ? "▶︎" : "❚❚"; $("pause").setAttribute("aria-label", paused ? "Resume rotation" : "Pause rotation"); };
+  $("pause").onclick = () => { returnToScene(); paused = !paused; if(paused)window.NordlVoice?.stop(); if (paused) pausedAt = performance.now(); else started += performance.now() - pausedAt; $("pause").textContent = paused ? "▶︎" : "❚❚"; $("pause").setAttribute("aria-label", paused ? "Resume rotation" : "Pause rotation"); };
   addEventListener("keydown", e => {
     if($("glView")?.open)return;
     if (e.defaultPrevented || e.target.closest?.("button, input, select, textarea, dialog, a") || document.querySelector("dialog[open]")) return;

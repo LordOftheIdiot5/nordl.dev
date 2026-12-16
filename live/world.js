@@ -133,6 +133,7 @@
   function bulletin(item){
     $("reportLabel").textContent="Breaking · "+item.topic;
     $("reportPlace").textContent=item.title;
+    NordlReports.measure($("reportPlace"),item);
     $("reportWhen").textContent=item.place+" · Regional view · "+(direct(item.citations[0])?"Posted ":"Indexed ")+utc(item.indexed);
     $("reportContext").textContent=item.meaning;
     const links=$("newsProof");links.replaceChildren();
@@ -222,6 +223,7 @@
       const title=document.createElement("strong");title.textContent=r.title;
       const explanation=document.createElement("span");explanation.textContent=r.meaning;
       $("focusCopy").replaceChildren(title,explanation);
+      NordlReports.measure(title,r);
       for(const c of r.citations)link(links,c.publisher+" ↗",c.url);
       deskCredit(credit,r.citations);
       return;

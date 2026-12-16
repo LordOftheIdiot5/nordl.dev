@@ -131,7 +131,7 @@
     // Give both desks a turn even during a run of statements from one publisher.
     const second=list.findIndex(r=>r.k!==list[0].k);
     if (second>1) list.splice(1,0,...list.splice(second,1));
-    const lead=NordlWorld.newsroom().map(r=>({priority:true,title:r.title,url:r.url,
+    const lead=NordlWorld.newsroom().map(r=>({priority:true,postedAt:NordlWorld.direct(r.citations[0])?r.indexed:null,title:r.title,url:r.url,
       source:(r.corroborated?"Breaking":"Reported")+" · Nordl via "+r.citations.map(c=>c.publisher).join(" + ")+(NordlWorld.direct(r.citations[0])?" · Posted ":" · Indexed ")+time(r.indexed)}));
     // Topic-only links stay in the reading panel. The programme carries
     // actual event descriptions, with the originating publisher and clock.
@@ -259,6 +259,14 @@
   }
   // Refresh only the two fast layers. A slow Pages refresh cannot replace newer signals.
   const fastURL="https://nordl-live-desk.gauchovidar.workers.dev/v1/live";
+  let marine=null;
+  function acceptOcean(x,at){
+    if(x&&x.source==="NOAA NDBC"&&Number.isSafeInteger(x.from)&&Number.isSafeInteger(x.through)&&
+      x.through<=at&&x.through>=(marine?.through||0)&&x.through-x.from>=10800000&&x.through-x.from<14400000&&
+      Array.isArray(x.cells)&&x.cells.length&&x.cells.length<=4500&&x.cells.every(p=>Array.isArray(p)&&p.length===4&&
+        p.every(Number.isSafeInteger)&&Math.abs(p[0])<90&&Math.abs(p[1])<180&&p[2]>0&&p[2]<=8000&&p[3]>=x.from&&p[3]<=x.through))marine=x;
+  }
+  const shipWeather=()=>marine&&Date.now()-marine.through<7200000?marine:null;
   let air=null,regional=null,ferries=[],brisbane=[],toulon=[],britain=null;
   function gridSample(g,at){
     if(!g||g.source!=="NESO"||!Number.isSafeInteger(g.checkedAt)||g.checkedAt>at||
@@ -304,6 +312,7 @@
         v.queensland.every(p=>good(p,-26.5,-28.1,152.7,153.7)&&p[3]===10)?v.queensland:[];
       toulon=Array.isArray(v.provence)&&v.provence.length<=150&&
         v.provence.every(p=>good(p,43.15,43.02,5.85,6.01)&&p[3]===11)?v.provence:[];
+      acceptOcean(v.marineWeather,v.at);
       if(gridSample(v.britain,v.at)&&(!britain||v.britain.to>=britain.to))britain=v.britain;
       const f=v.flightSamples;
       regional=f?.source==="FlyItalyADSB"&&Array.isArray(f.areas)&&f.areas.length<=24&&
@@ -366,7 +375,7 @@
     setInterval(poll,20000);
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll();});
   }
-  window.NordlBrief={meta,feeds,names,news,start,liveShips,liveAir,gbGrid,renderCalendar,renderSignals,
+  window.NordlBrief={meta,feeds,names,news,start,liveShips,liveAir,gbGrid,shipWeather,renderCalendar,renderSignals,
     async refresh() {
       await Promise.all(names.map(load));
       const fresh = name => retained(name) ? null : feeds[name];

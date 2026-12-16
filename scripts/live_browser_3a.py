@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 ORIGIN = "https://nordl.dev/"
 URLS = ([ORIGIN + "data/live/" + n + ".json" for n in ("earthquakes","natural-events","space-weather","satellites")] +
         ["https://energy.nordl.dev/data/" + n + ".json" for n in ("fingrid-v1","fingrid-v2","energy")] +
-        ["https://stocks.nordl.dev/data/" + n + ".json" for n in ("economic-feeds","cboe-eod-closes-v1","listing-coverage-v1")])
+        ["https://stocks.nordl.dev/data/" + n + ".json" for n in ("economic-feeds","cboe-eod-closes-v1","listing-coverage-v1")] +
+        ["https://energy.nordl.dev/data/us-grid-v1.json"])
 
 
 SHARED = {k:ORIGIN+"data/live/"+k+".json" for k in live_shared.SOURCES}
@@ -69,7 +70,7 @@ def test_browser(docs, shots):
                 }""")
             fixed = width == 1920
             page.goto(ORIGIN+"live/?motion=0&scene=earth"+("&obs=1" if fixed else ""))
-            page.wait_for_function("window.NordlLive && Object.keys(NordlLive.meta).length===6 && Object.keys(NordlLayers.meta).length===4",timeout=15000)
+            page.wait_for_function("window.NordlLive && Object.keys(NordlLive.meta).length===(document.body.classList.contains('obs')?6:7) && Object.keys(NordlLayers.meta).length===4",timeout=15000)
             assert page.evaluate("Object.values({...NordlLive.meta,...NordlLayers.meta}).every(m=>m.ok)"), page.evaluate("NordlLive.meta")
             assert page.evaluate("NordlLive.status().every(s=>s.cards.every(id=>document.getElementById(id)))")
             scenes = ["earth","energy","markets","commodities","launches"]
@@ -399,6 +400,9 @@ def test_browser(docs, shots):
         snap["britain"]={"source":"NESO","from":stamp_gb(end-1800000),"to":stamp_gb(end),
                          "actual":126,"forecast":104,"checkedAt":now,
                          "mix":dict(wind=50,solar=5,hydro=2,biomass=3,coal=0,gas=15,nuclear=14,imports=10,other=1)}
+        hour=now//3600000*3600000
+        snap["marineWeather"]={"source":"NOAA NDBC","from":hour-10800000,"through":now,
+                               "cells":[[21,-79,10,hour],[35,123,6,hour-3600000]]}
         snap["provence"]=[[43.11,5.93,now-1300,11]]
         snap["international"]=dict(total=22,count=2,items=snap["press"]["items"])
         snap.update(at=now+10,aircraft=None,boats=[],queensland=[[-27.5,153.12,now-1100,10]],
@@ -422,9 +426,19 @@ def test_browser(docs, shots):
         assert "Translink" in page.locator("#netSource").inner_text()
         assert "Fintraffic" not in page.locator("#netSource").inner_text()
         assert "27.5° S" in page.locator("#netRows").inner_text()
+        assert "OpenStreetMap" in page.locator("#netSource").inner_text()
+        page.click('[data-mode="ocean"]')
+        assert page.locator("#atlasPanel h2").text_content()=="16 reports · 2 cells"
+        page.click('[data-mode="ports"]')
+        assert page.evaluate("NordlAtlas.view.points.length>1000")
+        page.click('[data-mode="main"]')
         page.evaluate("NordlLive.show(6)")
         assert "50.0%" in page.locator("#gbBars").inner_text()
         assert "126" in page.locator("#gbIntensity").inner_text()
+        for key in ["usa","mix","gas","hydro","plants"]:
+            page.click(f'[data-mode="{key}"]')
+            assert page.locator(".atlasRows button").count()>=1, key
+        page.click('[data-mode="main"]')
         assert page.locator("#areaBoard").is_hidden()
         page.evaluate("NordlLive.show(0); NordlLive.show(8)")
         assert page.locator("#mapArea").input_value()==""
