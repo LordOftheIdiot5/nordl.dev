@@ -247,7 +247,7 @@
     return true;
   }
   function tour(ms){
-    if(!tv()||scene==="air"||ms<10400)return;
+    if(!tv()||scene==="air"||ms<10400||window.NordlVoice?.active)return;
     if(turned){
       if(!document.body.classList.contains("still")&&scene==="sea"&&layer==="hour"&&ms>=15200&&chosen<0&&view?.rows[0]?.value){
         chosen=0;signature=null;refresh();

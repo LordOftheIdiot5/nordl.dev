@@ -629,7 +629,10 @@ def test_browser(docs, shots):
         spoken=voice_page.evaluate("""()=>{
           const story={place:"Spain",title:"A port suspended operations",status:"Reported",citations:[{publisher:"One"}]};
           const say=(item=story)=>NordlVoice.cue(item.title+". Affected sailings are uncertain.",false,{story:item});
-          say();document.querySelector("#narrate").click();
+          NordlVoice.cue("Too late to start",false,{remaining:1200});
+          document.querySelector("#narrate").click();
+          if(lines.length)throw Error("Late cue");
+          say();
           if(!u.voice.localService)throw Error("Non-local voice");
           say();u.onend();
           NordlVoice.cue("A chart",false,{urgent:true});u.onend();
