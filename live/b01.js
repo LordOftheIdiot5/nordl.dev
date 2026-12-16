@@ -25,7 +25,7 @@
     feeds:webBrief?["world-reports","news-desk","natural-events"]:["natural-events"],cards:["worldFocus"]});
   const network=id=>["grid","air","sea"].includes(id);
   if (webBrief) {
-    for (const [id,title,feed] of [["grid","Electricity flows","energy"],["air","Oslo flight routes","oslo-flights"],["sea","Baltic shipping","baltic-ships"]]){
+    for (const [id,title,feed] of [["grid","Electricity flows","energy"],["air","Air traffic","oslo-flights"],["sea","Nordic shipping","baltic-ships"]]){
       LIBRARY.push({id,title,kicker:"MAP",feeds:[feed],cards:["netStat","netRows"]});
     }
     LIBRARY.find(s=>s.id==="launches").feeds.push("launch-schedule","launch-plans");
@@ -283,6 +283,7 @@
     earth.draw(now);
     const k = earth.pxScale || 1;
     if (window.NordlLayers) { try { NordlLayers.draw(earth, now); } catch (e) { console.error(e); } }
+    if(grouped)NordlNetworks.overview(earth,now);
     const kept = [], edge = earth.canvas.width / k;
     for (const m of exchangeMarks) {
       const p = earth.project(m.at[0], m.at[1]);
@@ -721,9 +722,9 @@
     const top=(g?.flows||[]).filter(r=>fin(r.mw)&&r.mw>0).sort((a,b)=>b.mw-a.mw)[0];
     text("pulsePower",top?Math.round(top.mw).toLocaleString("en-GB")+" MW":"—");
     text("pulsePowerNote",top?top.from+" → "+top.to+" · "+g.checkedAt.slice(5,16).replace("T"," ")+" UTC":"Awaiting grid data");
-    const ship=webBrief.liveShips();
+    const ship=webBrief.liveShips(),west=ship.some(p=>p[3]===9);
     text("pulseSea",ship.length?ship.length+" ships":"Baltic AIS");
-    text("pulseSeaNote",ship.length?"Near Finland · Last 5 min":"See grouped observations");
+    text("pulseSeaNote",ship.length?(west?"Nordic waters · Last 5 min":"Near Finland · Last 5 min"):"See grouped observations");
     const next=NordlLaunches.ticker().find(m=>m[2].includes("target"));
     text("pulseSpace",next?.[0]||"Missions");
     text("pulseSpaceNote",next?.[1]||"View launch calendar");
@@ -746,6 +747,9 @@
     details("spaceDetails","Space weather",[$("swPanel")]);
     side.append($("earthSrc"));
     $("glance").hidden=false;
+    $("globeTraffic").hidden=false;
+    $("airCount").onclick=()=>manual(sceneIndex("air"));
+    $("shipCount").onclick=()=>manual(sceneIndex("sea"));
     for(const b of $("glance").querySelectorAll("button"))b.onclick=()=>manual(sceneIndex(b.dataset.to));
   }
   const rundown=["world","earth","markets","grid","sea","launches","energy","air","commodities"];
@@ -754,11 +758,22 @@
   function cueLine(id){
     let line=$("sceneTitle").textContent;
     if(id==="report")line=$("reportPlace").textContent;
-    else if(id==="world")line=[$("focusRegion").textContent,$("focusTopic").textContent].join("   /   ");
+    else if(id==="world")line=$("focusCopy").querySelector("strong")?.textContent||[$("focusRegion").textContent,$("focusTopic").textContent].join("   /   ");
     else if(id==="earth")line=window.NordlLayers?.quakeLead()||line;
     else if(network(id)&&$("netStat").textContent)line=$("netStat").textContent+"   /   "+$("netDetail").textContent;
     else if(id==="launches"&&$("launchName").textContent)line=$("launchName").textContent+"   /   "+$("launchTime").textContent;
     else if(id==="markets"&&$("leadFact").textContent)line=$("leadFact").textContent;
+    let label=id==="report"?$("reportLabel").textContent:"NORDL   /   "+$("sceneKicker").textContent;
+    if(id!=="report"&&id!=="world"&&!paused&&Math.floor(Date.now()/1000)%24<9){
+      const news=NordlWorld.newsroom().slice(0,4);
+      const r=news[Math.floor(Date.now()/24000)%news.length];
+      if(r){
+        label=(r.corroborated?"Breaking":"Reported")+"   /   "+r.citations[0].publisher+
+          (NordlWorld.direct(r.citations[0])?" · Posted ":" · Indexed ")+r.indexed.slice(11,16)+" UTC";
+        line=r.title;
+      }
+    }
+    if($("tvLabel").textContent!==label)$("tvLabel").textContent=label;
     if($("tvLine").textContent!==line)$("tvLine").textContent=line;
   }
   function tvCue(id){
@@ -767,7 +782,6 @@
     $("cue").textContent="UP NEXT   /   "+q.title;
     $("tvBand").hidden=false;
     cueLine(id);
-    $("tvLabel").textContent=id==="report"?$("reportLabel").textContent:"NORDL   /   "+$("sceneKicker").textContent;
   }
   function following(){
     if(TV)return sceneIndex(tvOrder[(tvPos+1)%tvOrder.length]);

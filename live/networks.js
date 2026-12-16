@@ -45,13 +45,16 @@
     const grid=scene==="grid", air=scene==="air",key=air?"oslo-flights":"baltic-ships";
     const brief=window.NordlBrief, live=window.NordlLive;
     const data=grid?live?.data.energy?.grid:brief?.feeds[key];
-    const reports=scene==="sea"?brief?.liveShips()||[]:[];
+    const aircraft=air?brief?.liveAir():null;
+    const reports=scene==="sea"?brief?.liveShips()||[]:air?aircraft?.points||[]:[];
+    const norwegian=reports.some(p=>!air&&p[3]===9);
+    const positionKey=reports.slice(0,2).map(p=>p.join(",")).join(";");
     const current=reports.length>0;
     const date=current?new Date(reports[0][2]).toISOString():grid?data?.checkedAt:data?.observedAt;
     expired=!(grid?live?.meta.energy?.ok:brief?.meta[key]?.ok && data?.status==="ok") ||
       !(elapsed(date)>=-1 && elapsed(date)<=(grid?90:45));
     if(current)expired=false;
-    const signature=[scene,date,expired,data?.retrievedAt,reports.length,reports.at(-1)?.[2]].join("/");
+    const signature=[scene,positionKey,date,expired,data?.retrievedAt,reports.length,reports.at(-1)?.[2]].join("/");
     if(prev===signature&&!force)return;
     if(prev!==signature)focus=null;
     prev=signature;
@@ -68,6 +71,17 @@
       stat=points[0]?fmt(points[0].value)+" MW":"";
       detail=points[0]?"Largest mapped flow · "+points[0].name:"";
       source("Statnett · System overview ↗","https://www.statnett.no/en/for-stakeholders-in-the-power-industry/data-from-the-power-system");
+    } else if(air&&current){
+      for(const [lat,lon,time,heading] of reports){
+        points.push({a:[lat,lon],name:aircraft.model,note:stamp(time)+" · "+lat+"°, "+lon+"°",value:1,heading,kind:1});
+      }
+      stat=fmt(points.length)+" flights";
+      detail=aircraft.model+" · Airline sample worldwide";
+      source("Contains information from ADS-B.lol","https://www.adsb.lol/");
+      $("netSource").append(" · Rounded positions · ");
+      source("ODbL 1.0","https://opendatacommons.org/licenses/odbl/1-0/");
+      $("netSource").append(" · ");
+      source("Aircraft snapshot","https://nordl-live-desk.gauchovidar.workers.dev/v1/live");
     } else if(air){
       for (const x of rows){
         const b=airports[x.airport];
@@ -81,7 +95,7 @@
       source("Flight data from Avinor.","https://www.avinor.no/");
     } else {
       for(const [lat,lon,time,kind] of reports){
-        const name={6:"Passenger",7:"Cargo",8:"Tanker"}[kind];
+        const name={6:"Passenger",7:"Cargo",8:"Tanker",9:"Norway ferry"}[kind];
         points.push({a:[lat,lon],name,note:stamp(time)+" · "+lat+"° N · "+lon+"° E",value:1,kind});
       }
       for (const x of current?[]:rows){
@@ -92,11 +106,15 @@
       stat=fmt(total)+" vessels"; detail=points.length+" groups · Finnish waters and nearby seas";
       if(current){
         stat=fmt(reports.length)+" ships";
-        detail=[["Passenger",6],["Cargo",7],["Tanker",8]].map(([name,id])=>name+" "+points.filter(p=>p.kind===id).length).join(" · ");
+        detail=[["Passenger",6],["Cargo",7],["Tanker",8],...(norwegian?[["Ferry",9]]:[])].map(([name,id])=>name+" "+points.filter(p=>p.kind===id).length).join(" · ");
       }
       source("Fintraffic / digitraffic.fi","https://www.digitraffic.fi/en/marine-traffic/");
       $("netSource").append(current?" · Filtered AIS · ":" · Grouped AIS · ");
       source("CC BY 4.0","https://creativecommons.org/licenses/by/4.0/");
+      if(norwegian){
+        $("netSource").append(" · Includes rounded ferry data from Entur AS under ");
+        source("NLOD 2.0","https://data.norge.no/nlod/en/2.0");
+      }
       $("netSource").append(" · As provided. Not for navigation.");
     }
     const picked=points[focus];
@@ -108,11 +126,19 @@
     $("netExplain").textContent=grid?"Arrows show electricity moving between zones. Select a route to isolate it.":air?
       "Scheduled arrivals and departures from 3 hours before to 5 hours after the check. Cancelled flights excluded.":
       "Circle size shows the number of vessels reporting in each grid cell. Locations are approximate.";
-    if(current){
+    if(scene==="air")$("sceneTitle").textContent=current?"Aircraft positions":"Oslo flight routes";
+    if(scene==="sea")$("sceneTitle").textContent=norwegian?"Nordic shipping":"Baltic shipping";
+    if(current&&air){
+      $("netLegend").textContent="Aircraft · "+aircraft.model+" · ADS-B.lol · ODbL 1.0";
+      $("netExplain").textContent="Reported within five minutes. Each sample covers one aircraft type. Select a flight to locate its last report.";
+    }else if(current&&norwegian){
+      $("netLegend").textContent="Baltic AIS · Norwegian ferries";
+      $("netExplain").textContent="Positions received within five minutes. Choose a vessel to zoom in. The selection clears when the sample changes.";
+    }else if(current){
       $("netLegend").textContent="Passenger · Cargo · Tanker  /  Baltic AIS";
       $("netExplain").textContent="Positions reported within five minutes around Finland. Choose a ship to locate it.";
     }
-    points.forEach((p,i)=>{
+    points.slice(0,600).forEach((p,i)=>{
       const b=document.createElement("button"),n=document.createElement("span"),v=document.createElement("strong");
       b.type="button";b.setAttribute("aria-pressed",String(focus===i));
       n.textContent=p.name;v.textContent=current?"Locate":fmt(p.value)+(grid?" MW":""); b.append(n,v);
@@ -133,12 +159,14 @@
   }
   function draw(earth,now,dt,still){
     if(!earth||earth.kind==="none")return;
-    const [lat,lon,zoom]=targets[scene],f=still?1:1-Math.exp(-dt/290);
+    const jets=scene==="air"&&points[0]?.kind===1;
+    const west=scene==="sea"&&points.some(p=>p.kind===9);
+    const [lat,lon,zoom]=jets?[28,still?10:(+now/260)%360-180,.46]:west?[63,16,3.6]:targets[scene],f=still?1:1-Math.exp(-dt/290);
     const picked=points[focus],dist=picked&&picked.b?Math.hypot(picked.b[0]-lat,(picked.b[1]-lon)*.67):0;
     const centre=picked?.kind?picked.a:[lat,lon];
     earth.lat+=(centre[0]-earth.lat)*f;
     earth.lon+=(((centre[1]-earth.lon)%360+540)%360-180)*f;
-    earth.opts.scale+=((picked?.kind?22:Math.min(zoom,dist?24/dist:zoom))-earth.opts.scale)*f;
+    earth.opts.scale+=((picked?.kind?(jets?3:22):Math.min(zoom,dist?24/dist:zoom))-earth.opts.scale)*f;
     earth.draw(now);
     if(canvas.parentElement!==$("globeBox"))$("globeBox").append(canvas);
     const k=earth.pxScale||1,w=earth.canvas.width/k,h=earth.canvas.height/k;
@@ -148,7 +176,7 @@
     const project=a=>{const p=earth.project(...a.slice(0,2));return p&&[p.x/k,p.y/k];};
     // Re-project simplified regional outlines only while the camera moves.
     const view=[w,h,k,earth.lat.toFixed(2),earth.lon.toFixed(2),earth.radius.toFixed(1)].join("/");
-    if(window.NordlNorth && view!==lastOutline){
+    if(!jets&&window.NordlNorth && view!==lastOutline){
       lastOutline=view;
       outline.width=canvas.width;outline.height=canvas.height;
       const brush=outline.getContext("2d");brush.scale(k,k);
@@ -167,7 +195,7 @@
         brush.stroke();
       }
     }
-    if(outline.width)ctx.drawImage(outline,0,0,w,h);
+    if(!jets&&outline.width)ctx.drawImage(outline,0,0,w,h);
     const color=palette[scene],labels=new Map(),boxes=[];
     const dot=(x,y,r,c)=>{ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();};
     const label=(t,x,y,always=false)=>{
@@ -179,12 +207,19 @@
       boxes.push([x,y,tw]);ctx.fillStyle="#041528ec";ctx.fillRect(x-tw/2,y-11,tw,22);
       ctx.fillStyle="white";ctx.textAlign="center";ctx.fillText(t,x,y+5);
     };
+    const occupied=new Set();
     for(const p of [...points].reverse()){
       const a=project(p.a);
       if(!a)continue;
       ctx.globalAlpha=picked && p!==picked ? .22 : 1;
+      if(p.kind===1){
+        const cell=Math.floor(a[0]/16)+Math.floor(a[1]/16)*10000;
+        if(p!==picked&&occupied.has(cell))continue;
+        occupied.add(cell);
+        plane(ctx,...a,p.heading,p===picked);continue;
+      }
       if(p.kind){
-        dot(...a,picked===p?7:3.2,({6:"#6ce3ed",7:"#ffc364",8:"#fb9384"})[p.kind]);
+        dot(...a,picked===p?7:3.2,({6:"#6ce3ed",7:"#ffc364",8:"#fb9384",9:"#ae9dff"})[p.kind]);
         ctx.strokeStyle=picked===p?"#fff":"#061b34";ctx.lineWidth=picked===p?2:1;ctx.stroke();
         continue;
       }
@@ -210,7 +245,7 @@
     }
     ctx.globalAlpha=1;
     if(scene==="sea"){
-      for(const [name,lat,lon] of [["Finland",62.9,25.8],["Sweden",61.5,16.5],["Helsinki",60.35,25.5],["Tallinn",59.25,24.8],["Turku",60.7,22.2],["Oulu",65.15,25.7]]){
+      for(const [name,lat,lon] of [["Norway",62,8],["Finland",62.9,25.8],["Sweden",61.5,16.5],["Helsinki",60.35,25.5],["Tallinn",59.25,24.8],["Turku",60.7,22.2],["Oulu",65.15,25.7]]){
         const p=project([lat,lon]);if(p)label(name,p[0],p[1]-12);
       }
       for(const p of picked?[picked]:points.slice(0,6)){
@@ -223,7 +258,63 @@
       for(const [name,[x,y]] of [...labels].reverse())label(name,x,y-15);
     }
   }
-  window.NordlNetworks={
+  // Place observed positions with the same camera as the Earth shader.
+  // One symbol per screen cell at world scale. No extrapolation or tracks.
+  let worldSample=0,worldShips=[],worldAir=[],model="";
+  const layer=document.createElement("canvas");
+  layer.id="trafficLayer";layer.setAttribute("aria-hidden","true");
+  const jet=new Path2D("M0 -8 Q1 -8 1 -6 L1 -1 7 3 7 4 1 2 1 5 3 7 3 8 0 7 -3 8 -3 7 -1 5 -1 2 -7 4 -7 3 -1 -1 -1 -6 Q-1 -8 0 -8");
+  function plane(ctx,x,y,heading,selected){
+    ctx.save();ctx.translate(x,y);
+    ctx.fillStyle=selected?"white":"#73e9ff";ctx.strokeStyle="#041628";ctx.lineWidth=1.15;
+    if(heading===-1){ctx.beginPath();ctx.arc(0,0,3.5,0,Math.PI*2);ctx.fill();ctx.stroke();}
+    else{
+      ctx.rotate(heading*Math.PI/180);
+      if(selected)ctx.scale(1.65,1.65);
+      ctx.fill(jet);ctx.stroke(jet);
+    }
+    ctx.restore();
+  }
+  function overview(earth,now){
+    if(!earth||earth.kind==="none")return;
+    if(!layer.parentNode)$("earthFx").after(layer);
+    if(+now-worldSample>=1000||+now<worldSample){
+      worldSample=+now;
+      worldShips=NordlBrief.liveShips();
+      const air=NordlBrief.liveAir();
+      worldAir=air.points;model=air.model;
+      $("airCount").textContent=worldAir.length?fmt(worldAir.length)+" "+model+" flights":"Flight routes";
+      $("shipCount").textContent=worldShips.length?"Explore ships":"Shipping";
+      $("trafficAge").textContent=worldAir.length||worldShips.length?"Reports under 5 min · Dense areas grouped":"No fresh positions";
+      $("flightCredit").hidden=!worldAir.length;
+      $("shipCredit").hidden=!worldShips.length;
+    }
+    if(layer.width!==earth.canvas.width||layer.height!==earth.canvas.height){
+      layer.width=earth.canvas.width;layer.height=earth.canvas.height;
+    }
+    const k=earth.pxScale||1,ctx=layer.getContext("2d");
+    ctx.setTransform(k,0,0,k,0,0);ctx.clearRect(0,0,layer.width/k,layer.height/k);
+    const cells=new Set();
+    for(const group of [worldAir,worldShips]){
+      cells.clear();
+      const jets=group===worldAir,step=jets?19:6;
+      for(const [lat,lon,t,kind] of group){
+        if(+now-t>=300000)continue;
+        const p=earth.project(lat,lon);
+        if(!p||p.z<.10)continue;
+        const x=p.x/k,y=p.y/k,key=Math.floor(x/step)+Math.floor(y/step)*10000;
+        if(cells.has(key))continue;
+        cells.add(key);
+        if(jets)plane(ctx,x,y,kind,false);
+        else{
+          ctx.beginPath();ctx.arc(x,y,2.7,0,Math.PI*2);ctx.fillStyle="#ffd27d";ctx.fill();
+          ctx.strokeStyle="#331b09";ctx.lineWidth=.85;ctx.stroke();
+        }
+      }
+      layer.dataset[jets?"air":"ships"]=String(cells.size);
+    }
+  }
+  window.NordlNetworks={overview,
     enter(id,earth,pause){
       scene=id;prev=null;focus=null;hold=pause;
       if(earth)saved=[earth.lat,earth.lon,earth.opts.scale];

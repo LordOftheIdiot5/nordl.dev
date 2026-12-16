@@ -1,11 +1,19 @@
 import {DurableObject} from "cloudflare:workers";
+import {ferries,flights,families} from "./traffic.mjs";
 import {news,marine,desks,posts,combine,taiwan} from "./source.mjs";
 const rss="https://data.gdeltproject.org/gdeltv3/gal/feed.rss";
 const ais="https://meri.digitraffic.fi/api/ais/v1/";
-const headers={"User-Agent":"NordlLive/3I (+https://nordl.dev/live/)","Digitraffic-User":"NordlLive/nordl.dev"};
+const headers={"User-Agent":"NordlLive/3J (+https://nordl.dev/live/)","Digitraffic-User":"NordlLive/nordl.dev"};
 async function read(url,max,etag){
   const requestHeaders={...headers,Accept:url===rss?"application/rss+xml, application/xml, */*":"application/json","Accept-Encoding":"gzip"};
+  if(url.startsWith("https://api.entur.io/"))requestHeaders["ET-Client-Name"]="nordl-live";
   const res=await fetch(url,{headers:etag?{...requestHeaders,"If-None-Match":etag}:requestHeaders,redirect:"manual",signal:AbortSignal.timeout(12000)});
+  if(res.status===429){
+    const error=Error("rate limit"),retry=res.headers.get("Retry-After");
+    error.retry=retry&&/^\d+$/.test(retry)?Date.now()+Number(retry)*1000:Date.parse(retry);
+    error.limited=true;
+    throw error;
+  }
   if(res.status===304&&etag)return null;
   if(!res.ok)throw Error(url.slice(url.lastIndexOf("/")+1)+" upstream "+res.status);
   const parts=[],reader=res.body.getReader();
@@ -31,7 +39,9 @@ export class Desk extends DurableObject{
     try{
       const prev=this.snap;
       const checkTW=!prev?.twAttempt||now-prev.twAttempt>=(prev.tw?6*3600:3600)*1000;
-      const [head,sea,wire,market]=await Promise.allSettled([
+      const checkAir=now>=(prev?.nextAir||0);
+      const model=families[(prev?.airStep||0)%families.length];
+      const [head,sea,wire,market,norway,air]=await Promise.allSettled([
         read(rss,16000000,prev?.etag).then(x=>{
           if(!x)return {desk:{...prev.desk,retrievedAt:new Date().toISOString()},etag:prev.etag};
           const desk=news(x.body,Date.now());
@@ -44,7 +54,11 @@ export class Desk extends DurableObject{
           return posts(JSON.parse(res.body),desk,Date.now());
         })),
         checkTW?read("https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL",2400000)
-          .then(x=>taiwan(JSON.parse(x.body),Date.now(),prev?.tw)):prev.tw
+          .then(x=>taiwan(JSON.parse(x.body),Date.now(),prev?.tw)):prev.tw,
+        now>=(prev?.nextFerry||0)?read("https://api.entur.io/realtime/v1/rest/vm",3500000)
+          .then(r=>ferries(JSON.parse(r.body),Date.now())):[],
+        checkAir?read("https://api.adsb.lol/v2/type/"+model,8500000)
+          .then(r=>({model,points:flights(JSON.parse(r.body),model,Date.now())})):prev.sky
       ]);
       for(const item of [head,sea,market])if(item.status==="rejected")console.warn("Live source failed",String(item.reason?.message).slice(0,90));
       const at=Date.now();
@@ -56,14 +70,30 @@ export class Desk extends DurableObject{
       const fresh=wire.status==="fulfilled"?wire.value.filter(r=>r.status==="fulfilled"):[];
       const press={total:desks.length,count:fresh.length,items:combine(fresh.map(r=>r.value))};
       const tw=market.status==="fulfilled"?market.value:prev?.tw;
-      const state={...update,at,ok,press,tw:tw||null,twAttempt:checkTW?now:prev.twAttempt,marineOK:ships.length>0,ships};
+      // One global aircraft type per four minutes at most. Honour longer
+      // Retry-After windows and pause a full day on unspecified rate limits.
+      const backoff=(r,normal)=>r.reason?.limited?Math.max(at+normal,r.reason.retry||at+86400000):at+normal;
+      const nextAir=checkAir?backoff(air,air.status==="fulfilled"?216000:900000):prev.nextAir;
+      const nextFerry=Math.max(prev?.nextFerry||0,backoff(norway,0));
+      const airStep=(prev?.airStep||0)+(checkAir?1:0);
+      if(air.status==="rejected")console.warn("Air sample failed",air.reason?.message);
+      const sample=air.status==="fulfilled"?air.value:prev?.sky;
+      const sky=sample?.points.length&&sample.points[0][2]>at-300000?sample:null;
+      const boats=norway.status==="fulfilled"?norway.value:[];
+      const state={...update,at,ok,press,sky:sky||null,boats,nextAir,nextFerry,airStep,tw:tw||null,twAttempt:checkTW?now:prev.twAttempt,marineOK:ships.length>0,ships};
       await this.ctx.storage.put("public",state);
       this.snap=state;
     }finally{this.busy=false;}
   }
   snapshot(){
-    const {desk,at,ok,press,tw,marineOK,ships=[]}=this.snap||{};
-    return {version:1,press,tw,at:at||0,ok:!!ok,desk:desk||null,marineOK:!!marineOK&&!!ships.length,ships:ships.filter(p=>Date.now()-p[2]<300000)};
+    const {desk,at,ok,press,tw,sky,boats=[],marineOK,ships=[]}=this.snap||{};
+    // Older players ignore summary, so a local incident can never be
+    // promoted into their two-source breaking alert path.
+    const project=feed=>feed&&({...feed,items:feed.items.map(row=>row.reportOnly?
+      {...row,summary:row.decision,decision:""}:row)});
+    const current=row=>Date.now()-row[2]<300000;
+    const aircraft=sky?{model:sky.model,points:sky.points.filter(current)}:null;
+    return {version:1,press:project(press),tw,boats:boats.filter(current),aircraft,at:at||0,ok:!!ok,desk:project(desk)||null,marineOK:!!marineOK&&!!ships.length,ships:ships.filter(p=>Date.now()-p[2]<300000)};
   }
 }
 const desk=env=>env.DESK.get(env.DESK.idFromName("world"));

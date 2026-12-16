@@ -49,3 +49,31 @@ test("TWSE rejects mixed, partial, duplicate and regressing sessions",()=>{
  assert.throws(()=>taiwan(rows,t,{session:"2026-12-16"}));
  assert.throws(()=>taiwan(rows,t-4*3600000));
 });
+
+import {ferries,flights} from "./traffic.mjs";
+test("Ferry snapshot, one per location, expiry and no identifiers",()=>{
+ const v={VehicleMode:["ferry"],Monitored:true,VehicleRef:{value:"a"},VehicleLocation:{Latitude:62.12349,Longitude:6.5}};
+ const row={MonitoredVehicleJourney:v,RecordedAtTime:date,ValidUntilTime:new Date(now+30000).toISOString()};
+ const data={Siri:{ServiceDelivery:{ResponseTimestamp:date,VehicleMonitoringDelivery:[{VehicleActivity:[row,row,{...row,MonitoredVehicleJourney:{...v,VehicleMode:["bus"]}},{...row,RecordedAtTime:"invalid"}]}]}}};
+ assert.deepEqual(ferries(data,now),[[62.123,6.5,Date.parse(date),9]]);
+ assert.throws(()=>ferries(data,now+300000));
+});
+test("Airliner type, positive airline code, age, private flags and numeric coordinates",()=>{
+ const v={type:"adsb_icao",t:"A320",flight:"SAS123  ",hex:"ab1234",lat:61.234,lon:-9.104,track:83.8,seen_pos:1.1,alt_baro:20000};
+ const list=[{}, {dbFlags:1},{dbFlags:2},{dbFlags:4},{flight:"UNKNOWN"},{type:"other"},{seen_pos:61},{lon:null},{lat:92},{alt_baro:"ground"},{t:"A21N"}];
+ const doc={ac:list.map((p,i)=>({...v,hex:"abc1"+String(i).padStart(2,"0"),...p})),now:now/1000};
+ assert.deepEqual(flights(doc,"A320",now),[[61.23,-9.1,Math.floor(doc.now*1000-1100),83]]);
+ assert.throws(()=>flights(doc,"A320",now+100000));
+});
+
+test("Nordl summaries do not turn broad incident matches into breaking events",()=>{
+ const make=t=>news(feed(item(t)),now).items[0];
+ const f=make("Train derails in Japan");
+ assert.equal(f.decision,"A train derailment was reported in Japan");
+ assert.equal(f.reportOnly,true);
+ assert.equal(make("Japan has closed its airspace").decision,"Airspace closure reported in Japan");
+ assert.equal(make("Minnesota prosecutors charged a Border Patrol agent").reportOnly,true);
+ for(const t of ["Train derails in Japan and Canada","Train could derail in Japan","Japan has closed its airspace to only two flights","Train derails in Japan?","Japan has closed its airspace for a drill","Train derails in Japan last year","Authorities in Japan deny that a train derailed","Japan closes its airspace to one airline"]){
+   assert.ok(!make(t)?.decision,t);
+ }
+});
