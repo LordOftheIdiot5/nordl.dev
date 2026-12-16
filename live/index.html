@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Nordl Live · global intelligence observatory (pilot)</title>
-<meta name="description" content="Nordl Live B01 pilot: Earth (earthquakes, natural events, space weather, station orbits), energy, markets and commodities from Nordl's published data, with source, time and freshness on every number.">
+<meta name="description" content="Nordl Live B01 pilot: Earth (earthquakes, natural events, space weather, station orbits), energy, markets, commodities and space launches from Nordl's published data, with source, time and freshness on every number.">
 <link rel="stylesheet" href="/kit/v2/nordl-kit.css?v=2.1">
-<link rel="stylesheet" href="live.css?v=2g">
+<link rel="stylesheet" href="live.css?v=3c">
 <!--nordl-menu-css--><link rel="stylesheet" href="/kit/v1/site-menu.css?v=m1"><!--/nordl-menu-css--></head>
 <body>
 <script>(function(){var q=new URLSearchParams(location.search);var m=(q.get("obs")==="1"||q.get("layout")==="fixed")?"fixed":"fluid";document.documentElement.dataset.layout=m;document.body.dataset.layout=m;if(q.get("obs")==="1")document.body.classList.add("obs");})();</script><!--nordl-menu--><details class="nsm-menu nsm-live"><summary>Menu</summary><div class="nsm-panel"><nav class="nsm-nav" aria-label="Nordl menu"><div class="nk-side-group"><p class="nk-side-title">Overview</p><a href="/#today">Today</a><a href="/#leads">Research leads</a><a href="/intelligence/">Daily intelligence</a><a href="/intelligence/archive/">Briefing archive &amp; PDFs</a><a href="/intelligence-map/">Intelligence map</a></div>
@@ -26,6 +26,7 @@
   <header class="bar">
     <a class="brand" href="/" aria-label="Nordl home"><span class="mark"></span>NORDL <b>LIVE</b></a>
     <div class="scene-title"><span id="sceneKicker">EARTH</span><h1 id="sceneTitle">Earth now</h1></div>
+    <div id="leadFact"></div>
     <ol class="dots" id="dots" aria-label="Scenes"></ol>
     <div class="clock"><span id="clock">--:--:--</span><small>UTC</small></div>
   </header>
@@ -59,8 +60,8 @@
       <div class="card gauge" id="gPrice"></div>
     </div>
     <div class="energy-main">
-      <div class="card flow"><h2>Nordic and Baltic power flow <span class="fresh" id="flowFresh"></span></h2><svg id="flowSvg" viewBox="0 0 860 470" role="img" aria-label="Power flow from generation sources to consumption"></svg><p class="src" id="flowSrc"></p></div>
-      <div class="card chart"><h2>Finland · last 24 hours <span class="fresh" id="finFresh"></span></h2><svg id="finSvg" viewBox="0 0 860 400" role="img" aria-label="Finland production, consumption, wind, hydro and nuclear, last 24 hours"></svg><p class="src" id="finSrc">Fingrid open data, CC BY 4.0 · 3-minute source observations · MW</p></div>
+      <div class="card flow"><h2>Nordic and Baltic power flow <span class="fresh" id="flowFresh"></span></h2><svg id="flowSvg" viewBox="0 0 860 470" role="img" aria-label="Power flow from generation sources to consumption"></svg><div id="flowRows" class="power-rows"></div><p class="src" id="flowSrc"></p></div>
+      <div class="card chart"><h2>Finland · last 24 hours <span class="fresh" id="finFresh"></span></h2><svg id="finSvg" viewBox="0 0 860 400" role="img" aria-label="Finland production, consumption, wind, hydro and nuclear, last 24 hours"></svg><div id="finRows" class="power-rows"></div><p class="src" id="finSrc">Fingrid open data, CC BY 4.0 · 3-minute source observations · MW</p></div>
     </div>
   </section>
 
@@ -68,7 +69,7 @@
     <div class="markets-top">
       <div class="card hero" id="mHero"></div>
       <div class="card" id="mBreadth"></div>
-      <div class="card sectors"><h2>Sectors</h2><svg id="sectorSvg" viewBox="0 0 900 260" role="img" aria-label="Average move by sector"></svg></div>
+      <div class="card sectors"><h2>Sectors</h2><svg id="sectorSvg" viewBox="0 0 900 260" role="img" aria-label="Average move by sector"></svg><ul id="sectorList" aria-label="Average move by sector"></ul></div>
     </div>
     <div class="markets-lists">
       <div class="card"><h2>Biggest rises</h2><ol class="movers" id="upList"></ol></div>
@@ -82,8 +83,33 @@
     <p class="src" id="cSrc">Source: U.S. Energy Information Administration (EIA), public domain. Daily spot prices, dated by trading day; EIA publishes with a delay of several days. Not futures, not live quotes.</p>
   </section>
 
+  <section class="scene" id="scene-launches" aria-label="Space launches">
+    <div id="launchPin" aria-hidden="true" hidden><span id="launchTag"></span></div>
+    <aside class="mission-panel">
+      <article id="launchCard">
+        <div id="launchType"></div>
+        <h2 id="launchName"></h2>
+        <div id="launchTime"></div>
+        <div id="launchCountdown" hidden></div>
+        <div class="mission-site"><strong id="launchVehicle"></strong><span id="launchRegion"></span></div>
+        <h3 id="launchStory"></h3>
+        <p id="launchDetail"></p>
+        <div class="mission-links">
+          <a id="launchSource" target="_blank" rel="noopener noreferrer"></a>
+          <a id="launchWatch" target="_blank" rel="noopener noreferrer"></a>
+        </div>
+      </article>
+      <div class="mission-log">
+        <h3>Selected missions</h3>
+        <div id="launchList" role="group" aria-label="Choose mission"></div>
+      </div>
+      <p class="src">Reviewed schedule · Regional locations · Historical NASA imagery</p>
+    </aside>
+  </section>
+
   <footer class="crawl" aria-label="Latest values"><div class="crawl-track" id="crawl"></div></footer>
   <nav class="controls" aria-label="Broadcast controls">
+    <button type="button" id="theme" aria-label="Background music" title="Original Nordl theme" aria-pressed="false">&#9835;</button>
     <button type="button" id="prev" aria-label="Previous scene">◀</button>
     <button type="button" id="pause" aria-label="Pause rotation">❚❚</button>
     <button type="button" id="next" aria-label="Next scene">▶</button>
@@ -92,8 +118,10 @@
 </div>
 <script src="vendor/satellite-7.2.0.min.js"></script>
 <script src="earth.js?v=b01c"></script>
-<script src="layers.js?v=b01d"></script>
+<script src="layers.js?v=3c"></script>
 <script src="/kit/v2/nordl-cards.js?v=2.1"></script>
-<script src="b01.js?v=2g"></script>
+<script src="launches.js?v=3c"></script>
+<script src="theme.js?v=3c"></script>
+<script src="b01.js?v=3c"></script>
 </body>
 </html>

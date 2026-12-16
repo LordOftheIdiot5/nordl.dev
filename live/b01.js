@@ -2,7 +2,7 @@
    Rules: every number shows its source and time; daily data is never called live; a feed that fails keeps
    its last good values and says so; nothing is invented to fill a gap.
    The Earth scene also draws the Nordl Live feeds (layers.js: USGS, NOAA SWPC, NASA EONET, CelesTrak).
-   URL options: ?scene=earth|energy|markets|commodities (pin one scene), ?dwell=20 (seconds per scene),
+   URL options: ?scene=earth|energy|markets|commodities|launches (pin one scene), ?dwell=20 (seconds per scene),
    ?obs=1 (clean output for OBS: no controls), ?motion=0 (no rotation or crawl).
    Layout (Phase 2, 14 Dec 2026): ?obs=1 (or ?layout=fixed) keeps the fixed 1920x1080 broadcast stage, scaled to
    fit. Ordinary /live/ is fluid: the page reflows for phones, tablets and desktops (live.css, body[data-layout]),
@@ -12,12 +12,17 @@
   "use strict";
   const $ = id => document.getElementById(id);
   const P = new URLSearchParams(location.search);
-  const SCENES = [
-    {id: "earth", kicker: "EARTH", title: "Earth now"},
-    {id: "energy", kicker: "ENERGY", title: "Nordic power system"},
-    {id: "markets", kicker: "MARKETS", title: "European companies"},
-    {id: "commodities", kicker: "COMMODITIES", title: "Oil, gas and fuels"}
+  const LIBRARY = [
+    {id: "earth", kicker: "EARTH", title: "Earth now", feeds: ["cboe", "listings", "earthquakes", "space-weather", "natural-events", "satellites"], cards: ["earthMarks", "eqPanel", "swPanel", "evPanel"]},
+    {id: "energy", kicker: "ENERGY", title: "Nordic power system", feeds: ["energy", "fingrid2", "fingrid"], cards: ["gRenew", "gRes", "gFin", "gPrice", "flowSvg", "finSvg"]},
+    {id: "markets", kicker: "MARKETS", title: "European companies", feeds: ["cboe", "listings"], cards: ["mHero", "mBreadth", "sectorSvg", "upList", "downList"]},
+    {id: "commodities", kicker: "COMMODITIES", title: "Oil, gas and fuels", feeds: ["econ"], cards: ["commod"]},
+    {id: "launches", kicker: "SPACE", title: "Space launches", feeds: [], cards: ["launchCard", "launchList"]}
   ];
+  // A preset orders existing scenes only. Pinning a scene keeps the original controls.
+  const order = [...new Set((P.get("program") || "").split(","))];
+  const selection = order.map(id => LIBRARY.find(s => s.id === id));
+  const SCENES = !P.has("scene") && selection.every(Boolean) ? selection : LIBRARY;
   const DWELL = Math.max(8, Math.min(300, Number(P.get("dwell")) || 20)) * 1000;
   const STILL = P.get("motion") === "0" || matchMedia("(prefers-reduced-motion: reduce)").matches;
   const PIN = SCENES.findIndex(s => s.id === P.get("scene"));
@@ -28,6 +33,14 @@
   const E = "https://energy.nordl.dev/data/", S = "https://stocks.nordl.dev/data/";
   const FEEDS = {energy: E + "energy.json", fingrid: E + "fingrid-v1.json", fingrid2: E + "fingrid-v2.json", econ: S + "economic-feeds.json", cboe: S + "cboe-eod-closes-v1.json", listings: S + "listing-coverage-v1.json"};
   const data = {}, meta = {};
+  const stamp = t => typeof t === "string" && /(?:Z|[+-]\d\d:\d\d)$/.test(t) &&
+    Number.isFinite(Date.parse(t)) && Date.parse(t) <= Date.now() + 60000;
+  function status() {
+    const state = {...meta, ...window.NordlLayers?.meta};
+    return SCENES.map(({id, cards, feeds}) => ({id, cards: [...cards],
+      feeds: Object.fromEntries(feeds.map(k => [k, !state[k] ? "loading" : state[k].ok ?
+        (state[k].carried ? "retained" : "loaded") : (data[k] || window.NordlLayers?.feeds[k]) ? "retained" : "unavailable"]))}));
+  }
   const NS = "http://www.w3.org/2000/svg";
 
   /* ---------- helpers ---------- */
@@ -40,40 +53,73 @@
   const minutes = t => (Date.now() - t.getTime()) / 6e4;
   function ago(t) { const m = minutes(t); return m < 1 ? "just now" : m < 90 ? Math.round(m) + " min ago" : m < 48 * 60 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; }
   function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
-  function freshness(node, kind, time, maxMin, label) {
+  function freshness(node, kind, time, maxMin, label, retained = false) {
     if (!node) return;
     node.className = "fresh";
     if (!time || isNaN(time)) { node.classList.add("na"); node.textContent = "Unavailable"; return; }
     if (kind === "live") {
-      const ok = minutes(time) <= maxMin;
+      const ok = !retained && minutes(time) >= -1 && minutes(time) <= maxMin;
       node.classList.add(ok ? "live" : "stale");
-      node.textContent = (ok ? "Live · " : "Stale · ") + ago(time);
+      node.textContent = (retained ? "Retained · " : ok ? "Live · " : "Stale · ") + ago(time);
     } else { node.classList.add("daily"); node.textContent = label; }
   }
   // Data card (kit v2): every top card gets a Data button that opens the shared data drawer with source,
   // terms, the seven register permissions, archive and lineage. Hidden in ?obs=1 so the broadcast stays clean.
   function addData(node, spec) {
-    if (node && window.NordlCards) node.appendChild(NordlCards.dataButton(spec, {sourcesUrl: "/kit/v2/sources.json", className: "lv-data"}));
+    if (!node || !window.NordlCards) return;
+    const button = NordlCards.dataButton(spec, {sourcesUrl: "/kit/v2/sources.json", className: "lv-data"});
+    button.setAttribute("aria-label", "Data for " + spec.label);
+    node.appendChild(button);
   }
   function isoWeekEnd(year, week) { const j = new Date(Date.UTC(year, 0, 4)), d = (j.getUTCDay() + 6) % 7; j.setUTCDate(j.getUTCDate() - d + (week - 1) * 7 + 6); j.setUTCHours(12); return j.toISOString(); }
   const ENERGY_PIPE = "Nordl Energy collector every 30 minutes, energy.json snapshot";
   function unavailable(node, what) { node.innerHTML = '<h2>' + esc(what) + '</h2><p class="muted">Unavailable right now. The source did not load; nothing is shown in its place.</p>'; }
 
   /* ---------- data ---------- */
+  function validateFeed(k, next) {
+    if (k === "cboe") {
+      if (!closingRows(next).length || next.session < data.cboe?.session ||
+          (next.session === data.cboe?.session && Date.parse(next.generated) < Date.parse(data.cboe.generated)))
+        throw Error("Missing or regressed Cboe session");
+      return;
+    }
+    const time = k === "fingrid2" ? "knownAt" : "generated";
+    if (!stamp(next?.[time]) || Date.parse(next[time]) < Date.parse(data[k]?.[time]))
+      throw Error("Invalid or regressed snapshot");
+    if (k === "listings") {
+      if (!Array.isArray(next.records) || !next.records.length ||
+          next.records.some(r => !r?.id || !r.name) || new Set(next.records.map(r => r.id)).size !== next.records.length)
+        throw Error("Missing or duplicate listing identities");
+    } else if (k === "energy") {
+      if (!Array.isArray(next.zones) || next.zones.some(z => !z?.zone) || !next.zones.some(z => z.zone === "NO1") ||
+          !fin(next.grid?.generation) || next.grid.renewableShare < 0 || next.grid.renewableShare > 100 ||
+          !stamp(next.grid?.checkedAt) || !fin(next.grid.renewableShare) || !fin(next.grid.mix?.consumption) ||
+          Date.parse(next.grid.checkedAt) < Date.parse(data.energy?.grid?.checkedAt))
+        throw Error("Invalid grid snapshot");
+    } else if (k === "econ") {
+      if (!Array.isArray(next.series) || next.sources?.eia?.status !== "ok") throw Error("Missing EIA update");
+      for (const [key] of COMMOD) {
+        const matches = next.series.filter(s => s?.key === key);
+        const series = matches[0], before = data.econ?.series.find(s => s.key === key);
+        if (matches.length !== 1 || !dayKey(series.period) || !fin(series.value) || !series.unit ||
+            series.period < before?.period || (before && series.unit !== before.unit) ||
+            !Array.isArray(series.history) || !series.history.some(x => x.date === series.period && x.value === series.value))
+          throw Error("Invalid or regressed EIA series");
+      }
+    } else {
+      const pack = finData(k, next);
+      if (!pack || (data[k] && (pack.end < finData(k, data[k]).end || pack.paired < finData(k, data[k]).paired))) throw Error("Invalid or regressed Fingrid snapshot");
+    }
+  }
   async function load(k) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 30000);
     try {
       const r = await fetch(FEEDS[k], {cache: "no-cache", signal: ctl.signal});
       if (!r.ok) throw new Error("HTTP " + r.status);
       const next = await r.json();
-      // Preserve the last complete price file on errors, regressions or an empty refresh.
-      if (k === "cboe" && (!closingRows(next).length || next.session < data.cboe?.session ||
-          (next.session === data.cboe?.session && Date.parse(next.generated) < Date.parse(data.cboe.generated))))
-        throw Error("Missing or regressed Cboe session");
-      if (k === "listings" && (!Array.isArray(next?.records) || !next.records.some(row => row?.id && row.name)))
-        throw Error("Missing listing identities");
-      if (k === "energy" && (!Array.isArray(next?.zones) || !Number.isFinite(Date.parse(next.generated)) ||
-          Date.parse(next.generated) < Date.parse(data.energy?.generated))) throw Error("Invalid energy snapshot");
+      // Revoked authorization is never an outage fallback.
+      if (k === "fingrid2" && next?.publicAuthorized === false) delete data[k];
+      validateFeed(k, next);
       data[k] = next; meta[k] = {ok: true, at: new Date()};
     } catch (e) { meta[k] = Object.assign({}, meta[k], {ok: false, error: String(e && e.message || e)}); }
     finally { clearTimeout(timer); }
@@ -81,14 +127,16 @@
   // Each feed renders as soon as it arrives; a slow or failed feed holds up nothing else.
   const RENDERS = {energy: () => [renderEnergy], fingrid: () => [renderFinland], fingrid2: () => [renderFinland],
     econ: () => [renderCommodities], cboe: () => [renderMarkets, renderEarthPanel], listings: () => [renderMarkets, renderEarthPanel]};
-  let crawlTimer = 0, lastRefresh = 0;
+  let crawlTimer = 0, lastRefresh = 0, pending;
   function crawlSoon() { clearTimeout(crawlTimer); crawlTimer = setTimeout(() => { try { renderCrawl(); } catch (e) { console.error(e); } }, 400); }
   function run(fs) { for (const f of fs) { try { f(); } catch (e) { console.error(e); } } }
   function refresh() {
+    if (pending) return pending;
     lastRefresh = Date.now();
     const jobs = Object.keys(FEEDS).map(k => load(k).then(() => { run(RENDERS[k]()); crawlSoon(); }));
     if (window.NordlLayers) jobs.push(NordlLayers.refresh(crawlSoon));
-    return Promise.all(jobs);
+    pending = Promise.all(jobs).finally(() => { pending = null; });
+    return pending;
   }
   // Until a feed arrives its card says it is loading (never an empty box, never a guessed value).
   function loading(id, title) { const n = $(id); if (n && !n.innerHTML.trim()) n.innerHTML = "<h2>" + esc(title) + '</h2><p class="muted">Loading…</p>'; }
@@ -147,17 +195,19 @@
   }
   function closingRows(cb) {
     if (cb?.source !== "Cboe Europe" || !dayKey(cb.session) || !Array.isArray(cb.rows) ||
-        !Number.isFinite(Date.parse(cb.generated)) || Date.parse(cb.generated) > Date.now()+60000) return [];
+        !stamp(cb.generated) || cb.generated.slice(0,10) <= cb.session || cb.session >= new Date().toISOString().slice(0,10)) return [];
     const seen = new Set();
-    const rows = cb.rows.filter(r => r && r.date === cb.session && r.listingId && /^[A-Z]{3}$/.test(r.currency) &&
-      fin(r.close) && r.close>0 && dayKey(r.previous?.date) && r.previous.date < r.date &&
+    for (const r of cb.rows) {
+      if (!r || r.date !== cb.session || !r.listingId || !r.mic || !/^[A-Z]{3}$/.test(r.currency) ||
+          !fin(r.close) || r.close <= 0 || seen.has(r.listingId)) return [];
+      seen.add(r.listingId);
+    }
+    if (cb.coverage?.listings != null && cb.coverage.listings !== cb.rows.length) return [];
+    const rows = cb.rows.filter(r => dayKey(r.previous?.date) && (!r.previous.currency || r.previous.currency === r.currency) && r.previous.date < r.date &&
       fin(r.previous.close) && r.previous.close>0 && fin(r.changePct) &&
       Math.abs((r.close/r.previous.close-1)*100-r.changePct)<0.011);
-    for(const row of rows){
-      if(seen.has(row.listingId))return [];
-      seen.add(row.listingId);
-    }
-    return rows;
+    if (cb.coverage?.withChange != null && cb.coverage.withChange !== rows.length) return [];
+    return rows.length === cb.rows.filter(r => r.previous != null || r.changePct != null).length ? rows : [];
   }
   function market() {
     const cb = data.cboe, reg = data.listings;
@@ -172,11 +222,11 @@
     }
     const mean = companies.length ? companies.reduce((a, c) => a + c.changePct, 0) / companies.length : null;
     const dates = new Set(companies.map(c=>c.previous.date));
-    return {companies, mean, date: cb.session, prevDate: dates.size===1 ? [...dates][0] : "prior dates vary",
+    return {companies, mean, total: cb.rows.length, date: cb.session, prevDate: dates.size===1 ? [...dates][0] : "prior dates vary",
       retained:!meta.cboe?.ok || !meta.listings?.ok, generated: cb.generated, checkedAt: cb.checkedAt};
   }
   function exchangeMoves() {
-    const by = {}, mk = market();
+    const by = Object.create(null), mk = market();
     for (const c of (mk && mk.companies) || []) {
       (by[c.exchange] = by[c.exchange] || []).push(c.changePct);
     }
@@ -193,7 +243,7 @@
       host.appendChild(d); exchangeMarks.push({d, at: m.at});
     }
     const mk = market(), date = mk && mk.date;
-    $("exNote").textContent = list.length ? "Average close-to-close move of tracked companies on Cboe Europe · end of day " + (date || "unknown") + "." : "Exchange moves unavailable right now.";
+    $("exNote").textContent = list.length ? "Average move on Cboe Europe · " + (mk.retained ? "retained " : "end of day ") + (date || "unknown") + "." : "Exchange moves unavailable right now.";
     $("exList").innerHTML = list.slice(0, 6).map(m => "<li><span>" + esc(m.name) + '</span><span class="' + cls(m.avg) + '">' + sign(m.avg) + '%</span><span class="n">' + m.n + "</span></li>").join("");
     if (earth && earth.night === "unavailable" && earth.kind !== "none") $("earthSrc").textContent = "Imagery: NASA Blue Marble (day). Night lights did not load; the night side is shown dimmed. Historical imagery, not a live picture.";
   }
@@ -209,7 +259,7 @@
     earth.draw(now);
     const k = earth.pxScale || 1;
     if (window.NordlLayers) { try { NordlLayers.draw(earth, now); } catch (e) { console.error(e); } }
-    const kept = [];
+    const kept = [], edge = earth.canvas.width / k;
     for (const m of exchangeMarks) {
       const p = earth.project(m.at[0], m.at[1]);
       if (!p) { m.d.style.opacity = 0; continue; }
@@ -218,7 +268,7 @@
       m.d.style.left = x + "px"; m.d.style.top = y + "px";
       if (!m.w) m.w = m.d.offsetWidth || 160;
       const box = [x - 8, y - 13, x + m.w, y + 13];
-      const hit = kept.some(k => box[0] < k[2] && k[0] < box[2] && box[1] < k[3] && k[1] < box[3]);
+      const hit = box[2] > edge || kept.some(k => box[0] < k[2] && k[0] < box[2] && box[1] < k[3] && k[1] < box[3]);
       m.d.classList.toggle("dot-only", hit);
       if (!hit) kept.push(box);
     }
@@ -262,7 +312,7 @@
       if (fin(g.renewableShare)) {
         const f = gauge($("gRenew"), {title: "Renewable share", value: fmt(g.renewableShare, 1), unit: "%", frac: g.renewableShare / 100, color: "var(--green)",
           sub: [["Generation", fmt(g.generation / 1000, 1) + " GW"], ["Use", fmt(mix.consumption / 1000, 1) + " GW"]], note: "Nordic and Baltic · Statnett driftsdata · " + (checked ? hhmm(checked) + " UTC" : "time unknown")});
-        freshness(f, "live", checked, 90);
+        freshness(f, "live", checked, 90, null, !meta.energy?.ok);
         addData($("gRenew"), {label: "Renewable share (Nordic and Baltic)", value: g.renewableShare, unit: "%", digits: 1, observedAt: g.checkedAt, collectedAt: e.generated,
           fresh: {freshHours: 1.5, oldHours: 6}, data: {sourceId: "EN-STATNETT", source: "Statnett driftsdata", sourceUrl: "https://www.statnett.no/en/for-stakeholders-in-the-power-industry/data-from-the-power-system/",
             object: {type: "power system", name: "Nordic and Baltic"}, note: "Share of current generation from hydro, wind and other renewables, computed by Nordl from Statnett's generation mix.",
@@ -274,7 +324,7 @@
         const f = gauge($("gRes"), {title: "Norway reservoirs", value: fmt(res.national.fill * 100, 1), unit: "%", frac: res.national.fill, marker: normal, color: "var(--hydro)",
           sub: [["Stored", fmt(res.national.twh, 1) + " TWh"], ["vs normal", fin(normal) ? sign((res.national.fill - normal) * 100, 1) + " pts" : "—"]],
           note: "NVE · week " + res.week + " " + res.year + " · white tick = capacity-weighted normal"});
-        freshness(f, "daily", true, 0, "Weekly · W" + res.week);
+        freshness(f, "daily", true, 0, (meta.energy?.ok ? "Weekly · W" : "Retained · W") + res.week);
         addData($("gRes"), {label: "Norway reservoirs, week " + res.week, value: res.national.fill * 100, unit: "% full", digits: 1, observedAt: isoWeekEnd(res.year, res.week), collectedAt: e.generated,
           fresh: {freshHours: 24 * 8, oldHours: 24 * 15}, data: {sourceId: "EN-NVE-RESERVOIR", source: "NVE reservoir statistics (magasinstatistikk)", sourceUrl: "https://www.nve.no/energi/analyser-og-statistikk/magasinstatistikk/",
             termsUrl: "https://data.norge.no/nlod/", object: {type: "country", name: "Norway"}, note: "Normal = capacity-weighted median of past years per area (the white tick).",
@@ -294,10 +344,28 @@
     }
     renderFinland();
   }
+  function powerRows(host, rows, empty) {
+    host.textContent = "";
+    if (!rows.length) { host.textContent = empty; return; }
+    const max = Math.max(1,...rows.map(r=>r[1]));
+    for (const [label, mw, color, time] of rows) {
+      const row = document.createElement("div");
+      row.innerHTML = "<span>" + esc(label) + "</span><b>" + fmt(mw,0) + " MW</b><i></i>";
+      if (time) {
+        const stamp = document.createElement("small");
+        stamp.textContent = new Date(time).toISOString().slice(5,16).replace("T"," ") + " UTC";
+        row.append(stamp);
+      }
+      Object.assign(row.querySelector("i").style, {width: Math.max(0,mw/max*100) + "%", background:color});
+      host.append(row);
+    }
+  }
   function renderFlow(g, checked) {
     const svg = $("flowSvg"); svg.innerHTML = "";
     const mix = g.mix || {};
     const src = [["hydro", "Hydro", "var(--hydro)"], ["wind", "Wind", "var(--wind)"], ["nuclear", "Nuclear", "var(--nuclear)"], ["thermal", "Thermal", "var(--thermal)"], ["other", "Other", "var(--other)"]].filter(s => fin(mix[s[0]]));
+    powerRows($("flowRows"), src.length && fin(mix.consumption) ?
+      [...src.map(([key,label,color])=>[label,mix[key],color]), ["Generation",g.generation,"var(--green)"], ["Consumption",mix.consumption,"var(--cyan)"]] : [], "Flow data unavailable.");
     if (!src.length || !fin(mix.consumption)) { svg.innerHTML = '<text x="20" y="40" fill="#8ea3c7" font-size="18">Flow data unavailable right now.</text>'; $("flowSrc").textContent = ""; return; }
     const maxMw = Math.max(...src.map(s => mix[s[0]]), mix.consumption);
     const w = mw => 3 + 15 * Math.sqrt(mw / maxMw);
@@ -319,26 +387,52 @@
     node(640, 300, 210, net < 0 ? "Net import" : "Net export", fmt(Math.abs(net) / 1000, 1) + " GW", net < 0 ? "var(--amber)" : "var(--green)");
     const n = el("text", {x: 640, y: 400, fill: "#5d7092", "font-size": "12"}, svg); n.textContent = "Generation minus consumption, 7 countries";
     $("flowSrc").textContent = "Statnett driftsdata (Nordic and Baltic system overview) · " + (checked ? "checked " + hhmm(checked) + " UTC" : "time unknown") + " · line width ∝ MW.";
-    freshness($("flowFresh"), "live", checked, 90);
+    freshness($("flowFresh"), "live", checked, 90, null, !meta.energy?.ok);
   }
   /* C09: the eight-feed projection (fingrid-v2.json, public since 14 Dec 2026); fingrid-v1.json is the fallback. */
-  function finData() {
-    const v2 = data.fingrid2;
-    if (v2 && v2.schema_version === 2 && v2.publicAuthorized === true && Array.isArray(v2.feeds))
-      return {v2: true, rows: v2.feeds.flatMap(f => (f.points || []).filter(p => fin(p.value)).map(p => ({id: String(f.datasetId), time: p.time, value: p.value})))};
-    const f = data.fingrid;
-    return {v2: false, rows: (f && f.rows) || []};
+  function finData(k, doc) {
+    const v2 = k === "fingrid2";
+    if (doc?.provider !== "fingrid" || doc.schema_version !== (v2 ? 2 : 1)) return null;
+    if (v2 && (doc.publicAuthorized !== true || !Array.isArray(doc.feeds) ||
+        doc.feeds.some(f => f?.unit !== "MW" || !Array.isArray(f.points)))) return null;
+    const rows = v2 ? doc.feeds.flatMap(f => f.points.map(p => ({id:String(f.datasetId), time:p?.time, value:p?.value}))) : doc.rows;
+    if (!Array.isArray(rows) || !rows.length || rows.length > 12000) return null;
+    const times = new Map();
+    for (const r of rows) {
+      if (!stamp(r?.time) || !fin(r.value) || (!v2 && r.unit !== "MW")) return null;
+      const t = Date.parse(r.time);
+      if (!times.has(t)) times.set(t, new Map());
+      const slot = times.get(t);
+      if (slot.has(r.id)) return null;
+      slot.set(r.id, r.value);
+    }
+    // A self-supply ratio requires production and consumption in the same 3-minute slot.
+    const end = Math.max(...times.keys());
+    const paired = Math.max(...[...times.keys()].filter(t => fin(times.get(t).get("192")) && times.get(t).get("193") > 0));
+    if (!fin(paired)) return null;
+    return {v2, rows, end, paired, pair:times.get(paired), collected:v2 ? doc.knownAt : doc.generated};
+  }
+  function finView() {
+    const choices = ["fingrid2", "fingrid"].filter(k => data[k]).map(k => ({
+      ...finData(k, data[k]), retained: !meta[k].ok
+    }));
+    return choices.sort((a,b) => b.paired - a.paired || Number(a.retained) - Number(b.retained))[0] || {rows: []};
   }
   const FIN_SRC = "Fingrid open data, CC BY 4.0 · 3-minute source observations · MW";
   function renderFinland() {
     const svg = $("finSvg"); svg.innerHTML = "";
-    const {v2, rows} = finData();
+    const {v2, rows, retained, pair, paired, collected} = finView();
     $("finSrc").textContent = FIN_SRC;
+    powerRows($("finRows"), [], "Fingrid data unavailable.");
     if (!rows.length) { svg.innerHTML = '<text x="20" y="40" fill="#8ea3c7" font-size="18">Fingrid data unavailable right now.</text>'; unavailable($("gFin"), "Finland self-supply"); freshness($("finFresh"), "live", null); return; }
     const latest = new Date(Math.max(...rows.map(r => Date.parse(r.time))));
     const from = latest.getTime() - 24 * 3600e3;
     const series = [["193", "Consumption", "var(--cyan)"], ["192", "Production", "var(--green)"], ["181", "Wind", "var(--wind)"], ["191", "Hydro", "var(--hydro)"]].concat(v2 ? [["188", "Nuclear", "var(--nuclear)"]] : []).map(([id, name, color]) => ({id, name, color,
       pts: rows.filter(r => r.id === id && fin(r.value) && Date.parse(r.time) >= from).map(r => [Date.parse(r.time), r.value]).sort((a, b) => a[0] - b[0])}));
+    powerRows($("finRows"),series.filter(s=>s.pts.length).map(s=>{
+      const [time,mw] = s.pts[s.pts.length-1];
+      return [s.name,mw,s.color,time];
+    }), "Fingrid data unavailable.");
     const maxV = Math.max(1, ...series.flatMap(s => s.pts.map(p => p[1]))) * 1.08;
     const X = t => 56 + (t - from) / (24 * 3600e3) * 790, Y = v => 360 - v / maxV * 320;
     const ax = el("g", {class: "axis"}, svg);
@@ -352,13 +446,12 @@
     const lg = el("g", {class: "legend"}, svg);
     const step = Math.min(160, 790 / series.length);
     series.forEach((s, i) => { el("rect", {x: 66 + i * step, y: 12, width: 14, height: 4, rx: 2, fill: s.color}, lg); const t = el("text", {x: 88 + i * step, y: 19}, lg); const last = s.pts[s.pts.length - 1]; t.textContent = s.name + (last ? " " + fmt(last[1] / 1000, 1) + " GW" : ""); });
-    freshness($("finFresh"), "live", latest, 90);
-    const last = id => { const s = series.find(x => x.id === id); const p = s && s.pts[s.pts.length - 1]; return p ? p[1] : null; };
-    const prod = last("192"), use = last("193");
+    freshness($("finFresh"), "live", latest, 90, null, retained);
+    const prod = pair.get("192"), use = pair.get("193"), asOf = new Date(paired);
     // Extra feeds: only a value from the newest slot (never an older value standing in for now).
     const now = id => { const r = rows.filter(x => x.id === id && fin(x.value) && Date.parse(x.time) === latest.getTime()); return r.length ? r[r.length - 1].value : null; };
     // 194: Fingrid does not state the sign; checked against production minus consumption, negative = net import.
-    const net = v2 ? now("194") : null, nor = v2 ? now("187") : null, peak = v2 ? now("183") : null;
+    const net = v2 ? pair.get("194") : null, nor = v2 ? now("187") : null, peak = v2 ? now("183") : null;
     if (v2) {
       const extra = [];
       if (fin(nor)) extra.push("Finland–Norway line " + fmt(Math.abs(nor), 0) + " MW " + (nor < 0 ? "Norway → Finland" : nor > 0 ? "Finland → Norway" : ""));
@@ -367,22 +460,26 @@
     }
     if (fin(prod) && fin(use) && use > 0) {
       const fr = gauge($("gFin"), {title: "Finland self-supply", value: fmt(prod / use * 100, 0), unit: "%", frac: Math.min(1, prod / use), color: "var(--cyan)",
-        sub: [["Production", fmt(prod / 1000, 1) + " GW"], ["Use", fmt(use / 1000, 1) + " GW"]], note: "Fingrid 3-minute observation · " + hhmm(latest) + " UTC · " + (fin(net) ? "measured net " + (net < 0 ? "import " : "export ") + fmt(Math.abs(net) / 1000, 1) + " GW" : "rest is imported")});
-      freshness(fr, "live", latest, 90);
-      addData($("gFin"), {label: "Finland self-supply", value: prod / use * 100, unit: "%", digits: 0, observedAt: latest.toISOString(), collectedAt: (data.fingrid2 || data.fingrid || {}).knownAt,
+        sub: [["Production", fmt(prod / 1000, 1) + " GW"], ["Use", fmt(use / 1000, 1) + " GW"]], note: "Fingrid 3-minute observation · " + hhmm(asOf) + " UTC · " + (fin(net) ? "measured net " + (net < 0 ? "import " : "export ") + fmt(Math.abs(net) / 1000, 1) + " GW" : "rest is imported")});
+      freshness(fr, "live", asOf, 90, null, retained || paired < +latest);
+      addData($("gFin"), {label: "Finland self-supply", value: prod / use * 100, unit: "%", digits: 0, observedAt: asOf.toISOString(), collectedAt: collected,
         fresh: {freshHours: 1.5, oldHours: 6}, data: {sourceId: "EN-FINGRID", source: "Fingrid open data (production 192, consumption 193)", sourceUrl: "https://data.fingrid.fi/en/datasets/192",
           termsUrl: "https://data.fingrid.fi/en/instructions", object: {type: "country grid", name: "Finland"}, note: "Production divided by consumption at the same 3-minute observation.",
-          lineage: ["Fingrid open-data API, 3-minute values", "Nordl collector hourly, every revision kept; monthly archive in Cloudflare R2/D1", "fingrid-v2 projection (last 24 h)", "Ratio computed in this page", "This card"]}});
+          lineage: ["Fingrid open-data API, 3-minute values", "Nordl collector hourly, every revision kept; monthly archive in Cloudflare R2/D1", v2 ? "fingrid-v2 projection (last 24 h)" : "fingrid-v1 fallback", "Ratio computed in this page", "This card"]}});
     } else unavailable($("gFin"), "Finland self-supply");
   }
 
   /* ---------- markets ---------- */
   function renderMarkets() {
     const mk = market();
-    if (!mk || !mk.companies.length) { unavailable($("mHero"), "European companies"); unavailable($("mBreadth"), "Breadth"); return; }
+    if (!mk || !mk.companies.length) {
+      unavailable($("mHero"), "European companies"); unavailable($("mBreadth"), "Breadth");
+      for (const id of ["sectorSvg", "sectorList", "upList", "downList", "mSrc"]) $(id).replaceChildren();
+      return;
+    }
     const cs = mk.companies;
     const date = mk.date || "unknown", gen = mk.generated ? new Date(mk.generated) : null;
-    $("mHero").innerHTML = '<h2>Average move <span class="fresh daily">' + (mk.retained ? 'Retained' : Date.now()-Date.parse(date)>48*36e5 ? 'Last available' : 'End of day') + ' · ' + esc(date) + '</span></h2><div class="big ' + cls(mk.mean) + '">' + sign(mk.mean) + '%</div><div class="lbl">' + cs.length + " tracked European companies on Cboe Europe, close-to-close " + esc(mk.prevDate || "") + " → " + esc(date) + ".</div>";
+    $("mHero").innerHTML = '<h2>Average move <span class="fresh daily">' + (mk.retained ? 'Retained' : Date.now()-Date.parse(date)>48*36e5 ? 'Last available' : 'End of day') + ' · ' + esc(date) + '</span></h2><div class="big ' + cls(mk.mean) + '">' + sign(mk.mean) + '%</div><div class="lbl">' + cs.length + " of " + mk.total + " Cboe closes have a comparable previous close.</div>";
     const mkt = {sourceId: "SW-CBOE-EOD", source: "Cboe Europe end-of-day closes (CEUX order book)", sourceUrl: "https://www.cboe.com/markets/eu/equities/transparency-data/",
       termsUrl: "https://cdn.cboe.com/resources/participant_resources/Cboe_Europe_Data_Policy_August_2026.pdf", object: {type: "company set", name: cs.length + " tracked European companies"},
       note: "Cboe's close for each listing, not the primary exchange's official close. Not a live quote.",
@@ -392,15 +489,20 @@
     const up = cs.filter(c => c.changePct > 0).length, down = cs.filter(c => c.changePct < 0).length, flat = cs.length - up - down;
     $("mBreadth").innerHTML = "<h2>Breadth</h2>" + '<div class="breadth-bar"><i style="width:' + (up / cs.length * 100) + '%;background:var(--green)"></i><i style="width:' + (flat / cs.length * 100) + '%;background:#ffffff33"></i><i style="width:' + (down / cs.length * 100) + '%;background:var(--red)"></i></div>' +
       '<div class="breadth"><div><b class="up">' + up + '</b><span>rising</span></div><div><b class="muted">' + flat + '</b><span>flat</span></div><div><b class="down">' + down + "</b><span>falling</span></div></div>" +
-      '<p class="src">Companies with a Cboe Europe close for ' + esc(date) + ".</p>";
+      '<p class="src">Compared with prior Cboe closes · ' + esc(date) + ".</p>";
     addData($("mBreadth"), {label: "Breadth: rising vs falling", value: up, unit: "rising of " + cs.length, digits: 0, observedAt: mk.generated, collectedAt: mk.checkedAt, fresh: {freshHours: 26, oldHours: 80},
       data: Object.assign({note: up + " rising, " + flat + " flat, " + down + " falling to the session of " + date + "."}, mkt)});
-    const by = {};
+    const by = Object.create(null);
     for (const c of cs) (by[c.sector] = by[c.sector] || []).push(c.changePct);
     const sec = Object.entries(by).filter(([, v]) => v.length >= 3).map(([s, v]) => [s, v.reduce((a, b) => a + b, 0) / v.length, v.length]).sort((a, b) => b[1] - a[1]);
     const rows = sec.length > 9 ? sec.slice(0, 5).concat(sec.slice(-4)) : sec;
     const svg = $("sectorSvg"); svg.innerHTML = "";
-    const m = Math.max(0.5, ...rows.map(r => Math.abs(r[1]))), mid = 610, half = 270;
+    const m = Math.max(0.5, ...rows.map(r => Math.abs(r[1]))), mid = 590, half = 244;
+    // Both presentations use the same matched close pairs, scale and ordering.
+    $("sectorList").innerHTML = rows.map(([name, move, count]) =>
+      '<li><span>' + esc(name) + ' <small>('+count+')</small></span><b class="' + cls(move) + '">' + sign(move) +
+      '%</b><i aria-hidden="true"><span class="' + cls(move) + '" style="width:' +
+      (Math.abs(move)/m*50).toFixed(2) + '%"></span></i></li>').join("");
     el("line", {x1: mid, x2: mid, y1: 0, y2: 260, stroke: "#ffffff22"}, svg);
     rows.forEach((r, i) => { const y = 6 + i * 28, wd = Math.abs(r[1]) / m * half;
       const t = el("text", {x: 0, y: y + 16, fill: "#eaf2ff", "font-size": "15"}, svg); t.textContent = r[0] + " (" + r[2] + ")";
@@ -412,7 +514,7 @@
     const sorted = cs.slice().sort((a, b) => b.changePct - a.changePct);
     $("upList").innerHTML = list(sorted.slice(0, 8).filter(c => c.changePct > 0));
     $("downList").innerHTML = list(sorted.slice(-8).reverse().filter(c => c.changePct < 0));
-    $("mSrc").textContent = "Source: Cboe Europe end-of-day closes (CEUX order book), session " + date + " · Cboe's close for the listing, not the primary exchange's official close · not live quotes · file " + (gen ? gen.toISOString().slice(0, 16).replace("T", " ") + " UTC" : "time unknown") + ".";
+    $("mSrc").textContent = "Source: Cboe Europe end-of-day closes (CEUX order book), session " + date + " · " + mk.prevDate + " · Cboe's close for the listing, not the primary exchange's official close · not live quotes · file " + (gen ? gen.toISOString().slice(0, 16).replace("T", " ") + " UTC" : "time unknown") + ".";
   }
 
   /* ---------- commodities ---------- */
@@ -437,7 +539,7 @@
       const ch = fin(prev) ? s.value - prev : null;
       const lo = Math.min(...hist.map(x => x.value)), hi = Math.max(...hist.map(x => x.value));
       const unit = String(s.unit || "").replace("USD/", "$/");
-      return '<div class="card"><h2>' + esc(name) + ' <span class="fresh daily">' + (Date.now()-Date.parse(s.period)>72*36e5?"Last available ":"Trading day ") + esc(s.period) + '</span></h2><div class="cm-val">' + fmt(s.value, s.value < 10 ? 3 : 2) + '<span class="cm-unit">' + esc(unit) + "</span></div>" +
+      return '<div class="card"><h2>' + esc(name) + ' <span class="fresh daily">' + (!meta.econ?.ok ? "Retained " : Date.now()-Date.parse(s.period)>72*36e5?"Last available ":"Trading day ") + esc(s.period) + '</span></h2><div class="cm-val">' + fmt(s.value, s.value < 10 ? 3 : 2) + '<span class="cm-unit">' + esc(unit) + "</span></div>" +
         '<div class="cm-chg ' + cls(ch) + '">' + sign(ch, s.value < 10 ? 3 : 2) + (previous ? " · prev " + fmt(prev, prev<10?3:2) + " (" + esc(previous.date) + ")" : " · prior unavailable") + "</div>" +
         '<div class="range"><i style="left:' + ((s.value - lo) / ((hi - lo) || 1) * 100).toFixed(1) + '%"></i></div><div class="range-lbl"><span>' + fmt(lo, 2) + "</span><span>12-month range</span><span>" + fmt(hi, 2) + "</span></div>" +
         '<div class="cm-chart">' + area(hist, i === 0) + "</div></div>";
@@ -445,17 +547,89 @@
   }
 
   /* ---------- crawl ---------- */
-  function renderCrawl() {
+  function headline() {
+    const name = SCENES[idx].id;
+    let lead = "";
+    if (name === "earth") lead = window.NordlLayers?.quakeLead() || "";
+    if (name === "launches") lead = NordlLaunches.lead();
+    if (name === "energy" && data.energy) {
+      const g = data.energy.grid, t = new Date(g.checkedAt);
+      lead = (!meta.energy.ok ? "Retained · " : minutes(t) > 90 ? "Stale · " : "") +
+        fmt(g.renewableShare,1) + "% renewable power · Nordic & Baltic · Statnett " + t.toISOString().slice(0,10) + " " + hhmm(t) + " UTC";
+    }
+    if (name === "markets") {
+      const m = market();
+      if (m?.companies.length) lead = (m.retained ? "Retained · " : "") +
+        m.companies.filter(c => c.changePct > 0).length + " of " + m.companies.length +
+        " comparable listings rose · Cboe Europe · " + m.date;
+    }
+    if (name === "commodities") {
+      const s = data.econ?.series?.find(x => x.key === COMMOD[0][0]);
+      if (s && fin(s.value)) lead = (meta.econ.ok ? "" : "Retained · ") + "Brent crude " + fmt(s.value,2) + " " + s.unit + " · EIA " + s.period;
+    }
+    $("leadFact").textContent = lead;
+  }
+
+  let priorView, lastLaunchCheck;
+  function launchView(on) {
+    if (on) {
+      if (!priorView && earth) priorView = [earth.lat, earth.lon];
+      $("scene-launches").prepend(globeBox);
+      globeBox.append($("launchPin"));
+      NordlLaunches.enter(() => {
+        if (!paused && !FIXED) $("pause").click();
+        headline();
+        if (!FIXED && innerWidth < 950) globeBox.scrollIntoView({block:"start", behavior:STILL ? "instant" : "smooth"});
+      }, !paused);
+      sizeGlobe();
+      drawLaunch(new Date(), 0);
+    } else if (globeBox.parentElement.id !== "scene-earth") {
+      $("scene-launches").prepend($("launchPin"));
+      $("scene-earth").prepend(globeBox);
+      if (priorView) [earth.lat,earth.lon] = priorView;
+      priorView = null;
+      sizeGlobe();
+      drawEarth(new Date(),0);
+    }
+  }
+  function drawLaunch(now, dt) {
+    const pin = $("launchPin");
+    if (!earth || earth.kind === "none") { pin.hidden = true; return; }
+    const [lat, lon] = NordlLaunches.mission.at;
+    const f = STILL || !dt ? 1 : 1 - Math.exp(-dt/310);
+    earth.lon += (((lon - earth.lon) % 360 + 540) % 360 - 180) * f;
+    earth.lat += (lat - earth.lat) * f;
+    earth.draw(now);
+    const p = earth.project(lat,lon);
+    pin.hidden = !p || p.z < .97;
+    if (!pin.hidden) {
+      const k = earth.pxScale || 1;
+      pin.style.left = (p.x / k) + "px";
+      pin.style.top = (p.y / k - (FIXED ? 92 : 0)) + "px";
+    }
+  }
+
+  function generalCrawl() {
     const items = window.NordlLayers ? NordlLayers.crawl() : [];
     const ec = data.econ;
-    for (const [key, name] of COMMOD) { const s = ec && (ec.series || []).find(x => x.key === key); if (s && fin(s.value)) items.push("<span><b>" + esc(name) + "</b>" + fmt(s.value, 2) + " " + esc(String(s.unit).replace("USD/", "$/")) + "<em>EIA " + esc(s.period) + "</em></span>"); }
+    for (const [key, name] of COMMOD) { const s = ec && (ec.series || []).find(x => x.key === key); if (s && fin(s.value)) items.push("<span><b>" + esc(name) + "</b>" + fmt(s.value, 2) + " " + esc(String(s.unit).replace("USD/", "$/")) + "<em>" + (meta.econ?.ok ? "" : "Retained · ") + "EIA " + esc(s.period) + "</em></span>"); }
     const e = data.energy;
-    if (e && e.grid && fin(e.grid.renewableShare)) items.push("<span><b>Nordic renewable share</b>" + fmt(e.grid.renewableShare, 1) + "%<em>Statnett " + hhmm(new Date(e.grid.checkedAt)) + " UTC</em></span>");
-    if (e && e.reservoirs && e.reservoirs.national) items.push("<span><b>Norway reservoirs</b>" + fmt(e.reservoirs.national.fill * 100, 1) + "%<em>NVE W" + e.reservoirs.week + "</em></span>");
-    for (const z of (e && e.zones) || []) { const p = priceNow(z, new Date()); if (p) items.push("<span><b>" + esc(z.zone) + " price now</b>" + fmt(p.v, 2) + " " + esc(z.currency) + "/kWh<em>day-ahead</em></span>"); }
+    if (meta.energy?.ok && e && e.grid && fin(e.grid.renewableShare) && minutes(new Date(e.grid.checkedAt)) <= 90) items.push("<span><b>Nordic renewable share</b>" + fmt(e.grid.renewableShare, 1) + "%<em>Statnett " + hhmm(new Date(e.grid.checkedAt)) + " UTC</em></span>");
+    if (meta.energy?.ok && fin(e?.reservoirs?.national?.fill)) items.push("<span><b>Norway reservoirs</b>" + fmt(e.reservoirs.national.fill * 100, 1) + "%<em>NVE W" + e.reservoirs.week + "</em></span>");
+    for (const z of (meta.energy?.ok && e?.zones) || []) { const p = priceNow(z, new Date()); if (p) items.push("<span><b>" + esc(z.zone) + " price now</b>" + fmt(p.v, 2) + " " + esc(z.currency) + "/kWh<em>day-ahead</em></span>"); }
     const mk = market();
     const cs = ((mk && mk.companies) || []).slice().sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct)).slice(0, 12);
-    for (const c of cs) items.push("<span><b>" + esc(c.name) + '</b><span class="' + cls(c.changePct) + '">' + sign(c.changePct) + "%</span><em>Cboe close " + esc(c.date) + " · " + esc(c.close) + " " + esc(c.currency) + " · prev " + esc(c.previous.close) + "</em></span>");
+    for (const c of cs) items.push("<span><b>" + esc(c.name) + '</b><span class="' + cls(c.changePct) + '">' + sign(c.changePct) + "%</span><em>" + (mk.retained ? "Retained · " : "") + "Cboe close " + esc(c.date) + " · " + esc(c.close) + " " + esc(c.currency) + " · prev " + esc(c.previous.close) + "</em></span>");
+    return items;
+  }
+  function renderCrawl() {
+    headline();
+    const launches = SCENES[idx].id === "launches";
+    const items = launches ? [] : generalCrawl();
+    if (launches) {
+      for (const [name, rocket, time] of NordlLaunches.ticker())
+        items.push("<span><b>" + esc(name) + "</b>" + esc(rocket) + "<em>" + esc(time) + "</em></span>");
+    }
     const track = $("crawl");
     const one = items.length ? items.join("") : "<span>Data unavailable right now.</span>";
     track.innerHTML = one + one;
@@ -465,10 +639,15 @@
   /* ---------- rotation ---------- */
   let idx = PIN >= 0 ? PIN : 0, paused = PIN >= 0, started = performance.now(), pausedAt = 0;
   const dots = $("dots");
-  dots.innerHTML = SCENES.map((s, k) => '<li title="' + s.title + '" data-k="' + k + '"><i></i></li>').join("");
+  const labels = {earth:"Earth", energy:"Power", markets:"Stocks", commodities:"Fuels", launches:"Space"};
+  dots.innerHTML = SCENES.map((s, k) => '<li title="' + s.title + '" data-k="' + k + '"><i></i>' + (FIXED ? "" : '<button type="button" aria-label="' + s.title + '">' + labels[s.id] + '</button>') + '</li>').join("");
   // Ordinary pages: a tap on a scene bar, a swipe or the controls changes scene and pauses the rotation, so a
   // reader is not moved on mid-scroll. OBS output has no controls and keeps rotating.
-  function manual(i) { show(i); if (!FIXED && !paused) $("pause").click(); }
+  function manual(i) {
+    if (!FIXED && !paused) $("pause").click();
+    show(i);
+    if (!FIXED) window.scrollTo({top:0,behavior:"instant"});
+  }
   dots.addEventListener("click", e => { const li = e.target.closest("li"); if (li) manual(+li.dataset.k); });
   let touch = null;
   $("stage").addEventListener("touchstart", e => { const t = e.touches[0]; touch = e.touches.length === 1 ? {x: t.clientX, y: t.clientY} : null; }, {passive: true});
@@ -479,15 +658,24 @@
   function show(i) {
     idx = (i + SCENES.length) % SCENES.length; started = performance.now();
     const s = SCENES[idx];
+    if (paused) pausedAt = started;
+    $("pause").textContent = paused ? "▶︎" : "❚❚";
+    $("pause").setAttribute("aria-label", paused ? "Resume rotation" : "Pause rotation");
     document.querySelectorAll(".scene").forEach(n => n.classList.toggle("on", n.id === "scene-" + s.id));
     $("stage").dataset.scene = s.id; $("sceneKicker").textContent = s.kicker; $("sceneTitle").textContent = s.title;
     [...dots.children].forEach((d, k) => { d.className = k < idx ? "done" : ""; d.firstChild.style.width = "0"; });
-    if (s.id === "markets") { try { renderMarkets(); } catch (e) { console.error(e); } }
+    [...dots.querySelectorAll("button")].forEach((b,k) => b.setAttribute("aria-current", String(k === idx)));
+    launchView(s.id === "launches");
+    renderCrawl();
+    if (s.id === "markets") run([renderMarkets]);
+    if (s.id === "energy" && data.energy) run([renderEnergy, renderFinland]);
   }
   $("prev").onclick = () => manual(idx - 1);
   $("next").onclick = () => manual(idx + 1);
   $("pause").onclick = () => { paused = !paused; if (paused) pausedAt = performance.now(); else started += performance.now() - pausedAt; $("pause").textContent = paused ? "▶︎" : "❚❚"; $("pause").setAttribute("aria-label", paused ? "Resume rotation" : "Pause rotation"); };
-  addEventListener("keydown", e => { if (e.key === "ArrowRight") manual(idx + 1); else if (e.key === "ArrowLeft") manual(idx - 1); else if (e.key === " ") { e.preventDefault(); $("pause").click(); } });
+  addEventListener("keydown", e => {
+    if (e.defaultPrevented || e.target.closest?.("button, input, select, textarea, dialog, a") || document.querySelector("dialog[open]")) return;
+    if (e.key === "ArrowRight") manual(idx + 1); else if (e.key === "ArrowLeft") manual(idx - 1); else if (e.key === " ") { e.preventDefault(); $("pause").click(); } });
   // Ordinary pages: the scene controls sit in the sticky footer beside the ticker, so they never cover content.
   if (!FIXED) { const c = document.querySelector(".controls"), f = document.querySelector(".crawl"); if (c && f) f.insertBefore(c, f.firstChild); }
   let scale = 1;
@@ -506,13 +694,27 @@
     if (slowFrames > 45) { tier = tier.name === "high" ? NordlEarth.tiers.medium : NordlEarth.tiers.low; earth.tier = tier; slowFrames = 0; cost = 0;
       if (window.NordlLayers && NordlLayers.setQuality) NordlLayers.setQuality(tier); sizeGlobe(); }
   }
+  // Day-ahead intervals can change before the next scheduled network refresh.
+  let hour = Math.floor(Date.now() / 3600000);
   function frame(t) {
     const now = new Date(), dt = Math.min(100, t - last); last = t;
     const sec = Math.floor(now.getTime() / 1000);
+    if (Math.floor(sec / 3600) !== hour) {
+      hour = Math.floor(sec / 3600);
+      if (data.energy) { run([renderEnergy]); crawlSoon(); }
+    }
     if (sec !== lastSec) { lastSec = sec; $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth") sunText(now); }
-    if (!paused) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1) show(idx + 1); }
-    if (SCENES[idx].id === "earth" && globeVisible && (!tier || t - lastEarth >= 1000 / tier.fps - 4)) {
-      const a = performance.now(); drawEarth(now, Math.min(250, t - (lastEarth || t))); lastEarth = t; adapt(performance.now() - a);
+    if (!paused) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !document.querySelector("dialog[open]")) show(idx + 1); }
+    const launch = SCENES[idx].id === "launches";
+    if (launch && sec !== lastLaunchCheck) {
+      lastLaunchCheck = sec;
+      if (NordlLaunches.expire()) {
+        $("launchPin").hidden = true;
+        renderCrawl();
+      }
+    }
+    if ((launch || SCENES[idx].id === "earth") && globeVisible && (!tier || t - lastEarth >= 1000 / tier.fps - 4)) {
+      const a = performance.now(); (launch ? drawLaunch : drawEarth)(now, Math.min(250, t - (lastEarth || t))); lastEarth = t; adapt(performance.now() - a);
     }
     requestAnimationFrame(frame);
   }
@@ -522,6 +724,6 @@
   setInterval(() => { if (!document.hidden) refresh(); }, 5 * 60e3);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastRefresh > 5 * 60e3) refresh(); });
   requestAnimationFrame(frame);
-  window.NordlLive = {data, meta, show, scenes: SCENES, quality: () => tier && tier.name, earthKind: () => earth ? earth.kind : "none",
+  window.NordlLive = {data, meta, status, show, scenes: SCENES, quality: () => tier && tier.name, earthKind: () => earth ? earth.kind : "none",
     layout: () => document.body.dataset.layout, get scale() { return scale; }};
 })();

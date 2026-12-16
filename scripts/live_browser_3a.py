@@ -1,0 +1,221 @@
+"""Opt-in Live regression. Uses public Nordl projections once, then replays in memory.
+Run from the checkout root with Python Playwright and Chromium installed.
+No real provider, archive or broadcast requests. All faults injected inside the browser test.
+"""
+import argparse
+import json
+import mimetypes
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import urlopen, Request
+from concurrent.futures import ThreadPoolExecutor
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+ORIGIN = "https://nordl.dev/"
+URLS = ([ORIGIN + "data/live/" + n + ".json" for n in ("earthquakes","natural-events","space-weather","satellites")] +
+        ["https://energy.nordl.dev/data/" + n + ".json" for n in ("fingrid-v1","fingrid-v2","energy")] +
+        ["https://stocks.nordl.dev/data/" + n + ".json" for n in ("economic-feeds","cboe-eod-closes-v1","listing-coverage-v1")])
+
+
+def grab(url):
+    with urlopen(Request(url, headers={"User-Agent":"Nordl Live candidate (+https://nordl.dev/)"}), timeout=25) as r:
+        assert r.geturl() == url and r.status == 200
+        body = r.read(8000001)
+        assert len(body) <= 8000000
+        return body
+
+
+def test_browser(docs, shots):
+    errors = []
+    offline = False
+    inputs = docs.copy()
+
+    def route(req):
+        url = req.request.url.split("?")[0]
+        if url in inputs:
+            return req.fulfill(body=inputs[url] if not offline else b"", status=503 if offline else 200,
+                               content_type="application/json", headers={"Access-Control-Allow-Origin":"*"})
+        if url.startswith(ORIGIN):
+            path = (ROOT / urlsplit(url).path.lstrip("/")).resolve()
+            if path.is_dir():
+                path = path / "index.html"
+            if path.is_relative_to(ROOT) and path.is_file():
+                return req.fulfill(path=str(path), content_type="application/javascript" if path.suffix==".js"
+                                   else mimetypes.guess_type(str(path))[0] or "application/octet-stream")
+        return req.abort()
+
+    def refresh(page):
+        page.evaluate("() => window.testRefresh()")
+        page.wait_for_timeout(500)
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        for width, height in [(1920,1080),(390,844),(1440,900),(320,720)]:
+            page = browser.new_page(viewport={"width":width, "height":height}, service_workers="block")
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("console",lambda msg: errors.append(msg.text[:220]) if msg.type=="error" and
+                    "Failed to load resource" not in msg.text else None)
+            page.route("**/*",route)
+            page.add_init_script("""const oldInterval=window.setInterval;
+                window.setInterval=(fn,ms,...rest)=>{
+                  if(ms===300000)window.testRefresh=fn;
+                  return oldInterval(fn,ms,...rest)
+                }""")
+            fixed = width == 1920
+            page.goto(ORIGIN+"live/?motion=0&scene=earth"+("&obs=1" if fixed else ""))
+            page.wait_for_function("window.NordlLive && Object.keys(NordlLive.meta).length===6 && Object.keys(NordlLayers.meta).length===4",timeout=15000)
+            assert page.evaluate("Object.values({...NordlLive.meta,...NordlLayers.meta}).every(m=>m.ok)"), page.evaluate("NordlLive.meta")
+            assert page.evaluate("NordlLive.status().every(s=>s.cards.every(id=>document.getElementById(id)))")
+            for i, name in enumerate(("earth","energy","markets","commodities","launches")):
+                page.evaluate("i=>NordlLive.show(i)", i)
+                page.wait_for_timeout(560)
+                assert page.locator("#stage").get_attribute("data-scene")==name
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"), (width,name)
+                assert "NaN" not in page.locator(".scene.on").inner_text()
+                assert page.evaluate("NordlLive.status().every(s=>s.cards.every(id=>document.getElementById(id)))")
+                if fixed:
+                    assert page.locator(".lv-data:visible").count()==0
+                    assert page.evaluate("""[...document.querySelectorAll('.scene.on .card, .scene.on p.src')].every(x=>
+                        x.getBoundingClientRect().bottom<=1081)"""), name
+                if shots and width in (390,1920):
+                    # Place the sticky footer at the document end only in the stitched mobile screenshot.
+                    page.screenshot(path=str(shots / f"{name}-{width}.png"), full_page=True,
+                                    style="footer.crawl{position:static!important}" if not fixed else None)
+                if name=="markets":
+                    if width < 860:
+                        sectors = page.locator("#sectorList li")
+                        assert sectors.count() > 0 and sectors.first.is_visible()
+                        assert sectors.evaluate_all("rows=>rows.every(x=>x.scrollWidth<=x.clientWidth+1 && x.querySelector('b').textContent.endsWith('%'))")
+                    assert page.evaluate("""()=>{const c=NordlLive.data.cboe;return document.getElementById('mHero').innerText.includes(
+                      c.coverage.withChange+" of "+c.rows.length)}""")
+                    if not fixed:
+                        page.locator("#mHero .lv-data").click()
+                        page.locator("dialog[open]").get_by_text("Broadcast", exact=True).first.wait_for(timeout=4000)
+                        assert "Cboe Europe" in page.locator("dialog[open]").inner_text()
+                        page.keyboard.press("Escape")
+                if name=="energy":
+                    assert "%" in page.locator("#gFin").inner_text()
+            assert "NASA" in page.locator("#crawl").text_content()
+            assert "Cboe" not in page.locator("#crawl").text_content()
+            assert page.locator("#launchPin").is_visible()
+            assert page.evaluate("""()=>{const r=document.getElementById("earth").getBoundingClientRect();
+                const p=document.getElementById("launchPin").getBoundingClientRect();
+                const fixed = document.body.dataset.layout === "fixed";
+                return Math.abs(p.x+p.width/2-r.x-r.width*(fixed ? .38 : .5))<2 &&
+                    Math.abs(p.y+p.height/2-r.y-r.height*(fixed ? .54 : .5))<2}"""), width
+            assert page.locator("#theme").get_attribute("aria-pressed")=="false"
+            if fixed:
+                assert page.locator(".mission-panel").bounding_box()["height"] <= 898
+                assert not page.locator("#theme").is_visible()
+                assert page.evaluate("document.querySelector('.earth-side').scrollHeight<=document.querySelector('.earth-side').clientHeight+1")
+                for j in range(6):
+                    page.evaluate("j=>document.querySelectorAll('#launchList button')[j].click()",j)
+                    box = page.locator(".mission-panel").bounding_box()
+                    assert box["height"]+box["y"]<=1016, (j,box)
+            else:
+                assert page.evaluate("""document.querySelector('#dots').getBoundingClientRect().top >= document.querySelector('.nsm-live summary').getBoundingClientRect().bottom ||
+                    document.querySelector('#dots').getBoundingClientRect().right <= document.querySelector('.nsm-live summary').getBoundingClientRect().left""")
+                page.locator("#launchList button").filter(has_text="CAPSTONE").click()
+                assert "CAPSTONE" in page.locator("#launchName").text_content()
+                assert "09:55 UTC" in page.locator("#launchTime").inner_text()
+                assert "Māhia" in page.locator("#launchTag").text_content()
+                page.locator("#dots button").first.click()
+                assert page.locator("#scene-earth #globeBox").count()==1
+                if width == 390:
+                    page.locator("#theme").click()
+                    page.wait_for_selector('#theme[aria-pressed=true]')
+                    page.locator("#theme").click()
+                    page.wait_for_selector('#theme[aria-pressed=false]')
+                if width < 860:
+                    page.locator("#dots button").nth(1).click()
+                    for el in ["flowRows","finRows"]:
+                        assert "MW" in page.locator("#"+el).inner_text()
+                page.locator("#dots button").first.click()
+            print(width, page.evaluate("NordlLive.earthKind()"), "five scenes", flush=True)
+            if fixed:
+                offline = True
+                refresh(page)
+                assert page.evaluate("""['gRenew','gFin','mHero','commod','swPanel','eqPanel','evPanel'].every(id=>
+                    document.getElementById(id).textContent.toLowerCase().includes('retained'))"""),page.evaluate("NordlLive.status()")
+                assert page.evaluate("!document.querySelector('.fresh.live')")
+                offline = False
+                for url in inputs:
+                    inputs[url]=b'{}'
+                refresh(page)
+                assert page.evaluate("NordlLive.status().every(s=>Object.values(s.feeds).every(v=>v==='retained'))")
+                inputs.update(docs)
+                # Deliberately misalign Fingrid and break a single NOAA section.
+                fg = json.loads(docs[URLS[5]])
+                for feed in fg["feeds"]:
+                    if feed["datasetId"] == 193:
+                        feed["points"] = feed["points"][:-1]
+                inputs[URLS[5]] = json.dumps(fg).encode()
+                inputs[URLS[4]] = b'{}'
+                sw = json.loads(docs[URLS[2]])
+                sw["sections"]["solarWind"]["data"] = {}
+                inputs[URLS[2]] = json.dumps(sw).encode()
+                cb = json.loads(docs[URLS[8]])
+                cb["rows"][0]["close"] = 0
+                inputs[URLS[8]] = json.dumps(cb).encode()
+                refresh(page)
+                assert page.evaluate("""!NordlLive.meta.fingrid2.ok && !NordlLive.meta.cboe.ok &&
+                  NordlLayers.feeds['space-weather'].sections.solarWind.status==='carried'""")
+                inputs.update(docs)
+                refresh(page)
+                future = json.loads(docs[URLS[6]])
+                future["grid"]["checkedAt"] = "2099-01-01T00:00:00Z"
+                inputs[URLS[6]] = json.dumps(future).encode()
+                inputs[URLS[7]] = b'{"series":[]}'
+                fg["publicAuthorized"] = False
+                inputs[URLS[5]] = json.dumps(fg).encode()
+                refresh(page)
+                assert page.evaluate("""!NordlLive.meta.energy.ok && !NordlLive.meta.econ.ok &&
+                    !NordlLive.data.fingrid2 && document.querySelector('#gFin').textContent.includes('%')""")
+                inputs.update(docs)
+                refresh(page)
+                assert page.evaluate("Object.values({...NordlLive.meta,...NordlLayers.meta}).every(m=>m.ok)")
+                print("HTTP failures, malformed JSON objects, partial feeds, misaligned slots and recovery passed",flush=True)
+            page.close()
+        page=browser.new_page(viewport={"width":1920,"height":1080})
+        page.route("**/*",route)
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(ORIGIN+"live/?obs=1&program=markets,energy,launches,markets&dwell=8")
+        assert page.evaluate("NordlLive.scenes.map(s=>s.id).join(',')")== "markets,energy,launches"
+        page.wait_for_selector('#stage[data-scene=energy]', timeout=12000)
+        page.wait_for_selector('#stage[data-scene=launches]', timeout=12000)
+        assert "Cboe" not in page.locator("#crawl").text_content()
+        page.wait_for_selector('#stage[data-scene=markets]', timeout=12000)
+        assert page.locator("#scene-earth #globeBox").count()==1
+        assert "Cboe" in page.locator("#crawl").text_content()
+        page.evaluate("Date.now=()=>Date.parse('2026-12-16T12:00:00Z')")
+        # The first automatic trip already advanced the mission cursor.
+        page.evaluate("NordlLive.show(2)")
+        assert "MUSE" in page.locator("#launchName").text_content()
+        page.evaluate("document.querySelector('#launchList button').click()")
+        assert "MetOp" in page.locator("#launchName").text_content()
+        assert "00:36 UTC" in page.locator("#launchTime").text_content()
+        assert "36h 36m" in page.locator("#launchCountdown").text_content()
+        assert page.locator("#launchWatch").get_attribute("href").startswith("https://www.esa.int/")
+        page.evaluate("Date.now=()=>Date.parse('2026-12-18T00:36:00Z')")
+        page.wait_for_function("document.querySelector('#launchName').textContent === 'MUSE'", timeout=3500)
+        assert "MetOp" not in page.locator("#crawl").text_content()
+        assert page.locator("#launchCountdown").is_hidden()
+        assert not page.locator("#launchCountdown").text_content()
+        page.evaluate("Date.now=()=>Date.parse('2027-01-16T00:36:00Z')")
+        page.wait_for_function("document.querySelector('#launchType').textContent.includes('Archive')", timeout=3500)
+        assert "MUSE" not in page.locator("#crawl").text_content()
+        assert not errors, errors
+        print("Program round trip passed",flush=True)
+        browser.close()
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--public-inputs",action="store_true",required=True)
+    parser.add_argument("--screenshots",type=Path)
+    args=parser.parse_args()
+    if args.screenshots:
+        args.screenshots.mkdir(exist_ok=True)
+    with ThreadPoolExecutor(5) as pool:
+        test_browser(dict(zip(URLS,pool.map(grab,URLS))),args.screenshots)

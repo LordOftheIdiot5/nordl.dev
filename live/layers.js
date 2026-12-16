@@ -13,31 +13,70 @@
   const fin = v => typeof v === "number" && Number.isFinite(v);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const fmt = (v, d = 1) => fin(v) ? v.toLocaleString("en-GB", {minimumFractionDigits: d, maximumFractionDigits: d}) : "—";
-  const hhmm = t => t ? new Date(t).toISOString().slice(11, 16) : "--:--";
+  const hhmm = t => Number.isFinite(Date.parse(t)) ? new Date(t).toISOString().slice(11, 16) : "--:--";
   const mins = t => (Date.now() - Date.parse(t)) / 6e4;
   function ago(t) { const m = mins(t); return !fin(m) ? "time unknown" : m < 1 ? "just now" : m < 90 ? Math.round(m) + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; }
   const day = t => new Date(t).toLocaleDateString("en-GB", {day: "numeric", month: "short", timeZone: "UTC"});
 
   /* ---------- data ---------- */
+  const sections = {
+    earthquakes: ["m25Day","significantWeek"], "natural-events": ["events"],
+    "space-weather": ["kp","kpEstimated","solarWind","magneticField","xray","flare","scales","alerts"],
+    satellites: ["visual","stations"]
+  };
+  const timestamp = t => typeof t === "string" && /(?:Z|[+-]\d\d:\d\d)$/.test(t) && fin(mins(t)) && mins(t) >= -1;
+  function validSection(key, s) {
+    const d = s?.data;
+    if (!["ok","carried"].includes(s?.status) || !d || !timestamp(s.retrievedAt)) return false;
+    if (key === "alerts") return Array.isArray(d.items) && d.items.every(a => timestamp(a?.time));
+    if (key === "events") return Array.isArray(d.items) && d.items.every(e => fin(e?.lat) && fin(e.lon));
+    if (key === "m25Day" || key === "significantWeek")
+      return timestamp(s.observedAt) && Array.isArray(d.items) && d.items.every(q => q?.id && timestamp(q.time) &&
+        fin(q.mag) && fin(q.lat) && Math.abs(q.lat) <= 90 && fin(q.lon) && Math.abs(q.lon) <= 180);
+    if (key === "visual" || key === "stations") return Array.isArray(d.elements) && d.elements.length > 0 && d.elements.every(o => o?.EPOCH);
+    if (!timestamp(s.observedAt)) return false;
+    const point = key === "kpEstimated" ? d : d.latest;
+    if (["kp","kpEstimated","solarWind","magneticField","xray"].includes(key) && !timestamp(point?.time)) return false;
+    if (key === "kp" || key === "kpEstimated") return fin(point.kp) && point.kp >= 0 && point.kp <= 9;
+    if (key === "solarWind") return fin(point.speedKms);
+    if (key === "flare") return !d.max || timestamp(d.max);
+    return true;
+  }
+  function accept(name, doc) {
+    const prev = feeds[name];
+    if (doc?.schema !== "nordl.live." + name + ".v1" || doc.feed !== name || !doc.sections ||
+        !timestamp(doc.retrievedAt) || Date.parse(doc.retrievedAt) < Date.parse(prev?.retrievedAt))
+      throw Error("Invalid or regressed feed");
+    const next = {};
+    for (const key of sections[name]) {
+      const s = doc.sections[key], old = prev?.sections[key];
+      if (validSection(key,s) && !(Date.parse(s.retrievedAt) < Date.parse(old?.retrievedAt)) &&
+          !(Date.parse(s.observedAt) < Date.parse(old?.observedAt))) next[key] = s;
+      else if (old) next[key] = {...old, status:"carried"};
+    }
+    if (!Object.keys(next).length) throw Error("Missing feed data");
+    feeds[name] = {...doc, sections:next};
+    meta[name] = {ok:true, at:new Date(), carried:Object.values(next).some(s => s.status === "carried")};
+  }
   async function load(name) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 30000);
     try {
       const r = await fetch(BASE + name + ".json", {cache: "no-cache", signal: ctl.signal});
       if (!r.ok) throw new Error("HTTP " + r.status);
       const d = await r.json();
-      if (!d || d.feed !== name || typeof d.sections !== "object") throw new Error("unexpected file");
-      feeds[name] = d; meta[name] = {ok: true, at: new Date()};
+      accept(name, d);
     } catch (e) { meta[name] = Object.assign({}, meta[name], {ok: false, error: String(e && e.message || e)}); }
     finally { clearTimeout(timer); }
   }
   // A section's data only when the file and section exist; "carried" sections are returned with their old times.
   function sec(feed, key) {
     const s = feeds[feed] && feeds[feed].sections && feeds[feed].sections[key];
-    return s && (s.status === "ok" || s.status === "carried") && s.data ? s : null;
+    return s && !meta[feed]?.ok ? {...s,status:"carried"} : s || null;
   }
   // Freshness chip: "Live" only when the observation is younger than maxMin; otherwise "Stale"; no time = Unavailable.
-  function chip(time, maxMin, other) {
+  function chip(time, maxMin, other, retained = false) {
     if (!time) return '<span class="fresh na">Unavailable</span>';
+    if (retained) return '<span class="fresh stale">Retained · ' + esc(ago(time)) + "</span>";
     if (other) return '<span class="fresh daily">' + esc(other) + "</span>";
     return mins(time) <= maxMin ? '<span class="fresh live">Live · ' + esc(ago(time)) + "</span>" : '<span class="fresh stale">Stale · ' + esc(ago(time)) + "</span>";
   }
@@ -54,7 +93,7 @@
   function renderQuakes() {
     const host = $("eqPanel"); if (!host) return;
     const {a, b, list} = quakes();
-    const head = "<h2>Earthquakes · past 24 h " + chip(a && a.observedAt, 60) + "</h2>";
+    const head = "<h2>Earthquakes · past 24 h " + chip(a && a.observedAt, 60, null, [a,b].some(s => s?.status === "carried")) + "</h2>";
     if (!a) { host.innerHTML = head + na("USGS earthquake feed"); return; }
     const day = list.filter(q => q.day), top = day.slice().sort((x, y) => y.mag - x.mag)[0];
     const sig = (b && b.data.items) || [];
@@ -82,8 +121,8 @@
     const kp = sec("space-weather", "kp"), est = sec("space-weather", "kpEstimated"), wind = sec("space-weather", "solarWind"),
       mag = sec("space-weather", "magneticField"), xr = sec("space-weather", "xray"), fl = sec("space-weather", "flare"),
       sc = sec("space-weather", "scales"), al = sec("space-weather", "alerts");
-    const newest = [est, wind, xr].filter(Boolean).map(s => s.observedAt).sort().pop();
-    const head = "<h2>Space weather " + chip(newest, 30) + "</h2>";
+    const oldest = [est, wind, xr].filter(Boolean).map(s => s.observedAt).sort((a,b) => Date.parse(a)-Date.parse(b))[0];
+    const head = "<h2>Space weather " + chip(oldest, 30, null, [est,wind,xr,mag,kp,fl,sc,al].some(s => s?.status === "carried")) + "</h2>";
     if (!kp && !est && !wind && !xr) { host.innerHTML = head + na("NOAA SWPC space weather"); return; }
     const k = est ? est.data : kp && kp.data.latest;
     const w = wind && wind.data.latest, m = mag && mag.data.latest, x = xr && xr.data.latest;
@@ -114,7 +153,7 @@
   function renderEvents() {
     const host = $("evPanel"); if (!host) return;
     const {s} = events();
-    const head = "<h2>Open natural events " + chip(s && s.retrievedAt, 0, s ? "Daily · checked " + hhmm(s.retrievedAt) + " UTC" : null) + "</h2>";
+    const head = "<h2>Open natural events " + chip(s && s.retrievedAt, 0, s ? "Daily · checked " + hhmm(s.retrievedAt) + " UTC" : null, s?.status === "carried") + "</h2>";
     if (!s) { host.innerHTML = head + na("NASA EONET"); return; }
     const counts = Object.entries(s.data.byCategory || {}).sort((a, b) => b[1] - a[1]);
     host.innerHTML = head + '<div class="lv-cats">' + counts.map(([id, n]) => '<span><i class="g-' + esc(id) + '" style="--c:' + cat(id)[1] + '"></i><b>' + n + "</b> " + esc(cat(id)[0].toLowerCase()) + "</span>").join("") + "</div>" +
@@ -204,10 +243,25 @@
       if (q.mag >= 4.5 || q.significant) labels.push({p, q});
       ctx.globalAlpha = 1;
     }
-    ctx.font = "600 14px Inter, Segoe UI, system-ui, sans-serif"; ctx.textBaseline = "middle";
-    for (const {p, q} of labels.sort((a, b) => b.q.mag - a.q.mag).slice(0, 4)) {
-      const s = "M" + fmt(q.mag, 1) + " " + String(q.place || "").replace(/^.* of /, "");
-      ctx.globalAlpha = Math.min(1, (p.z - 0.08) * 4); ctx.fillStyle = "#000a"; ctx.fillText(s, p.x + 13, p.y + 1); ctx.fillStyle = "#eaf2ff"; ctx.fillText(s, p.x + 12, p.y); ctx.globalAlpha = 1;
+    const width = cv.width/k, height = cv.height/k;
+    const compact = width < 650;
+    const occupied = [];
+    ctx.font = "600 " + (compact ? 13 : 17) + "px Inter, Segoe UI, system-ui, sans-serif";
+    ctx.textBaseline = "middle";
+    for (const {p,q} of labels.sort((a,b)=>b.q.mag-a.q.mag).slice(0, compact ? 2 : 4)) {
+      if (p.z < .19) continue;
+      const place = String(q.place || "").replace(/^.* of /,"");
+      const text = "M" + fmt(q.mag,1) + " " + (place.length > 25 ? place.slice(0,24) + "…" : place);
+      const w = ctx.measureText(text).width + 16;
+      const left = p.x+16+w > width ? p.x-16-w : p.x+16;
+      if (left < 0 || left+w > width || p.y < 16 || p.y > height-16 ||
+          occupied.some(r=>Math.abs(p.y-r.y) < 32 && r.left < left+w && r.right > left)) continue;
+      occupied.push({left, right:left+w, y:p.y});
+      ctx.globalAlpha = Math.min(1, (p.z-.16)*5);
+      ctx.fillStyle = "#030b1de6"; ctx.fillRect(left,p.y-14,w,28);
+      ctx.fillStyle = "#ffb547"; ctx.fillRect(left,p.y-14,3,28);
+      ctx.fillStyle = "#ffffff"; ctx.fillText(text,left+8,p.y);
+      ctx.globalAlpha = 1;
     }
     // satellites, computed from elements once a second
     if (sat && t - lastSatCalc > (satEveryMs || 1000)) { lastSatCalc = t; try { updateSatellites(now); } catch (e) { console.error(e); } }
@@ -238,11 +292,11 @@
     const host = $("layerKey"); if (!host) return;
     const {a} = quakes(), {s} = events(), st = sec("satellites", "stations"), vis = sec("satellites", "visual");
     const rows = [];
-    rows.push('<li><i class="k-eq"></i><span>Earthquakes M2.5+, 24 h, ring = magnitude · ' + (a ? "USGS " + hhmm(a.observedAt) + " UTC" : "unavailable") + "</span></li>");
-    rows.push('<li><i class="k-ev"></i><span>Open natural events · ' + (s ? "NASA EONET, checked " + hhmm(s.retrievedAt) + " UTC" : "unavailable") + "</span></li>");
+    rows.push('<li><i class="k-eq"></i><span>Earthquakes M2.5+, 24 h, ring = magnitude · ' + (a ? "USGS " + (a.status === "carried" ? "retained " : "") + hhmm(a.observedAt) + " UTC" : "unavailable") + "</span></li>");
+    rows.push('<li><i class="k-ev"></i><span>Open natural events · ' + (s ? "NASA EONET, " + (s.status === "carried" ? "retained " : "checked ") + hhmm(s.retrievedAt) + " UTC" : "unavailable") + "</span></li>");
     const epoch = st && st.data.elements.find(o => o.NORAD_CAT_ID === 25544);
-    rows.push('<li><i class="k-iss"></i><span>' + (st && sat ? "ISS and Tiangong now, ±45 min: computed here from CelesTrak elements (ISS epoch " + day(epoch ? epoch.EPOCH + "Z" : st.observedAt) + ")" : "Station orbits unavailable") + "</span></li>");
-    rows.push('<li><i class="k-sat"></i><span>' + (vis && sat ? vis.data.kept + " brightest satellites now, computed from CelesTrak elements" : "Satellites unavailable") + "</span></li>");
+    rows.push('<li><i class="k-iss"></i><span>' + (st && sat ? (st.status === "carried" ? "Retained elements · " : "") + "ISS and Tiangong now, ±45 min: computed here from CelesTrak elements (ISS epoch " + day(epoch ? epoch.EPOCH + "Z" : st.observedAt) + ")" : "Station orbits unavailable") + "</span></li>");
+    rows.push('<li><i class="k-sat"></i><span>' + (vis && sat ? (vis.status === "carried" ? "Retained elements · " : "") + vis.data.kept + " brightest satellites now, computed from CelesTrak elements" : "Satellites unavailable") + "</span></li>");
     host.innerHTML = rows.join("");
   }
 
@@ -250,11 +304,11 @@
   function crawl() {
     const out = [];
     const est = sec("space-weather", "kpEstimated"), w = sec("space-weather", "solarWind"), x = sec("space-weather", "xray");
-    if (est) out.push("<span><b>Geomagnetic Kp</b>" + fmt(est.data.kp, 1) + " (G" + est.data.g + ")<em>NOAA SWPC est. " + hhmm(est.data.time) + " UTC</em></span>");
-    if (w) out.push("<span><b>Solar wind</b>" + fmt(w.data.latest.speedKms, 0) + " km/s<em>" + esc(w.data.latest.spacecraft || "") + " " + hhmm(w.data.latest.time) + " UTC</em></span>");
-    if (x && x.data.latest.class) out.push("<span><b>Solar X-ray</b>" + esc(x.data.latest.class) + "<em>" + esc(x.data.latest.satellite || "GOES") + " " + hhmm(x.data.latest.time) + " UTC</em></span>");
-    const {list} = quakes(), top = list.filter(q => q.day).sort((a, b) => b.mag - a.mag)[0];
-    if (top) out.push("<span><b>Largest quake, 24 h</b>M" + fmt(top.mag, 1) + " " + esc(top.place || "") + "<em>USGS " + hhmm(top.time) + " UTC</em></span>");
+    if (est?.status === "ok" && mins(est.observedAt) <= 30) out.push("<span><b>Geomagnetic Kp</b>" + fmt(est.data.kp, 1) + " (G" + est.data.g + ")<em>NOAA SWPC est. " + hhmm(est.data.time) + " UTC</em></span>");
+    if (w?.status === "ok" && mins(w.observedAt) <= 30) out.push("<span><b>Solar wind</b>" + fmt(w.data.latest.speedKms, 0) + " km/s<em>" + esc(w.data.latest.spacecraft || "") + " " + hhmm(w.data.latest.time) + " UTC</em></span>");
+    if (x?.status === "ok" && mins(x.observedAt) <= 30 && x.data.latest.class) out.push("<span><b>Solar X-ray</b>" + esc(x.data.latest.class) + "<em>" + esc(x.data.latest.satellite || "GOES") + " " + hhmm(x.data.latest.time) + " UTC</em></span>");
+    const {list,a} = quakes(), top = list.filter(q => q.day).sort((a, b) => b.mag - a.mag)[0];
+    if (top && a?.status === "ok" && mins(a.observedAt) <= 60 && mins(top.time) <= 1440) out.push("<span><b>Largest quake, 24 h</b>M" + fmt(top.mag, 1) + " " + esc(top.place || "") + "<em>USGS " + hhmm(top.time) + " UTC</em></span>");
     return out;
   }
 
@@ -268,5 +322,12 @@
     })));
   }
   function setQuality(tier) { satEveryMs = (tier && tier.satEveryMs) || 1000; }
-  window.NordlLayers = {refresh, draw, crawl, feeds, meta, setQuality};
+  function quakeLead() {
+    const {list,a} = quakes();
+    const q = list.filter(q=>q.day).sort((a,b)=>b.mag-a.mag)[0];
+    if (!q || !a) return "";
+    const old = a.status === "carried" ? "Retained · " : mins(a.observedAt)>60 || mins(q.time)>1440 ? "Stale · " : "";
+    return old + "M" + fmt(q.mag,1) + " " + (q.place || "earthquake") + " · USGS " + q.time.slice(0,10) + " " + hhmm(q.time) + " UTC";
+  }
+  window.NordlLayers = {quakeLead, refresh, draw, crawl, feeds, meta, setQuality};
 })();
