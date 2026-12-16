@@ -4,7 +4,7 @@
   const $=id=>document.getElementById(id);
   const modes={
     grid:{main:"Flows",mix:"Generation",gas:"Gas storage",hydro:"Reservoirs",usa:"US peaks",plants:"Power plants"},
-    sea:{main:"Positions",hour:"Global reports",ocean:"Ship weather",ports:"Ports"},
+    sea:{main:"Positions",lanes:"Shipping lanes",hour:"Global reports",ocean:"Ship weather",ports:"Ports"},
     air:{main:"Traffic",airports:"Airports"}
   };
   const centres={NO:[62,8],SE:[60,16],FI:[63,26],DK:[56,10],EE:[59,25],LT:[55,24],LV:[57,25],
@@ -27,12 +27,62 @@
     ["North Pacific",30,173,29,52],["South Pacific",-29,-150,28,54],
     ["Indian Ocean",-13,74,34,32],["East Asia",29,122,17,14],["Northern Europe",56,5,11,17],
     ["Mediterranean",36,18,6,20],["Caribbean",20,-75,10,19],["Oceania",-28,148,19,23]];
+  // Schematic commercial corridors, not navigation lines or vessel tracks.
+  const corridors=[
+    ["Suez","Europe to Asia",[23,39],.86,[[36,-6],[36,1],[37,10],[35,14],[34,21],[31,32],[30,32],[28,34],[26,35],[20,39],[14,42],[12,44],[13,50],[15,60],[8,75],[5,81],[6,95]]],
+    ["Malacca","Indian to Pacific Ocean",[5,103],1.3,[[6,95],[6,98],[3,101],[1,104],[3,105],[10,110],[15,115],[21,117],[25,120]]],
+    ["Cape of Good Hope","Atlantic to Indian Ocean",[-31,18],.72,[[33,-12],[21,-20],[10,-20],[-5,-10],[-18,4],[-28,11],[-36,17],[-37,22],[-34,33],[-29,45],[-20,60],[8,75]]],
+    ["Panama","Pacific to Atlantic Ocean",[10,-80],1.16,[[30,-119],[20,-110],[11,-96],[7,-86],[7,-80],[9,-79.6],[11,-80],[17,-78],[20,-75],[28,-70]]],
+    ["North Atlantic","North America to Europe",[47,-34],.81,[[40,-73],[41,-65],[44,-56],[48,-44],[50,-32],[50,-18],[49,-8],[50,-1],[51,2],[52,4]]],
+    ["North Pacific","East Asia to North America",[42,177],.66,[[34,141],[40,153],[44,165],[46,179],[46,-170],[44,-156],[40,-140],[35,-126],[33,-119]]]
+  ];
+  function drawLanes(ctx,project,dot,label,w,h,active){
+    const labels=[];
+    ctx.save();ctx.lineJoin="round";ctx.lineCap="round";
+    for(const [i,[name,,at,,path]] of corridors.entries()){
+      const focus=i===active;
+      ctx.beginPath();
+      let last;
+      for(let j=1;j<path.length;j++){
+        const [y,x]=path[j-1],[y2,x2]=path[j],dx=((x2-x+540)%360)-180;
+        for(let t=0;t<=12;t++){
+          const p=project([y+(y2-y)*t/12,x+dx*t/12]);
+          if(p){
+            if(last&&Math.hypot(last[0]-p[0],last[1]-p[1])<w*.2)ctx.lineTo(...p);
+            else ctx.moveTo(...p);
+          }
+          last=p;
+        }
+      }
+      ctx.strokeStyle=focus?"#ffd68245":"#5ce8ff27";ctx.lineWidth=focus?12:7;ctx.stroke();
+      ctx.strokeStyle=focus?"#ffdb85":"#64daf6";ctx.lineWidth=focus?3.5:2;ctx.stroke();
+      const p=project(at);if(!p||p[0]<0||p[1]<0||p[0]>w||p[1]>h)continue;
+      dot(...p,focus?6:4,focus?"#ffdb85":"#9de9ff");labels.push([name,p[0],p[1]-17,focus]);
+    }
+    ctx.restore();
+    for(const entry of labels.sort((a,b)=>Number(b[3])-Number(a[3])))label(...entry);
+  }
+  function maritime(){
+    return NordlWorld.newsroom().filter(x=>x.topic==="Maritime"&&x.postedAt&&x.at);
+  }
   function describe(layer){
     const live=NordlLive,e=live.data.energy,g=e?.grid,us=live.data.usgrid;
     const rows=[],links=[ne];
     let camera=[20,0,.47],title,when,note,hero,kind="metric",points=[];
     const add=(code,value,show,detail)=>{if(centres[code]&&finite(value))rows.push({at:centres[code],code,name:names[code]||code,value,show,detail});};
-    if(layer==="usa"){
+    if(layer==="lanes"){
+      kind="lanes";title="Commercial shipping lanes";camera=[12,39,.475];
+      when="Schematic routes · Regional reporting";hero="Six ocean corridors";
+      note="Select a route to explore. Lines illustrate trade connections, not current ship movements or navigation guidance.";
+      for(const [name,show,at,scale] of corridors)rows.push({name,show,at,scale,value:0});
+      for(const r of maritime().slice(0,3)){
+        rows.unshift({at:r.at,scale:.82,name:r.place,show:r.status,detail:r.title,value:0,report:r});
+        links.push([r.citations[0].publisher+" · "+time(r.postedAt),r.url]);
+      }
+      if(rows[0]?.report){hero=rows[0].report.title;camera=[...rows[0].at,.72];}
+      links.push(["US EIA · Trade routes","https://www.eia.gov/international/analysis/special-topics/World_Oil_Transit_Chokepoints"],
+        ["MARAD advisories","https://www.maritime.dot.gov/msci-advisories"],["IMO reports","https://www.imo.org/en/ourwork/security/pages/piracy-reports-default.aspx"]);
+    }else if(layer==="usa"){
       camera=[39,-98,1.58];title="US regional demand peaks";
       when=us?(live.meta.usgrid?.ok?"":"Last valid · ")+us.date+" · UTC day · Preliminary":"";
       for(const a of us?.authorities||[])if(a.coreMarket)add(a.code,a.peakDemandMW,fmt(a.peakDemandMW)+" MW","Hour ending "+time(a.peakHourEndingUtc));
@@ -106,7 +156,7 @@
     if(kind==="metric")rows.sort((a,b)=>b.value-a.value);
     return {layer,camera,title,when,note,hero,kind,points,links,rows};
   }
-  let scene,layer,view,signature,chosen=-1,pause,cycle=0,turned=false;
+  let scene,layer,view,signature,chosen=-1,pause,cycle=0,seaCycle=0,turned=false;
   const tv=()=>document.body.classList.contains("studio");
   function node(tag,parent,text){
     const el=document.createElement(tag);parent.append(el);if(text!=null)el.textContent=text;return el;
@@ -146,6 +196,15 @@
     a.caption=!a.rows.length?"No current sample":item?item.name+" · "+item.show+(item.matches?" locations":""):a.hero||a.rows[0].name+" · "+a.rows[0].show;
     node("h2",host,a.caption);node("p",host,a.note);
     $("netLegend").textContent=a.title+(item?" · "+item.name:"")+(item?.matches?" · Gold marks ports":"");
+    if(layer==="lanes"){
+      const story=item?.report||(!item&&a.rows[0]?.report);
+      if(story){
+        host.querySelector("p").textContent=story.meaning+" Regional view only.";
+        if(item)host.querySelector("h2").textContent=story.title;
+      }else if(!a.rows.some(r=>r.report)&&!tv()){
+        node("p",host,"No recent incident matched our news feeds. Coverage is incomplete.");
+      }
+    }
     const list=node("div",host);list.className="atlasRows";
     a.rows.slice(0,tv()?5:undefined).forEach((r,i)=>{
       const b=node("button",list);b.type="button";b.disabled=tv();
@@ -172,7 +231,7 @@
     }
     turned=true;
     const layers=["mix","usa","hydro","gas","plants"];
-    const next=scene==="sea"?(NordlBrief.shipHour()?"hour":NordlBrief.shipWeather()?"ocean":"ports"):layers[cycle++%layers.length];
+    const next=scene==="sea"?(maritime().length||seaCycle++%2?"lanes":NordlBrief.shipHour()?"hour":NordlBrief.shipWeather()?"ocean":"ports"):layers[cycle++%layers.length];
     if(describe(next).rows.length){select(next);refresh();}
   }
   const map=document.createElement("canvas");
@@ -226,7 +285,14 @@
       return false;
     }
     const a=view;
-    if(a.kind==="metric"){
+    if(a.kind==="lanes"){
+      const selected=a.rows[chosen];
+      drawLanes(ctx,project,dot,label,w,h,corridors.findIndex(r=>r[0]===selected?.name));
+      for(const r of a.rows.filter(x=>x.report)){
+        const p=project(r.at);if(!inside(p))continue;
+        dot(...p,19,"#ffab5545");dot(...p,6,"#ffad61");label("Report · "+r.name,p[0],p[1]+24,true);
+      }
+    }else if(a.kind==="metric"){
       const top=a.rows[0]?.value||1;
       const visible=[];
       for(const [i,r] of a.rows.entries()){

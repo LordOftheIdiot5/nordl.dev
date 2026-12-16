@@ -995,3 +995,17 @@ html[data-layout=fluid] #scene-launches .globe-box>#orbitControl{display:grid;po
  .studio #tvBand:not([hidden]){padding-block:10px}
  .studio #tvBand #tvLine.longCue{line-height:1.08}
 }
+
+/* The sourced fact and the explanation share one frame, including on mute. */
+#tvWhy:not([hidden]){display:block;color:#ceecff;font-size:clamp(15px,1.15vw,23px);line-height:1.2;margin-top:5px}
+#tvBand[data-bulletin=Breaking] #tvWhy{color:#fff3ec}
+#dispatch.deskFlash #dispatchTitle{display:block!important;overflow:visible!important;-webkit-line-clamp:unset!important}
+@media(min-width:1200px) and (min-height:900px){
+ html[data-layout=fluid] .studio #stage:has(#tvWhy:not([hidden])) .scene.on{padding-block:8px}
+ html[data-layout=fluid] .studio #stage:has(#tvWhy:not([hidden])) .scene .globe-box{height:calc(100dvh - 374px)}
+ .studio #tvBand:has(#tvWhy:not([hidden])) #tvLabel{font-size:16px}
+ .studio #tvBand:has(#tvWhy:not([hidden])) #tvLine{font-size:clamp(21px,1.48vw,29px)}
+ .studio #tvBand:has(#tvWhy:not([hidden])) #tvLine.longCue{font-size:23px}
+ .studio #stage:has(#tvWhy:not([hidden])) #scene-grid .netPanel{padding-block:9px}
+ .studio #stage:has(#tvWhy:not([hidden])) #gbBars>div{padding-block:5px}
+}

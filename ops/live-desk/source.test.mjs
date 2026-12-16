@@ -199,8 +199,8 @@ test("Only anonymous locations from the last completed hour reach the world laye
   assert.ok(!JSON.stringify(report).includes("PRIVATE"));
 });
 test("New international desks require exact account identity and local events remain report-only",()=>{
-  assert.equal(desks.length,48);
-  assert.equal(new Set(desks.map(d=>d[2])).size,48);
+  assert.equal(desks.length,60);
+  assert.equal(new Set(desks.map(d=>d[2])).size,60);
   const stamp=new Date(now).toISOString();
   for(const d of desks.slice(22)){
     const did="did:plc:"+d[2];
@@ -300,4 +300,37 @@ test("Announced court review is a sourced fact and never a judgment or a cut-in"
     "A lawyer said it would consider a case testing state bans","The Supreme Court could hear an appeal",
     "The Supreme Court said it would consider a case in Canada","Correction: "+lead])
     assert.ok(!scan(text)?.decision,text);
+});
+
+test("3R reports include a fact and context, no ship name, route or tactical details",async()=>{
+ const {dispatch}=await import("./dispatch.mjs");
+ for(const [text,area] of [
+  ["A merchant ship was attacked in the Red Sea near a port","Red Sea"],
+  ["The Suez Canal reopens to shipping","Suez Canal"],
+  ["The prime minister of France resigned.","France"],
+  ["Donald Trump met with Emmanuel Macron","United States"],
+  ["The attorney general of New York has opened an investigation into Nvidia.","United States"],
+  ["Jane Smith, the attorney general of California, has opened an investigation into Google.","United States"],
+  ["Des casques bleus blessés en Syrie","Syria"],["Soudan: des membres de l’ONU blessés dans un accident","Sudan"],
+  ["A tanker was attacked off the coast of Somalia","Somalia"],
+  ["Air France suspends flights to Lebanon","Lebanon"],
+  ["The US Senate approved a bill to extend tax credits.","United States"],
+  ["France and Germany",""],["Google launches its most powerful cyber AI model","United States"],
+  ["EE UU aprueba el primer test de sangre para detectar enfermedades","United States"],
+  ["US imposes sanctions on Russia","United States"],["Ukraine resumes peace talks with Russia","Ukraine"],
+  ["Replit acquired open-source coding startup Cline for cash","United States"],
+  ["A power outage hits parts of Spain","Spain"],["Amazon cuts 1,000 jobs","United States"]
+ ]){
+  const r=dispatch(text);
+  if(!area){assert.ok(!r);continue;}
+  assert.equal(r?.area,area,text);assert.equal(r.reportOnly,true);
+  assert.ok(r.why.length>=12&&r.why.length<=160&&r.decision.length<=145);
+  assert.ok(!JSON.stringify(r).includes("near a port"));
+ }
+ for(const s of ["A vessel was hit in the Black Sea last week","A ship was attacked in the Red Sea?",
+    "A tanker could be seized in the Gulf of Aden","A vessel was attacked in the Red Sea during a drill",
+    "The Suez Canal closed to shipping in 2024","Google launches an AI model next year according to sources",
+    "Google buys new offices in London","Trump may meet with Macron","Apple acquired a house in Italy",
+    "US imposed sanctions on Russia yesterday","A cargo ship was hit in the Black Sea, but the report was false"])
+   assert.ok(!dispatch(s),s);
 });

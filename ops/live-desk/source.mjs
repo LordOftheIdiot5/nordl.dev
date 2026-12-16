@@ -1,4 +1,5 @@
 // One public index, using the same publishers and event vocabulary as live_shared.py.
+import {dispatch} from "./dispatch.mjs";
 import {development} from "./developments.mjs";
 import {extractor} from "./facts.mjs";
 import policy from "./rules.json" with {type:"json"};
@@ -138,7 +139,19 @@ export const desks=[
   ["liberation.fr","Lib\u00e9ration","uo4didwt5qe4onrscbmqwvwm"],
   ["bfmtv.com","BFMTV","wb4ovhhcrif6cp66oe2pqx7i"],
   ["rfi.fr","RFI","vvlpfarso2eojm2xpzc7qrd7"],
-  ["spiegel.de","DER SPIEGEL","6xofcnvvojjnmggqx43zghwh"]
+  ["spiegel.de","DER SPIEGEL","6xofcnvvojjnmggqx43zghwh"],
+  ["thehill.com","The Hill","longoqrn76dzlzuczatyu6np"],
+  ["marketwatch.com","MarketWatch","mkvth2qwl7mohbagow7macxl"],
+  ["financialtimes.com","Financial Times","5u54z2qgkq43dh2nzwzdbbhb"],
+  ["kyivpost.com","Kyiv Post","gzqhucwylp2oah35ra76oyju"],
+  ["abc.es","ABC Spain","j22lmfbgns43aqcy5rzhavx3"],
+  ["20minutos.es","20minutos","7zw6euiay4tdf7mphq2opnks"],
+  ["efe.com","EFE","ybty5x2ny6ydl4hh6rxqezdo"],
+  ["zeit.de","DIE ZEIT","42pjb4dy3p3ubiekmwpkthen"],
+  ["theinformation.com","The Information","2zrav4rcsqjxswz6yxo45uiw"],
+  ["english.nv.ua","NV","z7lsdlhrbqynzzhkkam7yr7d"],
+  ["themoscowtimes.com","The Moscow Times","dfbxu43srqkd2xplm2qborth"],
+  ["irishtimes.com","The Irish Times","465tbrqfeduj3lhludc6nbog"]
 ];
 const subjectsExtra=[
  ["Spaceflight",/\b(?:SpaceX|Starlink|NASA|ESA|Ariane|Falcon 9|Rocket Lab|orbit|satellite|spacecraft)\b/i],
@@ -181,12 +194,12 @@ export function posts(feed,[domain,publisher,key],now){
       .replace(/https?:\/\/\S+/g,"").trim();
     const extra=subjectsExtra.find(([,rx])=>rx.test(clean));
     const court=courtNotice(clean,publisher);
-    const data=court||development(clean,publisher)||describe(clean);
+    const data=court||development(clean,publisher)||dispatch(clean)||describe(clean);
     if(!data&&!extra&&!urgent)continue;
     const countries=new Set(clean.match(location));
     const area=countries.size===1?[...countries][0]:"Global";
     const row=data||{area,topic:extra?.[0]||"World news",decision:""};
-    if(!court&&row.decision&&/\b(according to|citing|via|says|interview|quote|report by|sources|told|said|predicted|unless|denied|suggested)\b/i.test(text))row.decision="";
+    if(!court&&row.decision&&/\b(according to|citing|via|says|interview|quote|report by|sources|told|said|predicted|unless|denied|suggested)\b/i.test(text.replace(/\bopen-source\b/gi,"open")))row.decision="";
     // A publisher flag can surface a link. It never asserts a fact.
     if(urgent&&!row.decision&&!risk.test(clean))row.notice=true;
     const canonical=clean.toLowerCase().replace(/(?:^|\s)(?:www\.)?[a-z0-9.-]+\.[a-z]{2,}\/\S+/gi,"").replace(/[^\p{L}\p{N}]/gu,"");

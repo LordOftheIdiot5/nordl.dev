@@ -1,0 +1,145 @@
+// Constrained, attributed actions only. Never copy a post or project a track.
+// These events do not establish a second, independent confirmation.
+const place = new Map([
+  ["US","United States"],["U.S.","United States"],["EU","European Union"],["UK","United Kingdom"],
+  ["EE UU","United States"],["EE.UU.","United States"],["Estados Unidos","United States"],
+  ["España","Spain"],["Ucrania","Ukraine"],["Francia","France"],["Alemania","Germany"],
+  ["Rusia","Russia"],["Reino Unido","United Kingdom"],["Italia","Italy"],["Canadá","Canada"],
+  ["États-Unis","United States"],["Allemagne","Germany"],["Russie","Russia"],["Royaume-Uni","United Kingdom"],
+  ["Deutschland","Germany"],["Frankreich","France"],["Russland","Russia"],["Spanien","Spain"],
+  ...("Japan|India|South Korea|China|Singapore|Hong Kong|Turkey|Canada|Australia|France|Italy|Spain|United States|United Kingdom|Germany|Ukraine|Norway|Poland|Sweden|Finland|Taiwan|Russia|Brazil|Israel|Iran|Egypt|Syria|Lebanon|Pakistan|Gaza|Sudan|Belgium|Denmark|Ireland|Mexico|Argentina|Venezuela|Chile|South Africa|Netherlands|Switzerland|Indonesia|New Zealand|Philippines|Thailand|Malaysia|Greece|Saudi Arabia".split("|").map(x=>[x,x]))
+]);
+const territory=[...place.keys()].sort((a,b)=>b.length-a.length).map(x=>x.replaceAll(".","\\.")).join("|");
+const maritimeAreas=["Red Sea","Gulf of Aden","Black Sea","Gulf of Guinea","Arabian Sea","Persian Gulf","Strait of Hormuz","Strait of Malacca","Suez Canal","Panama Canal","Baltic Sea","Mediterranean","South China Sea","Indian Ocean"];
+const areaName=maritimeAreas.join("|");
+const seaEvent=new RegExp("^(?:An? |The )?(?:[A-Za-z-]+-flagged )?(?:commercial |merchant |oil |gas |cargo |container |passenger |bulk |freight )?(tanker|vessel|ship|freighter|ferry|carrier) (?:was |is |has been )?(attacked|hit|damaged|struck|sank|sinks|ran aground|caught fire|seized|hijacked|reported an attack) (?:in|near|while crossing) (?:the )?("+areaName+")(?=[, .!]|$)","i");
+const locationFor=s=>maritimeAreas.find(x=>x.toLowerCase()===s.toLowerCase());
+const decision=(area,topic,decision,why)=>({area,topic,decision,why,reportOnly:true});
+const hazard=/[?“”"¿«»]|\b(?:unconfirmed|alleged\w*|reportedly|purported|unverified|would|rumou?r\w*|not|never|can't|didn't|won't|no|if|unless|until|unlikely|likely|could|might|may|threat\w*|propos\w*|plans?|planning|expects?|expected|says?|said|fake|denie[sd]|hoax|satire|parody|analys\w*|predic\w*|exercise|drill|simulation|retract\w*|misleading|last|earlier|previous\w*|ago|years?|yesterday|anniversary|recalls?|correction|corrected|false|historic(?:al)?|opinion|via|before|revers\w+|instead|except|however|but|according to|told|sources?|report by|citing|interview|podcast|commentary|video game|sin|según|podría|ayer|falso|pas|jamais|pourrait|hier|selon|nicht|gestern|soll|angeblich)\b/i;
+const people=[
+  ["Donald Trump","United States",/^(?:US |U\.S\. )?(?:President )?(?:Donald )?Trump /],
+  ["Volodymyr Zelenskyy","Ukraine",/^(?:Ukrainian )?(?:President )?(?:Volodymyr )?Zelensk(?:yy|y|yi) /],
+  ["Vladimir Putin","Russia",/^(?:Russian )?(?:President )?(?:Vladimir )?Putin /],
+  ["Emmanuel Macron","France",/^(?:French )?(?:President )?(?:Emmanuel )?Macron /],
+  ["Xi Jinping","China",/^(?:Chinese )?(?:President )?Xi Jinping /],
+  ["Narendra Modi","India",/^(?:Indian )?(?:Prime Minister )?Narendra Modi /],
+  ["Keir Starmer","United Kingdom",/^(?:UK )?(?:Prime Minister )?Keir Starmer /]
+];
+const company=new Map(Object.entries({
+  Apple:"United States",Microsoft:"United States",Google:"United States",OpenAI:"United States",Amazon:"United States",Meta:"United States",Nvidia:"United States",NVIDIA:"United States",Tesla:"United States",AMD:"United States",Intel:"United States",Broadcom:"United States",Anthropic:"United States",Replit:"United States",Oracle:"United States",SpaceX:"United States",Netflix:"United States",Disney:"United States",Boeing:"United States",Uber:"United States",Ford:"United States",Salesforce:"United States",Samsung:"South Korea",BYD:"China",Volkswagen:"Germany",Airbus:"France",TSMC:"Taiwan",ASML:"Netherlands",Sony:"Japan",Toyota:"Japan",Shell:"United Kingdom",Equinor:"Norway",BP:"United Kingdom",ExxonMobil:"United States",ASUS:"Taiwan"
+}));
+const subject=new RegExp("^(?:The |La |El |Les |Die )?("+territory+") (?:has |ha |a |hat )?(.+)");
+const destination=new RegExp("^(?:the )?("+territory+")(?=[,. !]|$)");
+const official=new RegExp("^(?:The )?(?:president|prime minister|foreign minister) of (?:the )?("+territory+") (?:has )?(resigned|resigns|stepped down|steps down)(?:[.!]|$)","i");
+const disruption=new RegExp("^(?:A |An )?(?:[Mm]ajor |[Ww]idespread |[Nn]ationwide )?(?:[Pp]ower outages?|[Bb]lackouts?) (?:hit|hits|reported in|affect|affects|disrupt|disrupts) (?:parts of |the )?("+territory+")(?=[,. !]|$)");
+export function dispatch(text){
+  const lead=text.replace(/^(?:LIVE|EXCLUSIVE|UPDATE|FLASH|ALERT|ÚLTIMA HORA|URGENTE|EN DIRECT|EIL|BREAKING NEWS)\s*[:|–—-]\s*/i,"").trim();
+  if(!lead||hazard.test(lead.replace(/\bopen-source\b/gi,"open"))||/\b(?:in|since|from|on|during) (?:19|20)\d\d\b|\b(?:fiction|theory|warning of|risks?|to be|appears?|seems?|asks?|op-ed|potential|prevented|attempted|denial)\b/i.test(lead))return;
+  // No allegations are repeated as established wrongdoing. The office,
+  // action and company must be explicit, including the subject after "into".
+  const regulator=lead.match(/^(?:The )?(?:(?:[A-Z][a-z]+ ){1,3}[A-Z][a-z]+, (?:the )?)?(attorney general of (?:New York|California|Texas)|(?:New York|California|Texas) attorney general|(?:US |U\.S\. )?(?:Justice Department|Federal Trade Commission|SEC|FTC)|European Commission)(?: [A-Z][a-z]+ [A-Z][a-z]+)?[,]? (?:has )?(?:opens|opened|launches|launched|begins|began) (?:a |an )?(?:formal |new )?(?:investigation|inquiry|probe) into ([A-Za-z]+)(?:[.!]|$| over | for | on | following )/i);
+  if(regulator&&company.has(regulator[2])){
+    const eu=/European Commission/i.test(regulator[1]);
+    return decision(eu?"European Union":"United States","Justice","The "+regulator[1]+" opened an inquiry into "+regulator[2],
+      "An investigation examines evidence. It does not establish wrongdoing or mean charges have been filed.");
+  }
+  if(/^(?:US |U\.S\. )?Supreme court to review (?:a )?(?:\$[\d.]+m(?:illion)? )?verdict that (?:Donald )?Trump defamed E\.? Jean Carroll(?:[.!]|$)/i.test(lead))
+    return decision("United States","Court review","The US Supreme Court will review the defamation verdict involving Donald Trump and E. Jean Carroll",
+      "Reviewing the verdict does not overturn it. The court has yet to rule on the appeal.");
+  const un=lead.match(/^(?:Des )?(?:casques bleus|membres de l'ONU|travailleurs humanitaires)(?: [\p{L}-]+)? (?:ont été )?(tués|blessés) (?:en|au|à) (Syrie|Liban|Soudan|Ukraine|Gaza)(?=[,. !]|$)/iu);
+  const local=lead.match(/^(Syrie|Liban|Soudan|Ukraine|Gaza)\s*:\s*des (?:casques bleus|membres de l['’]ONU|travailleurs humanitaires) (?:ont été )?(tués|blessés) (?:dans|lors|par)\b/iu);
+  const country=({Syrie:"Syria",Liban:"Lebanon",Soudan:"Sudan",Ukraine:"Ukraine",Gaza:"Gaza"})[un?.[2]||local?.[1]];
+  if(country){
+    const who=/travailleurs humanitaires/i.test(lead)?"Aid workers":/casques bleus/i.test(lead)?"UN peacekeepers":"UN personnel";
+    const what=(un?.[1]||local?.[2])==="tués"?"killed":"injured";
+    return decision(country,"Civilian impact",who+" were reported "+what+" in "+country,
+      "The report concerns people working in the region. The circumstances and number affected need independent confirmation.");
+  }
+  const bank=lead.match(/^(?:The )?(Fed|Federal Reserve|European Central Bank|ECB|Bank of England|Bank of Japan|Bank of Canada|Norges Bank) (?:has )?(keeps|kept|leaves|left|holds|held) (?:its |key |benchmark |policy |interest )*rates? (?:steady|unchanged|on hold)(?=[,. !]|$)/i);
+  if(bank){
+    const area=({"fed":"United States","federal reserve":"United States","european central bank":"European Union","ecb":"European Union","bank of england":"United Kingdom","bank of japan":"Japan","bank of canada":"Canada","norges bank":"Norway"})[bank[1].toLowerCase()];
+    return decision(area,"Rates on hold",bank[1]+" kept rates unchanged","The policy rate stays at its previous level. Future rate decisions remain open.");
+  }
+  const cargo=lead.match(/^(?:An? |The )?(?:[A-Za-z-]+-flagged )?(?:commercial |merchant |oil |gas |cargo |container |passenger |bulk |freight )?(tanker|vessel|ship|freighter|ferry) (?:was |is |has been )?(attacked|damaged|seized|hijacked|reported an attack) (?:off|near) (?:the coast of )?(Yemen|Somalia|Nigeria|Greece|Iran|Oman|Ukraine|Egypt|India)(?=[, .!]|$)/i);
+  if(cargo&&/^[A-Z]/.test(cargo[3]))return decision(cargo[3],"Maritime","A "+cargo[1].toLowerCase()+
+    (cargo[2].toLowerCase().startsWith("reported")?" reported an attack":" was "+cargo[2].toLowerCase())+" near "+cargo[3],
+    "Crew safety and the extent of damage need confirmation. One incident does not mean a shipping lane is closed.");
+  const airline=lead.match(/^(Lufthansa|Delta Air Lines|United Airlines|Air France|British Airways|Emirates|Air Canada|Qantas|Turkish Airlines|Ryanair|Norwegian|SAS) (?:has )?(suspends|suspended|resumes|resumed|cancels|cancelled|canceled) (?:all )?flights to (.+)/);
+  if(airline){
+    const target=airline[3].match(destination);
+    if(target&&/^(?:[.!]|$)/.test(airline[3].slice(target[0].length))){
+      const home=place.get(target[1]),verb=/resum/.test(airline[2])?"resumed":/cancel/.test(airline[2])?"cancelled":"suspended";
+      return decision(home,"Air travel",airline[1]+" "+verb+" flights to "+home,
+        "This applies to one airline. Other carriers may operate different schedules.");
+    }
+  }
+  const hearing=lead.match(/^(?:The )?(?:US |U\.S\. )?(Senate|House|European Parliament) (?:has )?(approves|approved|passes|passed|rejects|rejected) (?:a |an |the )?(?:new )?(bill|measure|proposal|legislation) to (ban|limit|restrict|expand|increase|cut|protect|extend|fund|support) (?:the )?(foreign aid|health care|healthcare|rail travel|border funding|social benefits|unemployment benefits|tax credits|trade|energy production|immigration|electric vehicles|social media|AI|artificial intelligence|data centers|data centres|exports|imports)(?=[.,!]|$)/i);
+  if(hearing&&(!/^house$|^senate$/i.test(hearing[1])||/^(?:The )?(US |U\.S\. )/.test(lead))){
+    const area=/European/.test(hearing[1])?"European Union":"United States";
+    return decision(area,"Politics","The "+hearing[1]+(/^reject/.test(hearing[2])?" rejected ":" approved ")+"a measure to "+hearing[4]+" "+hearing[5],
+      "A vote in one chamber does not establish that the policy is in effect.");
+  }
+  const sea=lead.match(seaEvent);
+  if(sea&&!/\b(?:military|naval|navy|destroyer|warship|aircraft|defence|defense)\b/i.test(lead)){
+    const area=locationFor(sea[3]),action=sea[2].toLowerCase();
+    const verb=({attacked:"was attacked",hit:"was hit",struck:"was struck",damaged:"was damaged",seized:"was seized",hijacked:"was hijacked",sinks:"sank"})[action]||action;
+    const type=sea[1].toLowerCase();
+    return decision(area,"Maritime","A "+(type==="carrier"?"ship":type)+" "+verb+" in the "+area+" region",
+      "The report concerns one vessel. Crew safety and wider effects on commercial traffic remain unconfirmed.");
+  }
+  const route=lead.match(/^(?:The )?(Suez Canal|Panama Canal|Strait of Hormuz|Strait of Malacca|Red Sea|Black Sea) (?:has )?(reopens? to|reopened to|closed to|closes to) (?:commercial )?(?:shipping|traffic|navigation)(?:[.!]|$)/i);
+  if(route)return decision(locationFor(route[1]),"Maritime","Commercial traffic "+(/open/i.test(route[2])?"resumed":"was suspended")+" in the "+locationFor(route[1]),
+    "Schedules may take time to adjust. The scope of local restrictions needs confirmation from operators.");
+  const power=lead.match(disruption);
+  if(power)return decision(place.get(power[1]),"Power outages","Power outages have affected parts of "+place.get(power[1]),
+    "The number of customers affected and the restoration timetable are still unclear.");
+  const leader=lead.match(official);
+  if(leader&&lead.includes(" of ")&&place.has(leader[1]))return decision(place.get(leader[1]),"Politics","The "+lead.replace(/^The /i,"").split(" of ")[0].toLowerCase()+" of "+place.get(leader[1])+" stepped down",
+    "The timetable for a successor and transfer of responsibilities remains to be confirmed.");
+  for(const [name,home,pattern] of people){
+    if(!pattern.test(lead))continue;
+    const action=lead.replace(pattern,"").replace(/^has /,"");
+    const talk=action.match(/^(meets with|met with|meets|met|spoke with|spoke to|held talks with|holds talks with|speaks with|speaks to) (.+)/i);
+    if(talk){
+      const other=people.find(([n,,rx])=>n!==name&&rx.test(talk[2].replace(/[,.!]$/,"")+" "));
+      if(other)return decision(home,"Diplomacy",name+" "+(/spok|speak/i.test(talk[1])?"spoke with ":"held talks with ")+other[0],
+        "The contact alone does not establish an agreement. Separate statements may clarify the outcome.");
+    }
+    const signed=action.match(/^(signs|signed|vetoes|vetoed) (?:a |an |the )?(?:new )?(spending bill|budget bill|defense bill|trade agreement|executive order|emergency declaration|climate law|tax bill|funding bill)(?=[., !]|$)/i);
+    if(signed)return decision(home,"Politics",name+(/^veto/i.test(signed[1])?" vetoed ":" signed ")+(/^[aeiou]/i.test(signed[2])?"an ":"a ")+signed[2].toLowerCase(),
+      "The text of the measure sets out who is covered and when changes could take effect.");
+  }
+  const s=lead.match(subject);
+  if(s){
+    const home=place.get(s[1]),action=s[2];
+    const talks=action.match(/^(resumes|resumed|opens|opened|begins|began|suspends|suspended|halts|halted) (?:direct )?(peace |trade |ceasefire |diplomatic )?(?:talks|negotiations) with (.+)/i);
+    const target=talks?.[3]?.match(destination);
+    if(target&&place.get(target[1])!==home)return decision(home,"Diplomacy",home+(/^(?:suspend|halt)/i.test(talks[1])?" paused ":" started ")+(talks[2]||"")+"talks with "+place.get(target[1]),
+      "Negotiations can change the timetable for a deal. No final terms are confirmed by this report.");
+    if(/^(?:approves?|approved|aprueba|aprobado|autorise|autorisé) (?:el |the |un |une |le |a )?(?:first |primer |premier )?(?:blood test|test de sangre|test sanguin)\b/i.test(action))
+      return decision(home,"Public health",home+" approved a blood test","Regulatory approval and availability are separate. Rollout dates and eligibility may vary.");
+    const policy=action.match(/^(?:imposes|imposed|announces|announced|lifts|lifted|introduces|introduced|aprueba|impone|levanta|adopte|lève) (?:new |additional |nuevas |de nouvelles )?(sanctions|sanciones|tariffs|aranceles) (?:on|against|contra|a|à|contre) (.+)/i);
+    const country=policy?.[2]?.match(destination);
+    if(country&&home!==place.get(country[1])){
+      const removal=/^(?:lift|levanta|lève)/i.test(policy[0]);
+      const what=/^s/i.test(policy[1])?"sanctions":"tariffs";
+      return decision(home,"Trade",home+(removal?" lifted ":" announced ")+what+" on "+place.get(country[1]),
+        "Scope and timing determine which businesses and goods are affected.");
+    }
+  }
+  const org=lead.replace(/^The /,"").split(" ")[0];
+  const home=company.get(org);
+  if(home){
+    const tail=lead.slice(lead.indexOf(org)+org.length+1);
+    const deal=tail.match(/^(?:has )?(buys|bought|acquires|acquired|agrees to buy|agreed to acquire|agreed to buy) (?:(?:[a-z-]+ ){0,3}(?:startup|company|firm|platform) )?([A-Z][A-Za-z0-9-]{2,18})(?= for | in a | at a |[.!]?$)/);
+    if(deal&&(company.has(deal[2])||/ (?:startup|firm|company|platform) /.test(deal[0]))&&/^[A-Z][a-z]+(?:[A-Z][a-z]+)?$/.test(deal[2])&&!/^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December|Europe|Asia|America|China|India|Japan|Germany|France|Canada)$/.test(deal[2]))
+      return decision(home,"Business",org+(/^agree/.test(deal[1])?" agreed to acquire ":" acquired ")+deal[2],
+        "The terms of the deal determine what changes for employees and customers.");
+    const ai=tail.match(/^(?:has )?(releases|released|introduces|introduced|unveils|unveiled|launches|launched) (?:its |a |an |the )?(?:[a-z-]+ ){0,4}(AI model|AI assistant|AI chip|electric vehicle|electric car|satellite service|cloud service|smartphone)(?=[ .,!]|$)/);
+    if(ai)return decision(home,"Product announcement",org+" introduced "+(/^[aeiou]/i.test(ai[2])?"an ":"a ")+ai[2],
+      "The announcement alone does not establish pricing, rollout dates or availability in every market.");
+    const cuts=tail.match(/^(?:has )?(cuts|cut|eliminates|eliminated|is cutting|announces cuts of) ([1-9]\d{0,2}(?:,\d{3}){0,2}) (?:jobs|positions)(?=[ .,!]|$)/i);
+    if(cuts)return decision(home,"Business",org+" announced cuts affecting "+cuts[2]+" positions",
+      "The timetable and which operations will be affected need separate confirmation.");
+  }
+}

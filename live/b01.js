@@ -853,7 +853,7 @@
   const tvOrder=["world","earth","grid","markets","sea","world","launches","air"];
   let tvPos=0;
   function cueLine(id){
-    let worldLead,line=$("sceneTitle").textContent;
+    let worldLead,worldContext,line=$("sceneTitle").textContent;
     if(id==="report")line=$("reportPlace").textContent;
     else if(id==="world")line=$("focusCopy").querySelector("strong")?.textContent||[$("focusRegion").textContent,$("focusTopic").textContent].join("   /   ");
     else if(id==="earth")line=window.NordlLayers?.quakeLead()||line;
@@ -877,7 +877,7 @@
       // Keep the full context on screen through the end of the narrated cut-in.
     }else if(id==="world"){
       const story=NordlWorld.story();
-      if(story)[label,line,worldLead]=story;
+      if(story)[label,line,worldLead,worldContext]=story;
     }else if(id==="sea"&&atlas?.layer==="hour"&&atlas.rows.length){
       const region=atlas.rows[0];
       label="NOAA  /  Ship observations  ·  "+atlas.when.slice(-9);
@@ -891,6 +891,11 @@
       if(atlas.layer==="plants")line="The 2021 inventory lists "+atlas.rows.length+" European plants rated at least one gigawatt.";
       if(atlas.layer==="gas"||atlas.layer==="hydro")line=atlas.caption.replace(" · "," was ");
     }
+    if(id==="sea"&&atlas?.layer==="lanes"){
+      const event=atlas.rows[0]?.report;
+      label=event?event.status+" / "+event.citations[0].publisher:"Trade routes  /  Schematic";
+      line=event?event.title:"Suez links Europe and Asia. The longer route around southern Africa avoids the canal.";
+    }
     if(id==="launches"&&orbitSample){
       label="Calculated orbit  /  CelesTrak";
       line=orbitNames[orbitIndex]+" is about "+Math.round(orbitSample.alt/5)*5+" km above Earth.";
@@ -898,6 +903,7 @@
     const front=id!=="report"&&!paused&&NordlReports.priority(webBrief.news(),paused);
     let bulletin=id==="report"&&report?.q.desk?report.q.item:worldLead;
     if(front?.notice){
+      bulletin=null;
       line=front.title;
       label=front.publisher+"  /  Posted "+front.postedAt.slice(11,19)+" UTC";
     }else if(front){
@@ -922,7 +928,8 @@
       }
     }
     const band=$("tvBand"),flag=$("tvFlag");
-    const isContext=!!(front?.contextTurn&&front.why)||!!(id==="report"&&bulletin&&performance.now()-report.entered>=9200);
+    const isContext=!!(!front&&worldContext)||!!(front?.contextTurn&&front.why)||!!(id==="report"&&bulletin&&performance.now()-report.entered>=9200);
+    const explanation=bulletin?.meaning||bulletin?.why||"";
     const state=front?.notice?"Source alert":bulletin?.status||"";
     // Let late-starting local speech finish before changing to context.
     // The source must still be present. New alerts, corrections and
@@ -949,6 +956,15 @@
       voice=(isContext?"":state==="Breaking"?"Breaking news. ":name+" reports. ")+line;
       if(!isContext)NordlReports.measure($("tvLine"),bulletin);
     }
+    // Keep both pieces in view while the optional voice reads them in order.
+    if(bulletin&&explanation){
+      line=bulletin.title;
+      label=[bulletin.place,bulletin.citations.map(c=>c.publisher).join(" + "),
+        bulletin.postedAt?bulletin.postedAt.slice(11,19)+" UTC":"Indexed report"].join("   /   ");
+    }
+    const detail=$("tvWhy");
+    if(detail.textContent!==explanation)detail.textContent=explanation;
+    detail.hidden=!explanation;
     if($("tvLabel").textContent!==label)$("tvLabel").textContent=label;
     if($("tvLine").textContent!==line){
       $("tvLine").textContent=line;

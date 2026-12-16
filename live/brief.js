@@ -348,9 +348,9 @@
       if(window.NordlGlobal?.update(v.tw)&&(!taiwan||v.tw.session>=taiwan.session))taiwan=v.tw;
       const pressAt=v.pressAt??v.at;
       if(!Number.isSafeInteger(pressAt)||pressAt>now+10000||pressAt<lastPress)return;
-      const name="news-desk",press=[28,38,48].includes(v.pulse?.total)?v.pulse:[38,48].includes(v.worldPress?.total)?v.worldPress:v.globalPress?.total===28?v.globalPress:v.international?.total===22?v.international:v.press;
+      const name="news-desk",press=[28,38,48,60].includes(v.pulse?.total)?v.pulse:[38,48,60].includes(v.worldPress?.total)?v.worldPress:v.globalPress?.total===28?v.globalPress:v.international?.total===22?v.international:v.press;
       let s=v.desk, direct="";
-      if(now-pressAt<=125000&&press?.count>0 && Number.isInteger(press.count)&&press.count<=press.total&&[16,22,28,38,48].includes(press.total)&&
+      if(now-pressAt<=125000&&press?.count>0 && Number.isInteger(press.count)&&press.count<=press.total&&[16,22,28,38,48,60].includes(press.total)&&
         Array.isArray(press.items)&&press.items.length<=64&&press.items.every(r=>valid(name,r)&&NordlWorld.direct(r)&&
           Date.parse(r.indexed)<=pressAt && pressAt-Date.parse(r.indexed)<1850000)){
         direct=press.count+"/"+press.total;
