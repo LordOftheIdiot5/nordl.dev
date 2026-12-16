@@ -624,3 +624,73 @@ html[data-layout=fixed] #focusRegion{font-size:65px}
  #focusControls button{font-size:13px;padding:6px 8px}
  #channelChoice{display:grid;grid-template-columns:1fr 1fr}
 }
+
+.network #earthFx,.network #earthMarks,#scene-report #netOverlay{display:none}
+#netOverlay{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
+.network{--net:#60f4be}
+#scene-air{--net:#78ceff}
+#scene-sea{--net:#ffbb57}
+html[data-layout=fluid] .network.on{display:grid;grid-template-areas:"globe sidebar";grid-template-columns:minmax(0,1fr) minmax(365px,36%);gap:22px;align-items:center}
+html[data-layout=fluid] .network .globe-box{height:clamp(370px,calc(100dvh - 255px),850px);border-radius:20px;border:1px solid #77d4ff47}
+.netPanel{grid-area:sidebar;min-width:0;border:1px solid #658baf73;border-radius:18px;background:linear-gradient(130deg,#112743ed,#09182beb);padding:clamp(15px,1.6vw,32px)}
+#netDate,#netSource,#netMix,.netPanel p,#netRows small{color:#bbcee4;line-height:1.45;font-size:14px}
+#netDate.warning{color:#ffc36c}
+#netLegend{grid-area:globe;align-self:end;justify-self:center;text-align:center;margin:8px 3px;padding:8px 14px;z-index:3;font-size:14px;background:#031326e8;border:1px solid #84aadc64;border-radius:24px;color:var(--net)}
+#netStat{margin:6px 0;color:var(--net);font-size:clamp(32px,3.1vw,60px);text-transform:none;letter-spacing:-.025em}
+#netDetail{font-size:clamp(17px,1.4vw,25px)}
+#netRows{max-height:clamp(158px,28vh,365px);overflow:auto;scrollbar-color:#6387a7 #051933}
+#netRows button{display:grid;grid-template-columns:1fr auto;width:100%;min-height:44px;cursor:pointer;color:white;font:600 16px var(--font);text-align:left;background:transparent;border:0;border-top:1px solid #7794b548;padding:11px 10px}
+#netRows button:is(:hover,:focus-visible,[aria-pressed=true]){background:#65caff25;outline:1px solid var(--net);outline-offset:-2px}
+#netRows strong,#netSource a{color:var(--net)}
+#netRows small{grid-column:1/-1;font-weight:450}
+#netMix,#netSource{margin-top:10px}
+#netMix span{display:block;font-variant-numeric:tabular-nums}
+#netMix{display:grid;grid-template-columns:1fr 1fr;gap:3px 8px;font-size:13px}
+#netMix[hidden]{display:none}
+#netMix span:first-child{grid-column:1}
+#netMix span:nth-child(2){grid-row:2;grid-column:2}
+#stage:is([data-scene=air],[data-scene=grid],[data-scene=sea]) #dispatch{display:none}
+html[data-layout=fluid] .dots button{padding-inline:9px}
+@media(max-width:1270px){
+ html[data-layout=fluid] .dots{order:6;flex-basis:100%;gap:4px}
+ html[data-layout=fluid] .dots li{flex:1;min-width:0}
+ html[data-layout=fluid] .dots button{padding:0}
+}
+@media(max-width:900px){
+ html[data-layout=fluid] .network.on{grid-template-areas:"globe" "sidebar";grid-template-columns:minmax(0,1fr);gap:10px}
+ html[data-layout=fluid] .network .globe-box{height:clamp(260px,78vw,395px);aspect-ratio:auto}
+ #netLegend{font-size:12px}
+ #netMix{display:block}
+ #netRows{max-height:220px}
+}
+@media(max-width:575px){
+ html[data-layout=fluid] .dots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%}
+ html[data-layout=fluid] .dots li{width:100%;height:34px}
+ html[data-layout=fluid] .dots button{font-size:13px}
+}
+
+#focusCopy strong{display:block;font-size:1.24em;line-height:1.17}
+#focusCopy span{display:block;margin-top:12px;font-size:.86em;color:#d6e4f5}
+#deskPulse{margin:10px 0 30px}
+#deskPulse a,#newsProof a{color:#95dffe}
+#deskPulse .desk-link{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 0;border-top:1px solid #577ba440}
+.desk-link small{color:#bed6ef}
+#newsProof{display:none}
+.news-report #newsProof{display:flex;gap:14px;flex-wrap:wrap;margin-block:14px}
+#newsProof small{flex-basis:100%}
+#scene-report.news-report :is(.report-stats,.brief-note,#reportSource){display:none}
+#scene-report.news-report .globe-box.locked::after{width:24%;height:auto;aspect-ratio:1/1;border:2px solid #ffaa80;background:#fda6452a;box-shadow:none}
+#stage[data-scene=report]:has(.news-report) #programme::before{content:"NORDL  /  NEWS"}
+#stage[data-scene=report]:has(.news-report) .crawl::after{content:"NORDL"}
+#stage:is([data-scene=air],[data-scene=grid],[data-scene=sea]) #programme::before{color:#81e8de;letter-spacing:.09em;font-size:13px;font-weight:650}
+#stage[data-scene=air] #programme::before{content:"OSLO  /  FLIGHTS"}
+#stage[data-scene=grid] #programme::before{content:"NORDIC & BALTIC  /  ELECTRICITY"}
+#stage[data-scene=sea] #programme::before{content:"BALTIC  /  SHIPPING"}
+@media(max-width:949px){
+ #stage:is([data-scene=air],[data-scene=grid],[data-scene=sea]) #programme::before{font-size:11px}
+}
+
+#deskNow:not([hidden]){display:flex;flex-wrap:wrap;gap:6px 16px;border-top:1px solid #8fbbde40;margin-top:16px;padding-top:12px;color:#b3c8e2}
+#deskNow small{flex-basis:100%;font-size:13px}
+#deskNow a{color:#9cdefc;font-size:14px;line-height:1.6}
+#deskNow>a{padding:3px 0}

@@ -182,6 +182,16 @@ def shared_samples():
                     for day in ("11","10"))
     axes = {"freq":"M","unit":"RCH_A","coicop18":"TOTAL","geo":"EA21","time":"2026-11"}
     sample = {
+        "oslo-flights": ('<airport name="OSL"><flights lastUpdate="'+lf.iso(NOW)+'"><flight uniqueID="1">'
+                         '<schedule_time>'+lf.iso(NOW)+'</schedule_time><airport>BGO</airport><arr_dep>D</arr_dep>'
+                         '<status code="E"/></flight></flights></airport>'),
+        "baltic-ships":json.dumps(dict(type="FeatureCollection",dataUpdatedTime=lf.iso(NOW),features=[
+            dict(geometry=dict(type="Point",coordinates=[24.91,60.15]),
+                 properties=dict(mmsi=i,timestampExternal=NOW.timestamp()*1000)) for i in range(1,5)])),
+        "news-desk":('<rss><channel><title>GDELT Article List RSS Feed</title>'
+                     '<lastBuildDate>13 Dec 2026 21:55:00 +0000</lastBuildDate>'
+                     '<item><link>https://apnews.com/article/decision</link><title>Fed cuts interest rates by 25 basis points</title>'
+                     '<pubDate>13 Dec 2026 21:50:00 +0000</pubDate></item></channel></rss>'),
         "world-reports": ('<div class="current-events" about="#section"><span class="bday itvstart">2026-12-13</span>'
                           '<div class="current-events-content description"><p><b>Business and economy</b></p>'
                           '<ul><li>Heading<ul><li>A transport agreement opens a new route in Norway. '
@@ -215,6 +225,41 @@ class SharedFeeds(unittest.TestCase):
         row,=doc["records"]["data"]["items"]
         self.assertEqual(row["window"],"Early 2027")
         self.assertEqual(set(row),{"window","title","url"})
+
+    def test_maps_publish_only_aggregates(self):
+        def example(name):
+            return shared_samples()[lf.shared.SOURCES[name][1]]
+        air=example("oslo-flights")
+        row=air[air.index("<flight unique"):air.index("</flights>")]
+        rows,_=lf.shared.parse("oslo-flights",air.replace(row,row*2+row.replace('"1"','"2"').replace('"E"','"C"')),NOW)
+        self.assertEqual(rows,[dict(airport="BGO",arrivals=0,departures=1)])
+        sea=json.loads(example("baltic-ships"))
+        sea["features"].append(sea["features"][0])
+        rows,_=lf.shared.parse("baltic-ships",json.dumps(sea),NOW)
+        self.assertEqual(rows,[dict(lat=60.25,lon=24.5,count=4)])
+        for f in sea["features"][:2]:
+            f["properties"]["timestampExternal"]-=1200000
+        self.assertRaises(ValueError,lf.shared.parse,"baltic-ships",json.dumps(sea),NOW)
+
+    def test_news_desk_rejects_speculation_and_clones(self):
+        n="news-desk"
+        body=shared_samples()[lf.shared.SOURCES[n][1]]
+        clone=body[body.index("<item>"):body.index("</channel>")].replace("apnews.com","www.bbc.com")
+        rows,_=lf.shared.parse(n,body.replace("</channel>",clone+"</channel>"),NOW)
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]["decision"],"Federal Reserve cuts rates by 25 basis points")
+        for suffix in ("?", " next year", " after a forecast", " if growth slows"):
+            self.assertFalse(lf.shared.decision("Fed cuts rates by 25 bps"+suffix))
+        self.assertFalse(lf.shared.decision("US Fed may cut rates by 25 bps"))
+        self.assertEqual(lf.shared.fact("Japan closes its airspace"),"Airspace closure reported in Japan")
+        self.assertFalse(lf.shared.fact("Japan closes its airspace?"))
+        self.assertEqual(lf.shared.fact("France calls snap elections"),"Early election announced in France")
+        self.assertFalse(lf.shared.fact("France calls snap elections, false claims circulate"))
+        self.assertFalse(lf.shared.fact("Japan closes airspace only for drill"))
+        self.assertFalse(lf.shared.fact("New Zealand airport may close"))
+        self.assertFalse(lf.shared.fact("Japan reopens its airspace after outage last year"))
+        self.assertEqual(lf.shared.parse(n,body.replace("apnews.com","apnews.com.evil.net"),NOW)[0],[])
+        self.assertRaises(ValueError,lf.shared.parse,n,body,NOW+timedelta(hours=2))
 
     def test_dated_world_citations(self):
         name="world-reports"
@@ -346,7 +391,7 @@ class Pipeline(unittest.TestCase):
         due, _ = lf.run(self.out, now=NOW + timedelta(minutes=20), collectors=self.collectors(self.ALL))
         self.assertEqual(due, [])
         due, _ = lf.run(self.out, now=NOW + timedelta(minutes=30), collectors=self.collectors(self.ALL))
-        self.assertEqual(set(due), {"earthquakes", "space-weather", "us-weather", "uk-diplomacy", "eu-releases", "world-reports"})
+        self.assertEqual(set(due), {"earthquakes", "space-weather", "us-weather", "uk-diplomacy", "eu-releases", "world-reports","oslo-flights","baltic-ships","news-desk"})
         due, _ = lf.run(self.out, now=NOW + timedelta(hours=2), collectors=self.collectors(self.ALL))
         self.assertNotIn("satellites", due)        # CelesTrak once a day
         due, _ = lf.run(self.out, now=NOW + timedelta(hours=2), force=True, collectors=self.collectors(self.ALL))

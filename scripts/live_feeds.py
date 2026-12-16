@@ -585,10 +585,19 @@ SECTIONS = {
 
 
 def fetch_shared(url):
-    req = urllib.request.Request(url,headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"})
+    headers={"User-Agent":USER_AGENT, "Accept-Encoding":"identity"}
+    if url==shared.SOURCES["baltic-ships"][1]:
+        headers.update({"Digitraffic-User":"Nordl/NordlLive 1.0 (+https://nordl.dev/live/)", "Accept-Encoding":"gzip"})
+    limit=16000000 if url==shared.SOURCES["news-desk"][1] else 2000000
+    req=urllib.request.Request(url,headers=headers)
     with urllib.request.build_opener(_NoRedirect).open(req,timeout=20) as response:
-        body = response.read(2_000_001)
-        if response.status != 200 or len(body)>2_000_000:
+        if response.headers.get("Content-Encoding")=="gzip":
+            import gzip
+            with gzip.GzipFile(fileobj=response) as stream:
+                body=stream.read(limit+1)
+        else:
+            body=response.read(limit+1)
+        if response.status != 200 or len(body)>limit:
             raise FeedError("invalid status or oversized response")
         return body.decode("utf-8-sig")
 
@@ -616,7 +625,7 @@ for shared_name, (age, _, _, credit, terms, notice) in shared.SOURCES.items():
     COLLECTORS[shared_name] = shared_collector(shared_name)
     LICENCES[shared_name] = dict(licence=notice, licenceUrl=terms, attribution=credit,
                                 use={"web":True,"broadcast":False,"privateArchive":False,
-                                     "paidDistribution":False,"automaticInterrupt":False})
+                                     "paidDistribution":False,"automaticInterrupt":shared_name=="news-desk"})
 
 
 def validate_shared(name, doc):
@@ -804,6 +813,8 @@ def run(out_dir, only=None, force=False, now=None, collectors=COLLECTORS):
         if name in shared.SOURCES and previous and fresh.get("records",{}).get("status")=="ok":
             old=previous["sections"]["records"]
             new=fresh["records"]
+            if name=="news-desk":
+                shared.rolling_bulletins(new["data"]["items"],old,now)
             if name=="world-reports":
                 shared.order_updates(new["data"]["items"],old,now)
             def latest(s):
