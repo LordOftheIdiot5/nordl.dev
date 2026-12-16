@@ -366,6 +366,17 @@ def test_browser(docs, shots):
         page.evaluate("updateFromDesk()")
         page.wait_for_selector("#scene-report.news-report.on .locked",timeout=9000)
         assert "Japan" in page.locator("#tvLine").inner_text()
+        # Run past the automatic map timeout with a deliberately slow voice.
+        # Removing the event must still take priority over the speech hold.
+        page.evaluate("""()=>{
+          window.savedVoice=NordlVoice;
+          window.NordlVoice={active:true,cue(){},stop(){this.active=false}};
+          window.originalClock=performance.now.bind(performance);
+          performance.now=()=>originalClock()+22500;
+        }""")
+        page.wait_for_timeout(1450)
+        assert page.locator("#scene-report.news-report.on").is_visible()
+        assert "Japan" in page.locator("#tvLine").inner_text()
         assert page.locator("#newsProof a").count()==3
         assert page.evaluate("document.documentElement.scrollHeight<=innerHeight+1")
         snap["at"]+=100
@@ -374,6 +385,16 @@ def test_browser(docs, shots):
         inputs[endpoint]=json.dumps(snap).encode()
         page.evaluate("updateFromDesk()")
         page.wait_for_selector("#scene-world.on",timeout=4000)
+        assert page.evaluate("!NordlVoice.active")
+        assert page.evaluate("""()=>{
+          const day=new Date().toISOString().slice(0,10);
+          const title="The National Assembly of Region A, the eastern region in Example, votes 24-5 with two abstentions to elect Alex Green as the new prime minister.";
+          const row={title,day};
+          const [line,why]=NordlWorld.briefing(row);
+          return line.includes("Alex Green")&&why.includes("Example")&&!NordlWorld.briefing({...row,old:true})&&
+            !NordlWorld.briefing({title:"Incomplete headline",day});
+        }""")
+        page.evaluate("performance.now=originalClock; window.NordlVoice=savedVoice")
         page.evaluate("NordlLive.show(8)")
         assert "Cargo" in page.locator("#netDetail").inner_text()
         assert "5 min" in page.locator("#netExplain").inner_text() or "five minutes" in page.locator("#netExplain").inner_text()
@@ -634,7 +655,15 @@ def test_browser(docs, shots):
           if(lines.length)throw Error("Late cue");
           say();
           if(!u.voice.localService)throw Error("Non-local voice");
+          const clock=performance.now.bind(performance);
+          performance.now=()=>clock()+25000;
+          if(!NordlVoice.active)throw Error("Voice expired before completion");
+          say();
+          if(lines.length!==1)throw Error("Replayed long cue");
           say();u.onend();
+          if(!NordlVoice.active)throw Error("Missing breath after speech");
+          performance.now=()=>clock()+27000;
+          if(NordlVoice.active)throw Error("Speech hold never released");
           NordlVoice.cue("A chart",false,{urgent:true});u.onend();
           say({...story,citations:[{publisher:"Two"}]});
           const extra={...story,status:"Breaking",citations:[...story.citations,{publisher:"Two"}]};

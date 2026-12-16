@@ -274,7 +274,7 @@
     const west=scene==="sea"&&points.some(p=>p.kind===9);
     const studio=document.body.classList.contains("studio");
     const offshore=scene==="sea"&&points.some(p=>p.kind>=10);
-    if(studio&&centres.length&&!still){
+    if(studio&&centres.length&&!still&&!window.NordlVoice?.active){
       const step=Math.floor((elapsedMs-2200)/8000);
       if(step!==tourStep){
         tourStep=step;

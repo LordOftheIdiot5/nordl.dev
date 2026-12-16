@@ -227,3 +227,24 @@ In the on-screen timing panel the publication, desk and visible frame times refe
 The UK Marine Accident Investigation Branch [Atom updates](https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=marine-accident-investigation-branch&order=updated-newest) are public-sector information under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Check every six hours on the existing minute trigger in a free UK request slot. Up to three official publication links, types and update times appear only in the interactive shipping view, with a 24-hour retrieval limit. They are historical investigation publications. They cannot trigger an incident, location, voice or route closure. The separate MCA news feed mixes announcements and campaigns, so it remains disconnected.
 
 The existing [NASA launch calendar](https://www.nasa.gov/event-type/launch-schedule/) can activate four more lunar profiles for Griffin-1, IM-3, IM-4 and Blue Ghost 2. Illustrations show destinations without implying a launch site, vehicle telemetry or confirmed liftoff. Each card links directly to the matched NASA event and uses its target window.
+
+## Part 3T - TV narration and story timing
+
+The opt-in local voice in `/live/?tv=1` uses installed English voices only.
+An utterance holds the active caption, world story, automatic scene rotation,
+regional tour and automatic map timeout through its end event plus 650 ms.
+Manual pause, a withdrawn bulletin or corrected map data can still stop it.
+A missing start callback times out after 18 seconds. After speech starts,
+a separate stall timer renews at word boundaries. A failure offers a retry
+and leaves the visual programme running.
+
+The dated World briefing uses complete sentences or bounded extractions
+from the attributed report. It stays outside the direct newsroom timer and
+cannot initiate an automatic news interruption. Unmatched long items stay
+visual. Routine statistics have a longer quiet period than the World slot.
+Market breadth counts the matched Cboe Europe listings equally.
+The existing fixed output, sources and schedules are unchanged.
+
+To check timing, use `?tv=1&dwell=8` with AI voice on. Observe a whole rotation
+and compare speech start and end against scene and lower third. Record
+publication latency separately, only for a newly posted, complete report.

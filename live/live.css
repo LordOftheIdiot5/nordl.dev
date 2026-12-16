@@ -1015,3 +1015,8 @@ html[data-layout=fluid] #scene-launches .globe-box>#orbitControl{display:grid;po
 #safetyNotes a{font-size:14px}
 .studio #tvBand.speaking #tvLabel::after{content:"AI VOICE  •  SPEAKING";color:#80ffe4}
 html[data-layout=fluid] #launchCard{scroll-margin-top:155px}
+
+/* Keep the explanation visually distinct without moving the on-air frame. */
+.studio #tvWhy:not([hidden]){border-inline-start:3px solid #67e9d2;padding-inline-start:.6em}
+.studio #tvBand[data-bulletin=Breaking] #tvWhy{border-inline-start-color:#ff627a}
+.studio #tvBand.speaking #tvLabel::after{letter-spacing:.08em}
