@@ -67,7 +67,7 @@ def test_browser(docs, shots):
             page.wait_for_function("window.NordlLive && Object.keys(NordlLive.meta).length===6 && Object.keys(NordlLayers.meta).length===4",timeout=15000)
             assert page.evaluate("Object.values({...NordlLive.meta,...NordlLayers.meta}).every(m=>m.ok)"), page.evaluate("NordlLive.meta")
             assert page.evaluate("NordlLive.status().every(s=>s.cards.every(id=>document.getElementById(id)))")
-            for i, name in enumerate(("earth","energy","markets","commodities")):
+            for i, name in enumerate(("earth","energy","markets","commodities","launches")):
                 page.evaluate("i=>NordlLive.show(i)", i)
                 page.wait_for_timeout(560)
                 assert page.locator("#stage").get_attribute("data-scene")==name
@@ -96,7 +96,43 @@ def test_browser(docs, shots):
                         page.keyboard.press("Escape")
                 if name=="energy":
                     assert "%" in page.locator("#gFin").inner_text()
-            print(width, page.evaluate("NordlLive.earthKind()"), "four scenes", flush=True)
+            assert "NASA" in page.locator("#crawl").text_content()
+            assert "Cboe" not in page.locator("#crawl").text_content()
+            assert page.locator("#launchPin").is_visible()
+            assert page.evaluate("""()=>{const r=document.getElementById("earth").getBoundingClientRect();
+                const p=document.getElementById("launchPin").getBoundingClientRect();
+                const fixed = document.body.dataset.layout === "fixed";
+                return Math.abs(p.x+p.width/2-r.x-r.width*(fixed ? .38 : .5))<2 &&
+                    Math.abs(p.y+p.height/2-r.y-r.height*(fixed ? .54 : .5))<2}"""), width
+            assert page.locator("#theme").get_attribute("aria-pressed")=="false"
+            if fixed:
+                assert page.locator(".mission-panel").bounding_box()["height"] <= 898
+                assert not page.locator("#theme").is_visible()
+                assert page.evaluate("document.querySelector('.earth-side').scrollHeight<=document.querySelector('.earth-side').clientHeight+1")
+                for j in range(6):
+                    page.evaluate("j=>document.querySelectorAll('#launchList button')[j].click()",j)
+                    box = page.locator(".mission-panel").bounding_box()
+                    assert box["height"]+box["y"]<=1016, (j,box)
+            else:
+                assert page.evaluate("""document.querySelector('#dots').getBoundingClientRect().top >= document.querySelector('.nsm-live summary').getBoundingClientRect().bottom ||
+                    document.querySelector('#dots').getBoundingClientRect().right <= document.querySelector('.nsm-live summary').getBoundingClientRect().left""")
+                page.locator("#launchList button").filter(has_text="CAPSTONE").click()
+                assert "CAPSTONE" in page.locator("#launchName").text_content()
+                assert "09:55 UTC" in page.locator("#launchTime").inner_text()
+                assert "Māhia" in page.locator("#launchTag").text_content()
+                page.locator("#dots button").first.click()
+                assert page.locator("#scene-earth #globeBox").count()==1
+                if width == 390:
+                    page.locator("#theme").click()
+                    page.wait_for_selector('#theme[aria-pressed=true]')
+                    page.locator("#theme").click()
+                    page.wait_for_selector('#theme[aria-pressed=false]')
+                if width < 860:
+                    page.locator("#dots button").nth(1).click()
+                    for el in ["flowRows","finRows"]:
+                        assert "MW" in page.locator("#"+el).inner_text()
+                page.locator("#dots button").first.click()
+            print(width, page.evaluate("NordlLive.earthKind()"), "five scenes", flush=True)
             if fixed:
                 offline = True
                 refresh(page)
@@ -143,10 +179,29 @@ def test_browser(docs, shots):
             page.close()
         page=browser.new_page(viewport={"width":1920,"height":1080})
         page.route("**/*",route)
-        page.goto(ORIGIN+"live/?obs=1&program=markets,energy,markets&dwell=8")
-        assert page.evaluate("NordlLive.scenes.map(s=>s.id).join(',')")== "markets,energy"
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(ORIGIN+"live/?obs=1&program=markets,energy,launches,markets&dwell=8")
+        assert page.evaluate("NordlLive.scenes.map(s=>s.id).join(',')")== "markets,energy,launches"
         page.wait_for_selector('#stage[data-scene=energy]', timeout=12000)
+        page.wait_for_selector('#stage[data-scene=launches]', timeout=12000)
+        assert "Cboe" not in page.locator("#crawl").text_content()
         page.wait_for_selector('#stage[data-scene=markets]', timeout=12000)
+        assert page.locator("#scene-earth #globeBox").count()==1
+        assert "Cboe" in page.locator("#crawl").text_content()
+        page.evaluate("Date.now=()=>Date.parse('2026-12-16T12:00:00Z')")
+        # The first automatic trip already advanced the mission cursor.
+        page.evaluate("NordlLive.show(2)")
+        assert "MUSE" in page.locator("#launchName").text_content()
+        page.evaluate("document.querySelector('#launchList button').click()")
+        assert "MetOp" in page.locator("#launchName").text_content()
+        assert "00:36 UTC" in page.locator("#launchTime").text_content()
+        assert page.locator("#launchWatch").get_attribute("href").startswith("https://www.esa.int/")
+        page.evaluate("Date.now=()=>Date.parse('2026-12-18T00:36:00Z')")
+        page.wait_for_function("document.querySelector('#launchName').textContent === 'MUSE'", timeout=3500)
+        assert "MetOp" not in page.locator("#crawl").text_content()
+        page.evaluate("Date.now=()=>Date.parse('2027-01-16T00:36:00Z')")
+        page.wait_for_function("document.querySelector('#launchType').textContent.includes('Archive')", timeout=3500)
+        assert "MUSE" not in page.locator("#crawl").text_content()
         assert not errors, errors
         print("Program round trip passed",flush=True)
         browser.close()

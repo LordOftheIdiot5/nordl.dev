@@ -1,0 +1,87 @@
+/* Editorial snapshot. No agency/player requests. Coordinates represent regions only. */
+(() => {
+  "use strict";
+  const missions = [
+    {name:"MetOp-SG-B1", provider:"Arianespace", vehicle:"Ariane 6", region:"Kourou, French Guiana", at:[5.2,-52.8],
+      scheduled:"2026-12-18T00:36:00Z", reviewed:"2026-12-16", source:"Arianespace",
+      summary:"A new weather satellite for Europe",
+      detail:"MetOp-SG-B1 will measure winds and precipitation to help improve weather forecasts. ESA plans coverage from 00:10 UTC on 18 December. Liftoff time may change.",
+      url:"https://newsroom.arianespace.com/arianespace-to-launch-europes-metop-sgb1-weather-satellite-aboard-ariane-6-on-17-december-2026/",
+      watch:"https://www.esa.int/et/articles/about-us/directorates/earth-observation-programmes/meteorological-missions/metop-second-generation/watch-live-metop-sg-b1-launch-on-ariane-6"},
+    {name:"MUSE", provider:"SpaceX", vehicle:"Falcon 9", region:"Vandenberg, California", at:[34.7,-120.6],
+      target:"No earlier than late 2027", reviewed:"2026-12-16", reviewBy:"2027-01-15T00:00:00Z",
+      summary:"A new view of the Sun", detail:"NASA plans to study how the Sun’s outer atmosphere heats up. MUSE’s instruments have been assembled. The launch date can still change.",
+      url:"https://science.nasa.gov/blogs/muse/2026/12/15/nasas-muse-targets-late-2027-launch-assembles-key-instruments/"},
+    {name:"Crew-9", provider:"SpaceX", vehicle:"Falcon 9", region:"Cape Canaveral, Florida", at:[28.5,-80.6],
+      launched:"2024-09-28T17:17:00Z", summary:"A new departure point for crews",
+      detail:"Two people launched toward the International Space Station. It was the first crewed flight from Cape Canaveral’s Space Launch Complex 40.",
+      url:"https://www.nasa.gov/news-release/liftoff-nasas-spacex-crew-9-launches-to-international-space-station/"},
+    {name:"Peregrine", provider:"ULA", vehicle:"Vulcan", region:"Cape Canaveral, Florida", at:[28.5,-80.6],
+      launched:"2024-01-08T07:18:00Z", summary:"Vulcan’s first flight",
+      detail:"The first Vulcan rocket carried a robotic lunar lander. This record covers liftoff only. Peregrine did not reach the lunar surface.",
+      url:"https://www.nasa.gov/news-release/nasa-science-heads-to-moon-on-first-us-private-robotic-artemis-flight/"},
+    {name:"CAPSTONE", provider:"Rocket Lab", vehicle:"Electron", region:"Māhia, New Zealand", at:[-39.2,177.9],
+      launched:"2022-06-28T09:55:00Z", summary:"Testing a route around the Moon",
+      detail:"A small spacecraft left New Zealand to test a lunar orbit proposed for Gateway, a space station designed for missions to the Moon.",
+      url:"https://www.nasa.gov/news-release/capstone-launches-to-test-new-orbit-for-nasas-artemis-moon-missions/"},
+    {name:"Webb", provider:"Arianespace", vehicle:"Ariane 5", region:"Kourou, French Guiana", at:[5.2,-52.8],
+      launched:"2021-12-25T12:20:00Z", summary:"An infrared observatory lifts off",
+      detail:"The James Webb Space Telescope began its journey from French Guiana. Its infrared instruments help astronomers see some of the earliest galaxies.",
+      url:"https://science.nasa.gov/mission/webb/launch/"}
+  ];
+  const $ = id => document.getElementById(id);
+  const archiveDate = m => m.launched.slice(0,10);
+  const current = m => !!m.launched || (Date.now() >= Date.parse(m.reviewed) && Date.now() < Date.parse(m.scheduled || m.reviewBy));
+  const timing = m => m.target || (m.launched || m.scheduled).slice(0,16).replace("T"," · ") + " UTC";
+  const source = m => m.source || "NASA";
+  let selected, choose, cursor = 0, available;
+  function select(m) {
+    selected = m;
+    available = missions.filter(current).length;
+    $("launchType").textContent = m.launched ? "Archive  /  Liftoff" : m.scheduled ? "Scheduled  /  Subject to change" : "Planned  /  Date uncertain";
+    $("launchName").textContent = m.name;
+    $("launchTime").textContent = timing(m);
+    $("launchStory").textContent = m.summary;
+    $("launchDetail").textContent = m.detail;
+    $("launchRegion").textContent = m.region;
+    $("launchVehicle").textContent = m.provider + "  /  " + m.vehicle;
+    $("launchSource").textContent = m.launched ? "NASA launch record ↗" : source(m) + " · checked " + m.reviewed + " ↗";
+    $("launchSource").href = m.url;
+    $("launchWatch").textContent = m.watch ? "ESA live coverage ↗" : "NASA live schedule ↗";
+    $("launchWatch").href = m.watch || "https://www.nasa.gov/live/";
+    $("launchTag").textContent = m.region.split(",")[0];
+    [...$("launchList").children].forEach((button,i) => {
+      button.hidden = !current(missions[i]);
+      button.setAttribute("aria-pressed", String(missions[i] === m));
+    });
+  }
+  missions.forEach(m => {
+    const b = document.createElement("button");
+    b.type = "button";
+    [m.name, m.provider, m.launched ? archiveDate(m) : m.scheduled ? m.scheduled.slice(0,10) : "Planned"].forEach(value => {
+      const t = document.createElement("span"); t.textContent = value; b.append(t);
+    });
+    b.onclick = () => { if (current(m)) { select(m); choose(); } };
+    $("launchList").append(b);
+  });
+  window.NordlLaunches = {
+    enter(onChoose, rotate) {
+      choose = onChoose;
+      const choices = missions.filter(current);
+      select(choices[cursor % choices.length]);
+      if (rotate) cursor++;
+    },
+    get mission() { return selected; },
+    expire() {
+      if (!selected || available === missions.filter(current).length) return false;
+      select(current(selected) ? selected : missions.find(current));
+      return true;
+    },
+    ticker() { return missions.filter(current).map(m => [m.name, m.provider + " · " + m.vehicle,
+      source(m) + (m.launched ? " archive · " : " target · ") + timing(m)]); },
+    lead() {
+      const m = selected;
+      return (m.launched ? "Archive · " + archiveDate(m) : source(m) + " target · " + timing(m)) + " · " + m.summary;
+    }
+  };
+})();

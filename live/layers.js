@@ -243,10 +243,25 @@
       if (q.mag >= 4.5 || q.significant) labels.push({p, q});
       ctx.globalAlpha = 1;
     }
-    ctx.font = "600 14px Inter, Segoe UI, system-ui, sans-serif"; ctx.textBaseline = "middle";
-    for (const {p, q} of labels.sort((a, b) => b.q.mag - a.q.mag).slice(0, 4)) {
-      const s = "M" + fmt(q.mag, 1) + " " + String(q.place || "").replace(/^.* of /, "");
-      ctx.globalAlpha = Math.min(1, (p.z - 0.08) * 4); ctx.fillStyle = "#000a"; ctx.fillText(s, p.x + 13, p.y + 1); ctx.fillStyle = "#eaf2ff"; ctx.fillText(s, p.x + 12, p.y); ctx.globalAlpha = 1;
+    const width = cv.width/k, height = cv.height/k;
+    const compact = width < 650;
+    const occupied = [];
+    ctx.font = "600 " + (compact ? 13 : 17) + "px Inter, Segoe UI, system-ui, sans-serif";
+    ctx.textBaseline = "middle";
+    for (const {p,q} of labels.sort((a,b)=>b.q.mag-a.q.mag).slice(0, compact ? 2 : 4)) {
+      if (p.z < .19) continue;
+      const place = String(q.place || "").replace(/^.* of /,"");
+      const text = "M" + fmt(q.mag,1) + " " + (place.length > 25 ? place.slice(0,24) + "…" : place);
+      const w = ctx.measureText(text).width + 16;
+      const left = p.x+16+w > width ? p.x-16-w : p.x+16;
+      if (left < 0 || left+w > width || p.y < 16 || p.y > height-16 ||
+          occupied.some(r=>Math.abs(p.y-r.y) < 32 && r.left < left+w && r.right > left)) continue;
+      occupied.push({left, right:left+w, y:p.y});
+      ctx.globalAlpha = Math.min(1, (p.z-.16)*5);
+      ctx.fillStyle = "#030b1de6"; ctx.fillRect(left,p.y-14,w,28);
+      ctx.fillStyle = "#ffb547"; ctx.fillRect(left,p.y-14,3,28);
+      ctx.fillStyle = "#ffffff"; ctx.fillText(text,left+8,p.y);
+      ctx.globalAlpha = 1;
     }
     // satellites, computed from elements once a second
     if (sat && t - lastSatCalc > (satEveryMs || 1000)) { lastSatCalc = t; try { updateSatellites(now); } catch (e) { console.error(e); } }
@@ -307,5 +322,12 @@
     })));
   }
   function setQuality(tier) { satEveryMs = (tier && tier.satEveryMs) || 1000; }
-  window.NordlLayers = {refresh, draw, crawl, feeds, meta, setQuality};
+  function quakeLead() {
+    const {list,a} = quakes();
+    const q = list.filter(q=>q.day).sort((a,b)=>b.mag-a.mag)[0];
+    if (!q || !a) return "";
+    const old = a.status === "carried" ? "Retained · " : mins(a.observedAt)>60 || mins(q.time)>1440 ? "Stale · " : "";
+    return old + "M" + fmt(q.mag,1) + " " + (q.place || "earthquake") + " · USGS " + q.time.slice(0,10) + " " + hhmm(q.time) + " UTC";
+  }
+  window.NordlLayers = {quakeLead, refresh, draw, crawl, feeds, meta, setQuality};
 })();

@@ -2,7 +2,7 @@
    Rules: every number shows its source and time; daily data is never called live; a feed that fails keeps
    its last good values and says so; nothing is invented to fill a gap.
    The Earth scene also draws the Nordl Live feeds (layers.js: USGS, NOAA SWPC, NASA EONET, CelesTrak).
-   URL options: ?scene=earth|energy|markets|commodities (pin one scene), ?dwell=20 (seconds per scene),
+   URL options: ?scene=earth|energy|markets|commodities|launches (pin one scene), ?dwell=20 (seconds per scene),
    ?obs=1 (clean output for OBS: no controls), ?motion=0 (no rotation or crawl).
    Layout (Phase 2, 14 Dec 2026): ?obs=1 (or ?layout=fixed) keeps the fixed 1920x1080 broadcast stage, scaled to
    fit. Ordinary /live/ is fluid: the page reflows for phones, tablets and desktops (live.css, body[data-layout]),
@@ -16,7 +16,8 @@
     {id: "earth", kicker: "EARTH", title: "Earth now", feeds: ["cboe", "listings", "earthquakes", "space-weather", "natural-events", "satellites"], cards: ["earthMarks", "eqPanel", "swPanel", "evPanel"]},
     {id: "energy", kicker: "ENERGY", title: "Nordic power system", feeds: ["energy", "fingrid2", "fingrid"], cards: ["gRenew", "gRes", "gFin", "gPrice", "flowSvg", "finSvg"]},
     {id: "markets", kicker: "MARKETS", title: "European companies", feeds: ["cboe", "listings"], cards: ["mHero", "mBreadth", "sectorSvg", "upList", "downList"]},
-    {id: "commodities", kicker: "COMMODITIES", title: "Oil, gas and fuels", feeds: ["econ"], cards: ["commod"]}
+    {id: "commodities", kicker: "COMMODITIES", title: "Oil, gas and fuels", feeds: ["econ"], cards: ["commod"]},
+    {id: "launches", kicker: "SPACE", title: "Space launches", feeds: [], cards: ["launchCard", "launchList"]}
   ];
   // A preset orders existing scenes only. Pinning a scene keeps the original controls.
   const order = [...new Set((P.get("program") || "").split(","))];
@@ -258,7 +259,7 @@
     earth.draw(now);
     const k = earth.pxScale || 1;
     if (window.NordlLayers) { try { NordlLayers.draw(earth, now); } catch (e) { console.error(e); } }
-    const kept = [];
+    const kept = [], edge = earth.canvas.width / k;
     for (const m of exchangeMarks) {
       const p = earth.project(m.at[0], m.at[1]);
       if (!p) { m.d.style.opacity = 0; continue; }
@@ -267,7 +268,7 @@
       m.d.style.left = x + "px"; m.d.style.top = y + "px";
       if (!m.w) m.w = m.d.offsetWidth || 160;
       const box = [x - 8, y - 13, x + m.w, y + 13];
-      const hit = kept.some(k => box[0] < k[2] && k[0] < box[2] && box[1] < k[3] && k[1] < box[3]);
+      const hit = box[2] > edge || kept.some(k => box[0] < k[2] && k[0] < box[2] && box[1] < k[3] && k[1] < box[3]);
       m.d.classList.toggle("dot-only", hit);
       if (!hit) kept.push(box);
     }
@@ -343,10 +344,28 @@
     }
     renderFinland();
   }
+  function powerRows(host, rows, empty) {
+    host.textContent = "";
+    if (!rows.length) { host.textContent = empty; return; }
+    const max = Math.max(1,...rows.map(r=>r[1]));
+    for (const [label, mw, color, time] of rows) {
+      const row = document.createElement("div");
+      row.innerHTML = "<span>" + esc(label) + "</span><b>" + fmt(mw,0) + " MW</b><i></i>";
+      if (time) {
+        const stamp = document.createElement("small");
+        stamp.textContent = new Date(time).toISOString().slice(5,16).replace("T"," ") + " UTC";
+        row.append(stamp);
+      }
+      Object.assign(row.querySelector("i").style, {width: Math.max(0,mw/max*100) + "%", background:color});
+      host.append(row);
+    }
+  }
   function renderFlow(g, checked) {
     const svg = $("flowSvg"); svg.innerHTML = "";
     const mix = g.mix || {};
     const src = [["hydro", "Hydro", "var(--hydro)"], ["wind", "Wind", "var(--wind)"], ["nuclear", "Nuclear", "var(--nuclear)"], ["thermal", "Thermal", "var(--thermal)"], ["other", "Other", "var(--other)"]].filter(s => fin(mix[s[0]]));
+    powerRows($("flowRows"), src.length && fin(mix.consumption) ?
+      [...src.map(([key,label,color])=>[label,mix[key],color]), ["Generation",g.generation,"var(--green)"], ["Consumption",mix.consumption,"var(--cyan)"]] : [], "Flow data unavailable.");
     if (!src.length || !fin(mix.consumption)) { svg.innerHTML = '<text x="20" y="40" fill="#8ea3c7" font-size="18">Flow data unavailable right now.</text>'; $("flowSrc").textContent = ""; return; }
     const maxMw = Math.max(...src.map(s => mix[s[0]]), mix.consumption);
     const w = mw => 3 + 15 * Math.sqrt(mw / maxMw);
@@ -404,11 +423,16 @@
     const svg = $("finSvg"); svg.innerHTML = "";
     const {v2, rows, retained, pair, paired, collected} = finView();
     $("finSrc").textContent = FIN_SRC;
+    powerRows($("finRows"), [], "Fingrid data unavailable.");
     if (!rows.length) { svg.innerHTML = '<text x="20" y="40" fill="#8ea3c7" font-size="18">Fingrid data unavailable right now.</text>'; unavailable($("gFin"), "Finland self-supply"); freshness($("finFresh"), "live", null); return; }
     const latest = new Date(Math.max(...rows.map(r => Date.parse(r.time))));
     const from = latest.getTime() - 24 * 3600e3;
     const series = [["193", "Consumption", "var(--cyan)"], ["192", "Production", "var(--green)"], ["181", "Wind", "var(--wind)"], ["191", "Hydro", "var(--hydro)"]].concat(v2 ? [["188", "Nuclear", "var(--nuclear)"]] : []).map(([id, name, color]) => ({id, name, color,
       pts: rows.filter(r => r.id === id && fin(r.value) && Date.parse(r.time) >= from).map(r => [Date.parse(r.time), r.value]).sort((a, b) => a[0] - b[0])}));
+    powerRows($("finRows"),series.filter(s=>s.pts.length).map(s=>{
+      const [time,mw] = s.pts[s.pts.length-1];
+      return [s.name,mw,s.color,time];
+    }), "Fingrid data unavailable.");
     const maxV = Math.max(1, ...series.flatMap(s => s.pts.map(p => p[1]))) * 1.08;
     const X = t => 56 + (t - from) / (24 * 3600e3) * 790, Y = v => 360 - v / maxV * 320;
     const ax = el("g", {class: "axis"}, svg);
@@ -523,7 +547,69 @@
   }
 
   /* ---------- crawl ---------- */
-  function renderCrawl() {
+  function headline() {
+    const name = SCENES[idx].id;
+    let lead = "";
+    if (name === "earth") lead = window.NordlLayers?.quakeLead() || "";
+    if (name === "launches") lead = NordlLaunches.lead();
+    if (name === "energy" && data.energy) {
+      const g = data.energy.grid, t = new Date(g.checkedAt);
+      lead = (!meta.energy.ok ? "Retained · " : minutes(t) > 90 ? "Stale · " : "") +
+        fmt(g.renewableShare,1) + "% renewable power · Nordic & Baltic · Statnett " + t.toISOString().slice(0,10) + " " + hhmm(t) + " UTC";
+    }
+    if (name === "markets") {
+      const m = market();
+      if (m?.companies.length) lead = (m.retained ? "Retained · " : "") +
+        m.companies.filter(c => c.changePct > 0).length + " of " + m.companies.length +
+        " comparable listings rose · Cboe Europe · " + m.date;
+    }
+    if (name === "commodities") {
+      const s = data.econ?.series?.find(x => x.key === COMMOD[0][0]);
+      if (s && fin(s.value)) lead = (meta.econ.ok ? "" : "Retained · ") + "Brent crude " + fmt(s.value,2) + " " + s.unit + " · EIA " + s.period;
+    }
+    $("leadFact").textContent = lead;
+  }
+
+  let priorView, lastLaunchCheck;
+  function launchView(on) {
+    if (on) {
+      if (!priorView && earth) priorView = [earth.lat, earth.lon];
+      $("scene-launches").prepend(globeBox);
+      globeBox.append($("launchPin"));
+      NordlLaunches.enter(() => {
+        if (!paused && !FIXED) $("pause").click();
+        headline();
+        if (!FIXED && innerWidth < 950) globeBox.scrollIntoView({block:"start", behavior:STILL ? "instant" : "smooth"});
+      }, !paused);
+      sizeGlobe();
+      drawLaunch(new Date(), 0);
+    } else if (globeBox.parentElement.id !== "scene-earth") {
+      $("scene-launches").prepend($("launchPin"));
+      $("scene-earth").prepend(globeBox);
+      if (priorView) [earth.lat,earth.lon] = priorView;
+      priorView = null;
+      sizeGlobe();
+      drawEarth(new Date(),0);
+    }
+  }
+  function drawLaunch(now, dt) {
+    const pin = $("launchPin");
+    if (!earth || earth.kind === "none") { pin.hidden = true; return; }
+    const [lat, lon] = NordlLaunches.mission.at;
+    const f = STILL || !dt ? 1 : 1 - Math.exp(-dt/310);
+    earth.lon += (((lon - earth.lon) % 360 + 540) % 360 - 180) * f;
+    earth.lat += (lat - earth.lat) * f;
+    earth.draw(now);
+    const p = earth.project(lat,lon);
+    pin.hidden = !p || p.z < .97;
+    if (!pin.hidden) {
+      const k = earth.pxScale || 1;
+      pin.style.left = (p.x / k) + "px";
+      pin.style.top = (p.y / k - (FIXED ? 92 : 0)) + "px";
+    }
+  }
+
+  function generalCrawl() {
     const items = window.NordlLayers ? NordlLayers.crawl() : [];
     const ec = data.econ;
     for (const [key, name] of COMMOD) { const s = ec && (ec.series || []).find(x => x.key === key); if (s && fin(s.value)) items.push("<span><b>" + esc(name) + "</b>" + fmt(s.value, 2) + " " + esc(String(s.unit).replace("USD/", "$/")) + "<em>" + (meta.econ?.ok ? "" : "Retained · ") + "EIA " + esc(s.period) + "</em></span>"); }
@@ -534,6 +620,16 @@
     const mk = market();
     const cs = ((mk && mk.companies) || []).slice().sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct)).slice(0, 12);
     for (const c of cs) items.push("<span><b>" + esc(c.name) + '</b><span class="' + cls(c.changePct) + '">' + sign(c.changePct) + "%</span><em>" + (mk.retained ? "Retained · " : "") + "Cboe close " + esc(c.date) + " · " + esc(c.close) + " " + esc(c.currency) + " · prev " + esc(c.previous.close) + "</em></span>");
+    return items;
+  }
+  function renderCrawl() {
+    headline();
+    const launches = SCENES[idx].id === "launches";
+    const items = launches ? [] : generalCrawl();
+    if (launches) {
+      for (const [name, rocket, time] of NordlLaunches.ticker())
+        items.push("<span><b>" + esc(name) + "</b>" + esc(rocket) + "<em>" + esc(time) + "</em></span>");
+    }
     const track = $("crawl");
     const one = items.length ? items.join("") : "<span>Data unavailable right now.</span>";
     track.innerHTML = one + one;
@@ -543,7 +639,8 @@
   /* ---------- rotation ---------- */
   let idx = PIN >= 0 ? PIN : 0, paused = PIN >= 0, started = performance.now(), pausedAt = 0;
   const dots = $("dots");
-  dots.innerHTML = SCENES.map((s, k) => '<li title="' + s.title + '" data-k="' + k + '"><i></i></li>').join("");
+  const labels = {earth:"Earth", energy:"Power", markets:"Stocks", commodities:"Fuels", launches:"Space"};
+  dots.innerHTML = SCENES.map((s, k) => '<li title="' + s.title + '" data-k="' + k + '"><i></i>' + (FIXED ? "" : '<button type="button" aria-label="' + s.title + '">' + labels[s.id] + '</button>') + '</li>').join("");
   // Ordinary pages: a tap on a scene bar, a swipe or the controls changes scene and pauses the rotation, so a
   // reader is not moved on mid-scroll. OBS output has no controls and keeps rotating.
   function manual(i) { show(i); if (!FIXED && !paused) $("pause").click(); }
@@ -563,6 +660,9 @@
     document.querySelectorAll(".scene").forEach(n => n.classList.toggle("on", n.id === "scene-" + s.id));
     $("stage").dataset.scene = s.id; $("sceneKicker").textContent = s.kicker; $("sceneTitle").textContent = s.title;
     [...dots.children].forEach((d, k) => { d.className = k < idx ? "done" : ""; d.firstChild.style.width = "0"; });
+    [...dots.querySelectorAll("button")].forEach((b,k) => b.setAttribute("aria-current", String(k === idx)));
+    launchView(s.id === "launches");
+    renderCrawl();
     if (s.id === "markets") run([renderMarkets]);
     if (s.id === "energy" && data.energy) run([renderEnergy, renderFinland]);
   }
@@ -601,8 +701,10 @@
     }
     if (sec !== lastSec) { lastSec = sec; $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth") sunText(now); }
     if (!paused) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !document.querySelector("dialog[open]")) show(idx + 1); }
-    if (SCENES[idx].id === "earth" && globeVisible && (!tier || t - lastEarth >= 1000 / tier.fps - 4)) {
-      const a = performance.now(); drawEarth(now, Math.min(250, t - (lastEarth || t))); lastEarth = t; adapt(performance.now() - a);
+    const launch = SCENES[idx].id === "launches";
+    if (launch && sec !== lastLaunchCheck) { lastLaunchCheck = sec; if (NordlLaunches.expire()) renderCrawl(); }
+    if ((launch || SCENES[idx].id === "earth") && globeVisible && (!tier || t - lastEarth >= 1000 / tier.fps - 4)) {
+      const a = performance.now(); (launch ? drawLaunch : drawEarth)(now, Math.min(250, t - (lastEarth || t))); lastEarth = t; adapt(performance.now() - a);
     }
     requestAnimationFrame(frame);
   }
