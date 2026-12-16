@@ -370,6 +370,18 @@ def test_browser(docs, shots):
         page.evaluate("NordlLive.show(8)")
         assert "Cargo" in page.locator("#netDetail").inner_text()
         assert "5 min" in page.locator("#netExplain").inner_text() or "five minutes" in page.locator("#netExplain").inner_text()
+        # Exercise the longest credit list with all regions in the same frame.
+        inputs[endpoint]=json.dumps(dict(snap,at=now+350,boats=[[62,7,now-3000,9]],
+            queensland=[[-27.5,153.04,now-1200,10]],provence=[[43.11,5.93,now-1400,11]],
+            ships=[[60.6,23.5,now-5000,7],[61,22,now-3000,6],[61.5,22,now-2000,8]])).encode()
+        page.evaluate("updateFromDesk()")
+        page.wait_for_function("document.querySelectorAll('#areaBoard button').length===4")
+        assert page.evaluate("document.documentElement.scrollHeight<=1080")
+        assert page.evaluate("document.querySelector('#netSource').getBoundingClientRect().bottom<=document.querySelector('#tvBand').getBoundingClientRect().top")
+        for scene,layer in (("grid","usa"),("sea","ports"),("air","airports")):
+            page.goto(ORIGIN+f"live/?scene={scene}&layer={layer}")
+            page.wait_for_selector(".atlasRows button",timeout=9000)
+            assert page.evaluate("NordlAtlas.view.layer")==layer
         page.close()
         del inputs[endpoint]
         print("20-second feed contract, TV bulletin, camera, withdrawal and individual ship passed",flush=True)

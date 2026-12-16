@@ -910,3 +910,10 @@ html[data-layout=fluid] .controls button#narrate{width:auto;padding-inline:12px;
  #mapModes button{flex:1;padding-inline:8px;min-height:44px}
  .atlasRows button{font-size:14px}
 }
+
+/* Keep four region rows and their complete source credits within 1080p. */
+@media(min-width:1200px) and (min-height:900px){
+ .studio #scene-sea .netPanel{padding-block:20px}
+ .studio #scene-sea #areaBoard:not([hidden]){margin:16px 0;gap:8px}
+ .studio #scene-sea #areaBoard button{padding-block:10px}
+}
