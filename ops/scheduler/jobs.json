@@ -217,6 +217,13 @@
  },
  {
   "repo": "energy",
+  "workflow": "eex-carbon-collect.yml",
+  "crons": [
+   "20 17 * * *"
+  ]
+ },
+ {
+  "repo": "energy",
   "workflow": "energinet-collect.yml",
   "crons": [
    "10 17 * * *",
