@@ -217,6 +217,14 @@
  },
  {
   "repo": "energy",
+  "workflow": "eia-collect.yml",
+  "crons": [
+   "5 17 * * *",
+   "5 22 * * *"
+  ]
+ },
+ {
+  "repo": "energy",
   "workflow": "intl-fuel-collect.yml",
   "crons": [
    "20 5 * * *",
