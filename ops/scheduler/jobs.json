@@ -217,6 +217,14 @@
  },
  {
   "repo": "energy",
+  "workflow": "energinet-collect.yml",
+  "crons": [
+   "10 17 * * *",
+   "10 22 * * *"
+  ]
+ },
+ {
+  "repo": "energy",
   "workflow": "eia-collect.yml",
   "crons": [
    "5 17 * * *",
