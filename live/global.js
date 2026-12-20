@@ -43,7 +43,11 @@
         {name:"SSE:600519"},
         {name:"SZSE:000001"},
         {name:"FOREXCOM:JP225"},
-        {name:"NYSE:BABA"}
+        {name:"NYSE:BABA"},
+        {name:"HKEX:700"},
+        {name:"KRX:005930"},
+        {name:"TADAWUL:2222"},
+        {name:"ASX:BHP"}
       ]
     },
     {

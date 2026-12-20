@@ -352,3 +352,58 @@ uses the existing subsolar vector and historical NASA textures. No new
 provider, track archive, external broadcast, fixed scene or presenter asset.
 Run node --test scripts/live_desk_views.test.mjs and python scripts/live_browser_3a.py --public-inputs
 with the existing browser test setup.
+
+## Part 3X · TV presenters, city forecasts and optional coverage
+
+Open /live/?tv=1 and select AI voice. The TV rehearsal uses fictional AI
+presenters Ingrid (World) and Elias (weather). The two original portraits
+are a texture atlas for WebGL busts. The presenter control can hide them.
+WebGL failure leaves the data presentation intact. Voices are local English
+voices installed on the viewer's device. Word events guide approximate
+mouth movement. Without them the client estimates timing. No voice clones,
+cloud inference or audio uploads. Keep the existing hold from speech
+request through completion and the short quiet tail. Manual controls,
+withdrawals, corrections and broken speech engines can still stop a reading.
+Ordinary TV camera moves respect reduced motion. Fixed scenes are unchanged.
+
+The city-forecast file uses the existing Live data job. Eight MET Norway
+Locationforecast 2.0 points are requested serially at most once per 175
+minutes on the normal schedule. Use the identifying Nordl user agent, exact
+coordinates and matching units. Publish only a complete forecast with the
+same UTC target hour (collection hour plus six), individual model issue
+times and CC BY 4.0 credit. A forecast is neither an observation nor an
+alert. Retain the last valid frame and label older data. After the target
+hour use recent Nordic point forecasts from Energy if available.
+[MET Norway terms](https://api.met.no/doc/TermsOfService) and
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+The 36 companies are an editorial selection. Eighteen Cboe Europe venue
+pairs and six Taiwan daily prices are eligible if dates and identity match.
+US and other profiles have an optional link to the existing isolated
+[TradingView widget](https://www.tradingview.com/widget/). No value is
+extracted from the widget, recorded or placed into the TV programme.
+
+### Video and distribution
+
+- A website visitor can choose an existing official YouTube player. After
+  choosing a news channel, the viewer can opt in to load it once on the
+  next automatic corroborated news map. The channel chooses its coverage.
+  It may be unrelated to the map. No playback is forced. No opt-in carries
+  over to a new page. Automated test requests to video hosts are intercepted.
+- Check [NASA Live](https://www.nasa.gov/live/) and
+  [SpaceX missions](https://www.spacex.com/launches/) for the actual event.
+  A scheduled launch alone does not establish a stream ID or permission.
+  Station cameras are explicitly separate. Do not scrape, mirror, download
+  or repackage video. Keep the native player controls and attribution visible.
+  See [YouTube terms](https://www.youtube.com/static?template=terms) and
+  [player requirements](https://developers.google.com/youtube/terms/required-minimum-functionality).
+- An embed is no evidence of rebroadcast permission. For a future external
+  stream, clear each source, audio track, on-screen asset and platform first.
+  Ask licensed content partners about [YouTube Content ID allowlisting](https://support.google.com/youtube/answer/3367684?hl=en).
+  Check [NASA media guidance](https://www.nasa.gov/nasa-brand-center/images-and-media/)
+  for third-party material, identifiable people, credits and marks.
+  [Kick terms](https://kick.com/terms-of-service) also require rights to the content.
+- Keep visible AI disclosure. See [Kick community guidelines](https://kick.com/community-guidelines)
+  and [YouTube synthetic content disclosure](https://support.google.com/youtube/answer/14328491?hl=en).
+  Neither site has been connected for streaming. The web rehearsal may contain
+  web-only data. Do not capture it for external distribution.

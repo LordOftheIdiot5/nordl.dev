@@ -30,7 +30,7 @@ def fake_fetch(mapping):
             if key in url:
                 if isinstance(val, Exception):
                     raise val
-                if key in {spec[1] for spec in lf.shared.SOURCES.values()}:
+                if key.startswith(lf.shared.MET) or key in {spec[1] for spec in lf.shared.SOURCES.values()}:
                     return val
                 if val == "celestrak_stations.csv":
                     return stations()
@@ -216,10 +216,26 @@ def shared_samples():
         "news-volume":json.dumps(dict(query_details={"date_resolution":"15m"},
             timeline=[{"series":"Article Count","data":[{"date":"20261213T210000Z","value":2,"norm":15}]}])),
     }
-    return {lf.shared.SOURCES[k][1]:v for k,v in sample.items()}
+    data={lf.shared.SOURCES[k][1]:v for k,v in sample.items()}
+    for _,lat,lon in lf.shared.CITIES:
+        data[lf.shared.forecast_url(lat,lon)]=json.dumps({
+            "geometry":{"coordinates":[lon,lat,0]},
+            "properties":{"meta":{"updated_at":lf.iso(NOW),"units":{"air_temperature":"celsius","wind_speed":"m/s"}},
+              "timeseries":[{"time":lf.iso(NOW.replace(minute=0,second=0,microsecond=0)+timedelta(hours=6)),
+                "data":{"instant":{"details":{"air_temperature":7,"wind_speed":2}}}}]}})
+    return data
 
 
 class SharedFeeds(unittest.TestCase):
+    def test_city_coverage_and_time(self):
+        rows,_=lf.shared.forecasts(shared_samples().__getitem__,NOW)
+        for changes in ({"lat":180},{"temp":-200},{"wind":-1},{"validAt":lf.iso(NOW)},{"issued":"bad"}):
+            with self.assertRaises(ValueError):
+                lf.shared.validate("city-forecast",[dict(rows[0],**changes),*rows[1:]],NOW)
+        with self.assertRaises(ValueError):
+            lf.shared.validate("city-forecast",rows[:-1],NOW)
+
+
     def test_schedule_never_infers_placeholder_time(self):
         doc=lf.COLLECTORS["launch-schedule"](NOW,fetch=shared_samples().__getitem__)
         row,=doc["records"]["data"]["items"]

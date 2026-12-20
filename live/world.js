@@ -475,7 +475,14 @@
     if(!selected||selected.path||selected.old)return null;
     if(selected.desk)return [selected.status+"  /  "+selected.citations[0].publisher,selected.title,selected];
     const pair=briefing(selected);
-    if(!pair)return null;
+    if(!pair){
+      // A short dated introduction for the regional graphic. Do not speak
+      // unreviewed casualty figures or infer a new development.
+      if(!selected.place||!selected.day||age(selected.day)<0||age(selected.day)>48||!selected.citations?.length)return null;
+      const date=new Date(selected.day).toLocaleDateString("en-GB",{day:"numeric",month:"long",timeZone:"UTC"});
+      return ["World briefing  /  "+selected.day, "Our focus is "+selected.place+".", null,
+        "This report is from "+date+". The map shows the wider region."];
+    }
     return ["World briefing  /  "+selected.citations[0].publisher+"  /  "+selected.day,pair[0],null,pair[1]];
   }
   window.NordlWorld={regional,briefing,story,direct,enter,leave,draw,display,reports,newsroom,nextBulletin,bulletin};
@@ -489,11 +496,70 @@
     ["France 24 English","HvZt-nh9sGg"],["Sky News","53SxFKpbKDE"],
     ["NASA · Earth views","1NnJYU17ulc"],["NASA · Space station","zY-ep8L9KGQ"]
   ];
-  let resume=false;
+  let resume=false,armed=null,chosen=null;
+  const dock=document.createElement("aside");
+  dock.id="liveWindow";dock.hidden=true;
+  const closeDock=()=>{dock.hidden=true;dock.replaceChildren();};
+  function embed(name,id){
+    const player=document.createElement("iframe");
+    player.src="https://www.youtube-nocookie.com/embed/"+id;
+    player.title=name;player.referrerPolicy="strict-origin-when-cross-origin";
+    player.allow="encrypted-media; picture-in-picture; fullscreen";player.allowFullscreen=true;
+    return player;
+  }
+  $("armCoverage").onchange=()=>{
+    armed=$("armCoverage").checked?chosen:null;
+  };
   function open(){
+    closeDock();
+    $("autoChannel").hidden=!armed;
+    $("armCoverage").checked=!!armed;
+    if(armed){
+      chosen=armed;
+      $("autoChannel").lastChild.textContent=" Load "+armed[0]+" on the next confirmed news map alert. YouTube will receive connection details. Playback stays manual.";
+    }
+    const fromReport=$("stage").dataset.scene==="report";
     resume=$("pause").getAttribute("aria-label")==="Pause rotation";
     if(resume) $("pause").click();
+    const m=NordlLaunches.mission,space=!fromReport&&$("stage").dataset.scene==="launches";
+    const offer=$("coverageOffer");offer.replaceChildren();
+    const link=(name,url)=>{
+      const a=document.createElement("a");a.target="_blank";a.rel="noopener noreferrer";a.href=url;a.textContent=name+" ↗";offer.append(a);
+    };
+    if(space&&m){
+      offer.append(m.name+" · "+(m.launched?"Archive. ":"Schedule subject to change. "));
+      link("NASA live schedule","https://www.nasa.gov/live/");
+      if(m.provider==="SpaceX"){offer.append(" · ");link("SpaceX launches","https://www.spacex.com/launches/");}
+      offer.append(" · Station cameras below are separate from launch coverage.");
+    }else{
+      offer.append("World coverage · These channels set their own running order. They may be covering a different story.");
+    }
+    for(const [i,b] of [...$("channelChoice").children].entries())b.style.order=String(space?(i+2)%4:i);
     panel.showModal();
+  }
+  if(!document.body.classList.contains("obs")&&new URLSearchParams(location.search).get("tv")!=="1"){
+    const offer=document.createElement("button");
+    offer.type="button";offer.className="watchQuote";offer.textContent="News channels ↗";
+    offer.setAttribute("aria-haspopup","dialog");offer.onclick=open;
+    $("focusControls").append(offer);
+    const related=offer.cloneNode(true);
+    related.id="reportCoverage";related.textContent="Open news coverage ↗";
+    related.onclick=open;
+    $("reportReturn").before(related);
+    $("programme").after(dock);
+    window.NordlCoverage={
+      confirmed(){
+        if(!armed||document.hidden||panel.open||!dock.hidden||!document.querySelector("#scene-report.on.news-report"))return;
+        const [name,id]=armed;
+        armed=null;
+        const note=document.createElement("div"),close=document.createElement("button");
+        note.textContent=name+" · Independent programming. Coverage of this story is unconfirmed.";
+        close.type="button";close.textContent="Close ×";close.onclick=closeDock;
+        note.append(close);
+        dock.replaceChildren(note,embed(name,id));dock.hidden=false;
+        if($("theme").getAttribute("aria-pressed")==="true")$("theme").click();
+      }
+    };
   }
   $("watchVideo").onclick=open; $("spaceVideo").onclick=open;
   $("closeVideo").onclick=()=>panel.close();
@@ -508,10 +574,12 @@
     b.type="button";b.textContent=name;b.setAttribute("aria-pressed","false");
     b.onclick=()=>{
       for(const x of $("channelChoice").children)x.setAttribute("aria-pressed",String(x===b));
-      const player=document.createElement("iframe");
-      player.src="https://www.youtube-nocookie.com/embed/"+id;
-      player.title=name; player.referrerPolicy="strict-origin-when-cross-origin";
-      player.allow="encrypted-media; picture-in-picture; fullscreen"; player.allowFullscreen=true;
+      chosen=[name,id];
+      $("autoChannel").lastChild.textContent=" Load "+name+" on the next confirmed news map alert. YouTube will receive connection details. Playback stays manual.";
+      if(armed?.[1]!==id)armed=null;
+      $("autoChannel").hidden=channels.findIndex(c=>c[1]===id)>1||!window.NordlCoverage;
+      $("armCoverage").checked=armed?.[1]===id;
+      const player=embed(name,id);
       $("videoWindow").replaceChildren(player);
       const link=$("videoOriginal");
       link.href="https://www.youtube.com/watch?v="+id;

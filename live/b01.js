@@ -31,6 +31,7 @@
     LIBRARY.find(s=>s.id==="launches").feeds.push("launch-schedule","launch-plans");
     LIBRARY.push({id:"industry",kicker:"INDUSTRY",title:"Industry benchmarks",feeds:["industry","segments"],cards:["industryBoard"]});
     LIBRARY.push({id:"leaders",kicker:"MARKETS",title:"Companies to watch",feeds:["cboe","listings"],cards:["leadersBoard"]});
+    LIBRARY.push({id:"forecast",kicker:"WEATHER",title:"City forecasts",feeds:["city-forecast","energy"],cards:["forecastBoard"]});
     LIBRARY.push({id:"weather",kicker:"WEATHER",title:"US weather watch",feeds:["us-weather"],cards:["weatherBoard"]});
     LIBRARY.push({id:"brief", kicker:"WORLD", title:"World brief",
       feeds:webBrief.names.filter(n=>!n.startsWith("launch-") && !["oslo-flights","baltic-ships"].includes(n)),
@@ -333,6 +334,10 @@
   }
   function drawEarth(now, dt) {
     if (!earth) return;
+    if(TV&&!STILL&&!paused){
+      const t=Math.max(0,Math.min(1,(performance.now()-started)/7200));
+      earth.opts.scale=.35+.10*t*t*(3-2*t);
+    }
     if (!STILL) earth.lon += dt * 0.004;   // 4° per second
     earth.draw(now);
     const k = earth.pxScale || 1;
@@ -727,6 +732,7 @@
         m.companies.filter(c => c.changePct > 0).length + " of " + m.companies.length +
         " comparable listings rose · Cboe Europe · " + m.date;
     }
+    if(name==="forecast")lead=NordlForecast.story()?.line||"Checking city forecasts";
     if (name==="leaders"||name==="weather") lead=NordlDeskViews.story()?.line||"Waiting for a dated snapshot";
     if (name === "industry") lead=NordlIndustry.story()?.line||"Industry benchmarks · Nordl Energy";
     if (name === "commodities") {
@@ -855,7 +861,7 @@
       $("scene-earth").prepend(globeBox);
     }
     if (on) {
-      if (!priorView && earth) priorView = [earth.lat, earth.lon];
+      if (!priorView && earth) priorView = [earth.lat, earth.lon,earth.opts.scale];
       orbitEntry=performance.now();
       if(TV){orbitChoice=false;orbitCycle++;setOrbit(0);}
       $("scene-launches").prepend(globeBox);
@@ -872,7 +878,7 @@
     } else if (globeBox.parentElement.id !== "scene-earth") {
       $("scene-launches").prepend($("launchPin"));
       $("scene-earth").prepend(globeBox);
-      if (priorView) [earth.lat,earth.lon] = priorView;
+      if (priorView) [earth.lat,earth.lon,earth.opts.scale] = priorView;
       priorView = null;
       sizeGlobe();
       drawEarth(new Date(),0);
@@ -927,7 +933,15 @@
       drawOrbit(now,null);return;
     }
     const [lat, lon] = view?[view.lat,view.lon-12]:NordlLaunches.mission.at;
-    const f = STILL || !dt ? 1 : 1 - Math.exp(-dt/310);
+    const fly=TV&&!STILL&&!paused;
+    if(fly){
+      const progress=Math.min(1,(performance.now()-orbitEntry)/5200);
+      const ease=progress*progress*(3-2*progress);
+      const target=view ? .39 : .49;
+      earth.opts.scale+=(target-earth.opts.scale)*(1-Math.exp(-dt/950));
+      if(!view&&progress<1)earth.opts.scale=.32+.17*ease;
+    }
+    const f = fly ? 1-Math.exp(-dt/790) : STILL || !dt ? 1 : 1 - Math.exp(-dt/310);
     earth.lon += (((lon - earth.lon) % 360 + 540) % 360 - 180) * f;
     earth.lat += (lat - earth.lat) * f;
     earth.draw(now);
@@ -973,7 +987,7 @@
   let idx = PIN >= 0 ? PIN : defaultWorld ? SCENES.findIndex(s=>s.id==="world") : 0, paused = PIN >= 0, started = performance.now(), pausedAt = 0;
   const dots = $("dots");
   // Keep the existing scene IDs, deep links, keyboard controls and custom playlists.
-  const groups=[["World","earth","world","air","sea","weather","brief"],["Markets","markets","leaders"],["Energy","energy","grid","commodities","industry"],["Space","launches"]];
+  const groups=[["World","earth","world","air","sea","forecast","weather","brief"],["Markets","markets","leaders"],["Energy","energy","grid","commodities","industry"],["Space","launches"]];
   const TV=webBrief && P.get("tv")==="1"&&!P.has("program")&&!P.has("scene");
   const grouped=webBrief&&!P.has("program")&&!TV;
   const sceneIndex=id=>SCENES.findIndex(s=>s.id===id);
@@ -994,6 +1008,7 @@
   }
   if(TV){
     document.body.classList.add("studio");
+    NordlStudio.start(STILL);
     $("exitTV").hidden=false;
     $("voiceSettings").hidden=false;
   }
@@ -1045,11 +1060,18 @@
     $("shipCount").onclick=()=>manual(sceneIndex("sea"));
     for(const b of $("glance").querySelectorAll("button"))b.onclick=()=>manual(sceneIndex(b.dataset.to));
   }
-  const rundown=["world","earth","markets","leaders","grid","sea","launches","energy","air","weather","commodities","industry"];
-  const tvOrder=["world","earth","grid","markets","leaders","sea","world","launches","air","weather","industry"];
+  const rundown=["world","earth","markets","leaders","grid","sea","launches","energy","air","forecast","weather","commodities","industry"];
+  const tvOrder=["world","earth","grid","markets","leaders","sea","world","launches","air","forecast","industry","weather"];
   let tvPos=0, deferredIndustry=false;
   function renderDesk(enter=false){
     const id=$("stage").dataset.scene;
+    if(id==="forecast"){
+      if(!enter&&TV&&window.NordlVoice?.active)return;
+      const before=NordlForecast.story();
+      NordlForecast.paint(webBrief.feeds["city-forecast"],webBrief.meta["city-forecast"],data.energy,meta.energy?.ok);
+      if(before!==NordlForecast.story())headline();
+      return;
+    }
     if(id!=="leaders"&&id!=="weather")return;
     if(!enter&&TV&&window.NordlVoice?.active)return;
     const before=NordlDeskViews.story();
@@ -1154,8 +1176,8 @@
     }else if(!front&&id==="world"){
       meta.briefing=worldWhy!==undefined;
       voice=meta.briefing?line+(worldWhy?" "+worldWhy:""):"";
-    }else if(!front&&(id==="leaders"||id==="weather")){
-      const story=NordlDeskViews.story();
+    }else if(!front&&(id==="leaders"||id==="weather"||id==="forecast")){
+      const story=id==="forecast"?NordlForecast.story():NordlDeskViews.story();
       voice=story?.voice||"";
       line=story?.line||"Waiting for a dated snapshot";
       explanation=story?.why||"";
@@ -1259,6 +1281,7 @@
   function tvCue(id){
     if(!TV)return;
     const q=SCENES.find(s=>s.id===tvOrder[(tvPos+1)%tvOrder.length]);
+    NordlStudio.mount();
     $("cue").textContent=q.title;
     $("tvBand").hidden=false;
     cueLine(id);
@@ -1270,7 +1293,7 @@
     if (SCENES.length>1 && SCENES[next].id==="brief") next=(next+1)%SCENES.length;
     return next;
   }
-  const labels = {weather:"Weather",leaders:"Companies",industry:"Industry",grid:"Grid",air:"Air",sea:"Ships",world:"News",earth:"Earth", energy:"Power", markets:"Stocks", commodities:"Fuels", launches:"Space", brief:"Brief"};
+  const labels = {forecast:"Forecast",weather:"US alerts",leaders:"Companies",industry:"Industry",grid:"Grid",air:"Air",sea:"Ships",world:"News",earth:"Earth", energy:"Power", markets:"Stocks", commodities:"Fuels", launches:"Space", brief:"Brief"};
   dots.innerHTML = SCENES.map((s, k) => '<li title="' + s.title + '" data-k="' + k + '"><i></i>' + (FIXED ? "" : '<button type="button" aria-label="' + s.title + '">' + labels[s.id] + '</button>') + '</li>').join("");
   // Ordinary pages: a tap on a scene bar, a swipe or the controls changes scene and pauses the rotation, so a
   // reader is not moved on mid-scroll. OBS output has no controls and keeps rotating.
@@ -1291,6 +1314,7 @@
     $("scene-report").prepend(globeBox);
     $("scene-report").classList.add("on");
     $("stage").dataset.scene="report";tvCue("report");
+    if(auto&&q.desk&&!TV)window.NordlCoverage?.confirmed();
     $("sceneKicker").textContent=q.desk?"NORDL":"USGS";
     $("sceneTitle").textContent=q.desk?"Breaking news":auto?"Earthquake update":"Map review";
     $("leadFact").textContent=q.place;
@@ -1403,6 +1427,7 @@
   }, {passive: true});
   function show(i) {
     returnToScene();
+    if(TV&&$("stage").dataset.scene==="earth"&&earth)earth.opts.scale=.45;
     idx = (i + SCENES.length) % SCENES.length; started = performance.now();
     const s = SCENES[idx];
     if (paused) pausedAt = started;
@@ -1449,7 +1474,7 @@
     const hold = () => { if (!paused) $("pause").click(); };
     $("calendarButton").addEventListener("click",hold);
     $("scene-brief").addEventListener("focusin",hold);
-    for(const id of ["leaders","weather"])$("scene-"+id).addEventListener("focusin",hold);
+    for(const id of ["leaders","weather","forecast"])$("scene-"+id).addEventListener("focusin",hold);
     $("scene-industry").addEventListener("focusin",hold);
     $("scene-world").addEventListener("focusin",hold);
     document.querySelector(".network").addEventListener("focusin",hold);

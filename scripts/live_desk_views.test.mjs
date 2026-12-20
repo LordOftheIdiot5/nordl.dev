@@ -26,9 +26,9 @@ test("Taiwan uses daily prices with an exact code and no inferred prior",()=>{
   tw.prices[0].name="TSMC";tw.session="2027-01-02";
   assert.equal(get(),undefined);
 });
-test("24 distinct selections and no imported prices for profiles",()=>{
-  const groups=[0,1,2,3].map(i=>desk.select(i,null,null,now));
-  assert.equal(new Set(groups.flatMap(g=>g.rows.map(r=>r.name))).size,24);
+test("36 distinct selections and no imported prices for profiles",()=>{
+  const groups=[0,1,2,3,4,5].map(i=>desk.select(i,null,null,now));
+  assert.equal(new Set(groups.flatMap(g=>g.rows.map(r=>r.name))).size,36);
   for(const i of [2,3])assert.ok(groups[i].rows.every(r=>!r.close&&r.why));
 });
 test("Weather distinguishes counts from hazards and rejects reversed clocks",()=>{

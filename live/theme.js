@@ -120,7 +120,11 @@
   }
   function voice(){
     const choices=local();
-    const pick=choices.find(v=>id(v)===selected)||choices.find(v=>id(v)===sessionVoice)||choices[0];
+    const scene=document.getElementById("stage")?.dataset.scene;
+    const weather=scene==="weather"||scene==="forecast";
+    const role=weather?/George|David|Daniel|James|Mark/i:/Zira|Hazel|Susan|Samantha|Aria|Karen/i;
+    const pick=choices.find(v=>id(v)===selected)||choices.find(v=>role.test(v.name))||
+      choices.find(v=>id(v)===sessionVoice)||choices[0];
     if(pick)sessionVoice=id(pick);
     return pick;
   }
@@ -153,6 +157,7 @@
   }
   const duck=speaking=>{
     document.getElementById("tvBand").classList.toggle("speaking",speaking);
+    if(!speaking)window.NordlStudio?.stop();
     window.dispatchEvent(new CustomEvent("nordl-duck",{detail:{speaking}}));
   };
   function stop(){
@@ -241,8 +246,8 @@
       },ms);
     };
     const alive=()=>{if(utterance===u)guard(Math.max(60000,words.length*400));};
-    u.onstart=()=>{if(utterance===u)alive();};
-    u.onboundary=alive;
+    u.onstart=()=>{if(utterance===u){alive();window.NordlStudio?.speak(u);}};
+    u.onboundary=e=>{if(utterance===u){alive();window.NordlStudio?.word(e?.charIndex);}};
     u.onend=()=>{
       if(utterance!==u)return;
       remember(key,!!confirmed,story?30*60000:meta.ttl||8*60000);
