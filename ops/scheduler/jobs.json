@@ -30,6 +30,13 @@
  },
  {
   "repo": "stockwatch",
+  "workflow": "nordic-closes.yml",
+  "crons": [
+   "45 18 * * 1-5"
+  ]
+ },
+ {
+  "repo": "stockwatch",
   "workflow": "delayed-exchange.yml",
   "crons": [
    "20 18 * * 1-5"
