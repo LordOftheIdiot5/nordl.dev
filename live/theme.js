@@ -122,8 +122,9 @@
     const choices=local();
     const scene=document.getElementById("stage")?.dataset.scene;
     const weather=scene==="weather"||scene==="forecast";
-    const role=weather?/George|David|Daniel|James|Mark/i:/Zira|Hazel|Susan|Samantha|Aria|Karen/i;
-    const pick=choices.find(v=>id(v)===selected)||choices.find(v=>role.test(v.name))||
+    const role=weather?/George|David|Daniel|James|Mark|Ryan|Guy|Andrew|Oliver|Nathan|Evan/i:/Zira|Hazel|Susan|Samantha|Aria|Karen|Jenny|Ava|Serena|Sonia|Moira|Zoe/i;
+    const pick=choices.find(v=>id(v)===selected)||choices.find(v=>role.test(v.name)&&rank(v)>=4)||
+      choices.find(v=>role.test(v.name))||
       choices.find(v=>id(v)===sessionVoice)||choices[0];
     if(pick)sessionVoice=id(pick);
     return pick;
@@ -231,7 +232,7 @@
       .replace(/\b([CS])-(\d+)\b/g,"$1 $2").replace(/\bSLC-(\d+)([A-Z])\b/g,"launch complex $1 $2")
       .replace(/\bEU\b/g,"European Union").replace(/\bUK\b/g,"U.K.")
       .replace(/£(\d+)\b/g,"$1 pounds").replace(/\b(\d+)%/g,"$1 percent")
-      .replace(/\bMW\b/g,"megawatts").replace(/\bTWh\b/g,"terawatt hours");
+      .replace(/\bMW\b/g,"megawatts").replace(/\bNASA\b/g,"Nasa").replace(/\bNOAA\b/g,"Noah").replace(/\bUTC\b/g,"U T C").replace(/\bTWh\b/g,"terawatt hours");
     const u=new SpeechSynthesisUtterance(words);
     u.voice=v;u.lang=v.lang;
     u.rate=speed*((meta.urgent||story?.status==="Breaking")?1:.96);
@@ -247,7 +248,7 @@
     };
     const alive=()=>{if(utterance===u)guard(Math.max(60000,words.length*400));};
     u.onstart=()=>{if(utterance===u){alive();window.NordlStudio?.speak(u);}};
-    u.onboundary=e=>{if(utterance===u){alive();window.NordlStudio?.word(e?.charIndex);}};
+    u.onboundary=e=>{if(utterance===u){alive();window.NordlStudio?.word(e?.charIndex,e?.name);}};
     u.onend=()=>{
       if(utterance!==u)return;
       remember(key,!!confirmed,story?30*60000:meta.ttl||8*60000);

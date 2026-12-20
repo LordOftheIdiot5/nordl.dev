@@ -1190,14 +1190,17 @@ body:not(.studio) .watchTitle{margin-top:1em}
 
 /* Studio rehearsal uses its own stage. The broadcast preset has no host. */
 #studioHost{position:relative;grid-area:host;isolation:isolate;overflow:hidden;align-self:center;flex:none;
- height:min(62vh,37vw);aspect-ratio:1/2;background:#061733;border:1px solid #296488;border-radius:12px}
-#studioHost canvas{display:block;width:100%;height:100%}
-#studioHost>div{position:absolute;inset:auto 0 0;padding:19% 7% 7%;background:linear-gradient(transparent,#051024 82%);color:white}
-#studioHost span{color:#80eadc;font:700 clamp(10px,.8vw,16px) system-ui;letter-spacing:.14em}
-#studioHost strong{display:block;font:600 clamp(14px,1.3vw,26px) system-ui}
+ height:min(61vh,35vw);aspect-ratio:.96;background:linear-gradient(100deg,#152f46,#2f5065 36%,#082641 78%,#001631);border-radius:8px;box-shadow:0 12px 30px #01081759}
+#studioHost .led{position:absolute;inset:5% -5% 31%;background:linear-gradient(90deg,#06234863,#2d97ac36),url(night.webp) center 34% / 130% auto;box-shadow:0 -4px 10px #72dfff88,0 6px 1px #021329,0 8px 2px #68dcff;transform:perspective(700px) rotateY(5deg)}
+#studioHost[data-set=forecast] .led{background-image:linear-gradient(0deg,#0c3479b3,#00758333),url(day.webp);background-position:55% 36%}
+#studioHost[data-set=weather] .led{background-position:10% 27%;background-size:190%}
+#studioHost .led:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 15%,#02162e 15% 15.65%,#8dceea7d 15.65% 15.85%)}
+#studioHost canvas{position:absolute;width:89%;height:auto;bottom:15%;left:5.5%;z-index:2;filter:drop-shadow(0 3px 4px #010b1a59)}
+#studioHost .desk{position:absolute;left:-12%;width:124%;height:28%;bottom:-6%;border-radius:50% 50% 0 0/19% 19% 0 0;background:radial-gradient(ellipse 32% 9% at 50% 20%,#08182e 60%,transparent),linear-gradient(180deg,#0e233a,#608399 31%,#d1e6f4 32%,#0d1d33 34%,#0e4767 38%,#48e2dc 39%,#142e4c 41%,#040e1e 79%)}
+#studioHost>div{position:absolute;inset:auto 0 2.4%;display:flex;flex-direction:row-reverse;align-items:center;justify-content:center;gap:4%;color:white;font-family:system-ui}
+#studioHost span{color:#80eadc;font-weight:720;font-size:clamp(9px,min(.72vw,1.26vh),17px);letter-spacing:.11em}
+#studioHost strong{font-weight:620;font-size:clamp(12px,min(1.27vw,2.1vh),26px)}
 #studioHost[data-speaking=true] span::before{content:"● ";color:#f77783}
-#studioHost::before{content:"";position:absolute;inset:0;box-shadow:inset 0 0 55px #03142b73;pointer-events:none}
-#scene-world #studioHost::after{content:"";position:absolute;bottom:0;left:-10%;width:120%;height:3%;background:linear-gradient(#3ebfd2,#082239 20%,#112840);border-radius:60% 60% 0 0}
 html[data-layout=fluid] #scene-forecast.on{display:flex;align-items:center}
 #forecastBoard{margin:auto;min-width:0;width:100%;display:grid;grid-template-columns:1.55fr 1fr;gap:1em;font-size:clamp(15px,min(1.16vw,2.1vh),26px);align-items:center}
 #forecastBoard h2,#forecastBoard small{grid-column:1/-1;color:#d4e8fb;margin:0}
@@ -1207,7 +1210,7 @@ html[data-layout=fluid] #scene-forecast.on{display:flex;align-items:center}
 .forecastMap.nordic{aspect-ratio:1.6;background-size:100% 100%,1500% 900%;background-position:center,54.1667% 10.625%}
 .forecastMap span{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;background:#8bf1d3;border:2px solid white;color:#042033;border-radius:50%;width:1.5em;height:1.5em;font-weight:800;box-shadow:0 2px 6px #041327}
 .forecastMap .warm{background:#ffbb70}.forecastMap .cold{background:#76d3ff}
-.forecastMap:not(.nordic) span:first-child{transform:translate(-95%,-12%)}
+.forecastMap:not(.nordic) span:first-of-type{transform:translate(-95%,-12%)}
 .forecastMap:not(.nordic) span:last-child{transform:translate(-10%,-82%)}
 #forecastBoard ol{padding:0;margin:0}
 #forecastBoard li{display:grid;grid-template-columns:minmax(0,1.55fr) 1fr 1fr;gap:.45em;line-height:1.3;padding:.57em .32em;border-bottom:1px solid #274460;font-variant-numeric:tabular-nums}
@@ -1245,3 +1248,23 @@ html[data-layout=fluid] #scene-forecast.on{display:flex;align-items:center}
 #liveWindow iframe{width:min(544px,100%);min-height:202px;aspect-ratio:16/9;border:0}
 #liveWindow button{display:block;color:white;background:#14385a;padding:.7em 1em;border:1px solid #5ccdec;border-radius:6px;cursor:pointer;margin-top:.7em}
 #autoChannel:not([hidden]){display:block;padding:12px;background:#102840;color:#ccedff;line-height:1.5}
+
+#orbitalCast,.weatherLayers button{border:1px solid #396585;border-radius:6px;color:#cfebff;font:600 .85em system-ui;background:#102842;padding:.58em .72em;cursor:pointer}
+#orbitalCast{margin:0;color:#90eadb;font-size:clamp(12px,1vw,17px)}
+.weatherLayers nav{display:flex;flex-wrap:wrap;gap:.32em;margin-bottom:.6em}
+.weatherLayers button[aria-pressed=true]{color:#03142a;background:#6be4d3}
+.weatherLayers>div:last-child{min-height:3em;font-size:.81em;line-height:1.35;color:#c5dff2;padding-top:.45em}
+.forecastMap canvas{position:absolute;inset:0;width:100%;height:100%}
+.forecastMap.observations span{display:none}
+#forecastBoard li span+span{white-space:nowrap}
+@media(min-width:1051px){
+ .studio #forecastBoard{max-width:185vh;font-size:clamp(14px,min(1.05vw,1.98vh),24px);grid-template-columns: minmax(0,1.55fr) minmax(16em,1fr)}
+ .studio #scene-forecast.on{justify-content:center}
+ .studio #forecastBoard{margin-inline:0;gap:.75em}
+ .studio .weatherLayers{width:100%;max-width:95vh;margin:auto}
+}
+@media(max-width:700px){
+ .weatherLayers button{padding:.75em .55em}
+ .studio #studioHost{height:min(42vh,72vw)}
+ .studio #scene-world #studioHost{height:min(32vh,42vw)}
+}

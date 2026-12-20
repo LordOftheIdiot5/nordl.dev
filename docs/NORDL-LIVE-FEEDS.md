@@ -407,3 +407,47 @@ extracted from the widget, recorded or placed into the TV programme.
   and [YouTube synthetic content disclosure](https://support.google.com/youtube/answer/14328491?hl=en).
   Neither site has been connected for streaming. The web rehearsal may contain
   web-only data. Do not capture it for external distribution.
+
+## 3Y · Seated studio, dated weather and space coverage
+
+The TV rehearsal uses an original pair of fictional AI presenters. The 1774 × 887
+atlas in `live/studio-cast.png` is the source texture for both articulated meshes.
+The source is keyed during rendering. The presenters are labelled, optional and
+absent when WebGL is unavailable. Their speech remains on the viewer's device.
+The voice picker takes precedence. Enhanced voices are preferred within a role.
+Word events reset the mouth clock. Sounds within words are estimated and engines
+without boundaries use a timed approximation. The existing speech end event
+and 650 ms hold govern ordinary transitions. Pause and corrections can cancel
+a cue, and the existing safety timeout still covers a stalled engine.
+
+### Observations and forecasts
+
+Keep the MET forecast list and valid hour separate from historical observations.
+The web player loads a three-frame series from the [NASA GIBS public WMS](https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetCapabilities)
+for the selected product in the active scene. Requests use no credentials or
+referrer. The viewer connects directly to NASA. No extra collection job or
+private image archive is required.
+
+- MODIS Aqua daytime cloud fraction uses three preceding UTC days. The native
+  [MODIS legend](https://gibs.earthdata.nasa.gov/colormaps/v1.3/MODIS_Cloud_Fraction.xml)
+  becomes 16 approximate opacity bands. Daylight and orbital swaths leave gaps.
+- GPM IMERG half-hour precipitation rates use three slots ending eight hours
+  behind UTC for processing latency. Preserve the [rain and snow scales](https://gibs.earthdata.nasa.gov/colormaps/v1.3/GPM_Precipitation_Rate.xml).
+  Transparent areas can indicate low values or missing data.
+- Storms show recent [EONET](https://eonet.gsfc.nasa.gov/) track samples only.
+  Missing frames are skipped. The dated city map remains the fallback.
+- Credit NASA for factual reporting per its [media guidance](https://www.nasa.gov/nasa-brand-center/images-and-media/).
+  No endorsement, third-party camera relay or additional broadcast licence is implied.
+
+### Space
+
+The launch clock requires a reviewed UTC target and expires at that instant.
+Date-only missions keep their planning windows. The separate [NASA Live](https://www.nasa.gov/live/)
+listing reviewed 20 December 2026 gives 06:00 EST on 21 December for the
+[SpaceX Crew-13 port move](https://plus.nasa.gov/scheduled-video/nasas-spacex-crew-13-dragon-spacecraft-port-relocation/).
+The scheduled programme is distinct from liftoff. Its optional player uses the
+exact NASA-listed YouTube ID through the [privacy-enhanced embed](https://support.google.com/youtube/answer/171780?hl=en)
+only after selection. Remove the offer two hours after the planned start.
+Availability and playback remain under the provider's control. Never forward
+the player to OBS. The ten-minute markers use the existing propagated orbit
+samples and expire with the parent orbit.
