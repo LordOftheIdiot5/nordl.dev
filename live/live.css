@@ -1391,3 +1391,20 @@ body:not(.studio) .monitor #focusCopy{font-size:clamp(17px,1.33vw,25px);line-hei
  #monitorTV{font-size:12px}
  #monitorFilters button{min-height:43px}
 }
+
+/* Signals remain in the interactive World reader. */
+#signalChart:not([hidden]){display:grid;gap:11px;padding:14px 0 18px;font-size:14px}
+#signalChart>div{display:grid;gap:14px;grid-template-columns:98px minmax(30px,1fr) minmax(98px,auto);align-items:center;color:#bdcfe5}
+#signalChart strong{color:#f6fbff;text-align:right;font-variant-numeric:tabular-nums}
+#signalChart i{display:block;height:11px;background:#072039;border-radius:4px;overflow:hidden}
+#signalChart i:before{content:"";display:block;width:var(--fill);height:100%;background:#76a4ce}
+#signalChart div:last-child i:before{background:#6befce}
+#signalCoverage:not([hidden]){color:#c3d6e8;font-size:14px;line-height:1.55;border-left:2px solid #67e1cb;margin:14px 0;padding-left:12px}
+#monitorList button[data-kind=official] small{max-width:145px;text-align:right}
+#monitorList button[data-kind=energy] small{color:#ffd497}
+@media(max-width:540px){
+ #monitorSwitch{gap:4px}
+ #monitorSwitch button{padding:7px 8px;font-size:13px}
+ #monitorTV{font-size:12px}
+ #signalChart>div{grid-template-columns:84px minmax(25px,1fr) minmax(75px,auto);gap:8px;font-size:13px}
+}

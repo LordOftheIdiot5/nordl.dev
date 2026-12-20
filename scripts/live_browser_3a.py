@@ -372,6 +372,32 @@ def test_browser(docs, shots):
         assert page.locator("#monitorFeed").is_hidden()
         page.close()
         print("Conflict filters, region selection, withdrawal and empty coverage passed",flush=True)
+        page=browser.new_page(viewport={"width":390,"height":844})
+        page.route("**/*",route)
+        page.on("pageerror",lambda e: errors.append(str(e)))
+        page.goto(ORIGIN+"live/?scene=world&monitor=signals")
+        page.wait_for_selector("#signalCoverage")
+        page.wait_for_function("NordlLive.data.energy && NordlLive.meta.energy.ok")
+        page.evaluate("""()=>{
+          const day=new Date().toISOString().slice(0,10);
+          const data=NordlLive.data.energy;
+          data.generated=new Date().toISOString();
+          data.gasStorage={source:"GIE AGSI",countries:[{date:day,code:"EU",fullPct:61.5,changePct:-0.35}]};
+          NordlWorld.display();
+        }""")
+        page.locator('#monitorFilters [data-filter="energy"]').click()
+        page.locator('#monitorList [data-item="watch/gas"]').click()
+        assert page.locator("#signalChart").is_visible()
+        assert "61.5%" in page.locator("#signalChart").inner_text()
+        assert page.locator("#monitorTV").is_hidden()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+        page.evaluate("NordlLive.data.energy.gasStorage.countries[0].stale=true;NordlWorld.display()")
+        assert page.locator('#monitorList [data-item="watch/gas"]').count()==0
+        assert "Gas storage fell" not in page.locator("#focusCopy").inner_text()
+        page.locator("#allNews").click()
+        assert page.locator("#signalChart").is_hidden() and page.locator("#signalCoverage").is_hidden()
+        page.close()
+        print("Signal selection, source withdrawal and isolation passed",flush=True)
         page=browser.new_page(viewport={"width":1920,"height":1080})
         page.route("**/*",route)
         page.on("pageerror",lambda e: errors.append(str(e)))

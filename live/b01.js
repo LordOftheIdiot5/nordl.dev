@@ -1602,7 +1602,7 @@
     }
     requestAnimationFrame(frame);
   }
-  window.NordlLive = {data, meta, status, show, storyEvidence, scenes: SCENES, quality: () => tier && tier.name, earthKind: () => earth ? earth.kind : "none",
+  window.NordlLive = {data, meta, status, show, finView, storyEvidence, scenes: SCENES, quality: () => tier && tier.name, earthKind: () => earth ? earth.kind : "none",
     layout: () => document.body.dataset.layout, get scale() { return scale; }};
   show(idx);
   refresh();

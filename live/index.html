@@ -7,7 +7,7 @@
 <title>Nordl Live · World news, Earth, energy and space launches</title>
 <meta name="description" content="Watch Nordl Live for international reporting, launch plans and Earth (earthquakes, natural events, space weather, station orbits), energy, markets, commodities and space launches from Nordl's published data, with source, time and freshness on every number.">
 <link rel="stylesheet" href="/kit/v2/nordl-kit.css?v=2.1">
-<link rel="stylesheet" href="live.css?v=4c1">
+<link rel="stylesheet" href="live.css?v=4c2">
 <!--nordl-menu-css--><link rel="stylesheet" href="/kit/v1/site-menu.css?v=m1"><!--/nordl-menu-css--></head>
 <body>
 <script>(function(){var q=new URLSearchParams(location.search);var m=(q.get("obs")==="1"||q.get("layout")==="fixed")?"fixed":"fluid";document.documentElement.dataset.layout=m;document.body.dataset.layout=m;if(q.get("obs")==="1"){document.body.classList.add("obs");if(q.get("production")==="1")document.body.classList.add("production");}})();</script><!--nordl-menu--><details class="nsm-menu nsm-live"><summary>Menu</summary><div class="nsm-panel"><nav class="nsm-nav" aria-label="Nordl menu"><div class="nk-side-group"><p class="nk-side-title">Overview</p><a href="/#today">Today</a><a href="/#leads">Research leads</a><a href="/intelligence/">Daily intelligence</a><a href="/intelligence/archive/">Briefing archive &amp; PDFs</a><a href="/intelligence-map/">Intelligence map</a></div>
@@ -181,13 +181,15 @@
     <div id="monitorSwitch" hidden>
       <button type="button" id="allNews" aria-pressed="true">World news</button>
       <button type="button" id="conflictToggle" aria-pressed="false">Conflict monitor</button>
+      <button type="button" id="signalsToggle" aria-pressed="false">Signals</button>
       <span id="monitorCount"></span>
       <a id="monitorTV" href="?tv=1&amp;monitor=conflict" hidden>TV preview ↗</a>
     </div>
     <div id="monitorFeed" hidden>
       <div id="monitorFilters" role="group" aria-label="Filter reports"></div>
       <div id="monitorList" aria-label="Regional reports"></div>
-      <p>Reports from the past three UTC dates. Circles show broad regions. Gaps in reporting do not indicate safety.</p>
+      <div id="signalCoverage" hidden></div>
+      <p id="conflictNote">Reports from the past three UTC dates. Circles show broad regions. Gaps in reporting do not indicate safety.</p>
       <div class="monitorLinks"><a href="https://sentinel.nordl.dev/#tab=Maritime%20risk">Annual maritime risk</a><a href="https://sentinel.nordl.dev/#tab=Official%20sanctions%20lists">Sanctions lists</a></div>
     </div>
     <aside id="worldFocus">
@@ -196,6 +198,7 @@
       <div id="focusDate">Checking reports…</div>
       <div id="wideRegion" aria-hidden="true"><div></div><small>Regional context · NASA Blue Marble</small></div>
       <p id="focusCopy"></p>
+      <div id="signalChart" hidden></div>
       <div id="focusLinks"></div>
       <div id="focusCredit"></div>
       <p id="monitorContext" hidden></p>
@@ -313,7 +316,8 @@
   </dialog>
 <script src="land.js?v=4b"></script>
 <script src="conflict.js?v=4c1"></script>
-<script src="world.js?v=4c1"></script>
+<script src="signals.js?v=4c2"></script>
+<script src="world.js?v=4c2"></script>
 <script src="north.js?v=3h"></script>
 <script src="map-reference.js?v=3m"></script>
 <script src="harbours.js?v=3o"></script>
@@ -323,6 +327,6 @@
 <script src="desk-views.js?v=3z"></script>
 <script src="industry.js?v=3w"></script>
 <script src="production.js?v=4b"></script>
-<script src="b01.js?v=4b"></script>
+<script src="b01.js?v=4c2"></script>
 </body>
 </html>
