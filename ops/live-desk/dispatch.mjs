@@ -114,6 +114,36 @@ function civilianNotice(text){
    if(area)return decision(area,topic,fact+" in "+area,why);
  }
 }
+// An attributed government statement is one claim even if it is repeated.
+// No coordinates, operational details, casualty estimates or extra votes.
+export function regionalUpdate(text,posted){
+  const line=text.replace(/^live:\s*/i,"").trim();
+  if(/^(?:Ukraine (?:launches|launched) (?:a )?(?:new )?attack on (?:a |the )?(?:key )?(?:bridge to Crimea|Crimean Bridge|Kerch Bridge), Russia says|Russia says Ukraine (?:attacked|has attacked) (?:a |the )?(?:key )?(?:bridge to Crimea|Crimean Bridge|Kerch Bridge))[.]?$/i.test(line))
+    return decision("Black Sea","Transport disruption","Russia reports an attack on a bridge linking Crimea to Russia",
+      "This is a Russian government account. Damage, restrictions on civilian travel and responsibility remain unverified.");
+  // A dated casualty update is not a new strike. Preserve the reported
+  // date and attribution, with no inference about the present situation.
+  const impact=line.match(/^(?:Russian )?(?:air ?strikes?|missile strikes?|drone strikes?) (?:on|in) (Kyiv|Kharkiv|Zaporizhzhia|Odesa|Odessa|Lviv|Dnipro|Ukraine) on (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.? ([1-9]|[12]\d|3[01]), killed (?:at least )?(?:[1-9]\d{0,2}|one|two|three|four|five|six|seven|eight|nine|ten) (?:people|civilians) and (?:injured|wounded) (?:at least )?(?:[1-9]\d{0,3}|one|two|three|four|five|six|seven|eight|nine|ten)(?: others?)?, Ukrainian (?:authorities|officials) (?:said|reported)(?: on (?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday))?[.]?$/i);
+  const date=impact&&new Date(posted);
+  if(impact&&Number.isFinite(date.getTime())&&[-1,0].some(offset=>{
+    const d=new Date(+date+offset*86400000);
+    return d.getUTCDate()===+impact[4]&&d.toUTCString().slice(0,3)===impact[2].slice(0,3)&&d.toUTCString().slice(8,11)===impact[3].slice(0,3);
+  }))return decision("Ukraine","Civilian impact","Ukrainian officials reported deaths and injuries from strikes on "+impact[4]+" "+impact[3],
+    "The date refers to the strikes. This is an update from officials and the final toll remains uncertain.");
+  // Scope and service must both be explicit. A cancelled flight or a report
+  // about a planned closure cannot imply that the airport has shut down.
+  const airport=line.match(/^(?:All )?(?:Flights|Passenger flights) (?:have been |were |are )?(suspended|halted|resumed) at (?:the )?(Heathrow|London Heathrow|London Gatwick|Frankfurt|Amsterdam Schiphol|Dubai International|Tokyo Haneda|Paris Charles de Gaulle|Oslo|Copenhagen|Stockholm Arlanda|Helsinki|Sydney|Hong Kong International|Singapore Changi) (?:airport|Airport)(?: (?:because of|due to) (?:heavy snow|fog|a power outage|severe weather|strong winds))?[.]?$/i);
+  if(airport){
+    const airports={"United Kingdom":["Heathrow","London Heathrow","London Gatwick"],Germany:["Frankfurt"],Netherlands:["Amsterdam Schiphol"],
+      "United Arab Emirates":["Dubai International"],Japan:["Tokyo Haneda"],France:["Paris Charles de Gaulle"],Norway:["Oslo"],Denmark:["Copenhagen"],
+      Sweden:["Stockholm Arlanda"],Finland:["Helsinki"],Australia:["Sydney"],"Hong Kong":["Hong Kong International"],Singapore:["Singapore Changi"]};
+    for(const [area,names] of Object.entries(airports)){
+      const name=names.find(n=>n.toLowerCase()===airport[2].toLowerCase());
+      if(name)return decision(area,"Air travel","Flights "+(/^resumed$/i.test(airport[1])?"resumed":"were suspended")+" at "+name+" Airport",
+        "Individual flights can still change. Check with the airline before travelling.");
+    }
+  }
+}
 export function regionalNotice(text){
   const service=civilianNotice(text);
   if(service)return service;
