@@ -532,3 +532,28 @@ test("4C regional relief, displacement and diplomacy stay attributed",()=>{
     assert.ok(!read(t)?.decision,t);
   }
 });
+
+test("4C.3 regional attribution and completed actions cannot cast a confirmation vote",()=>{
+  const desk=desks.find(d=>d[1]==="Reuters"),did="did:plc:"+desk[2],date="2026-12-20T07:00:24Z";
+  const scan=text=>posts({feed:[{post:{author:{handle:desk[0],did},record:{$type:"app.bsky.feed.post",createdAt:date,text},
+    indexedAt:date,uri:"at://"+did+"/app.bsky.feed.post/3klavmfcrpt26"}}]},desk,Date.parse(date)+4000)[0];
+  const bridge="Russia says Ukraine attacked the Crimean Bridge";
+  const delayed="Air strikes in Odesa on Saturday, Dec. 19, killed two people and wounded seven others, Ukrainian officials said.";
+  for(const [text,area,word] of [[bridge,"Black Sea","Russia reports"],["Live: Ukraine launches attack on bridge to Crimea, Russia says","Black Sea","Russia reports"],
+    [delayed,"Ukraine","19 Dec"],["Flights resumed at Oslo Airport","Norway","resumed"],["Flights suspended at Dubai International Airport due to fog","United Arab Emirates","suspended"],
+    ["Congress sends tax package to the White House","United States","president"],
+    ["US Senate sends energy bill to Trump reut.rs/abc123","United States","president"],
+    ["The Senate confirmed over 30 of President Trump's executive branch nominees","United States","confirmed"],
+    ["US Senate has approved a health care bill.","United States","approved"]]){
+    const row=scan(text);
+    assert.ok(row?.reportOnly,text);assert.equal(row.area,area);assert.ok(row.decision.includes(word),text);
+    assert.ok(row.why.length>=12&&row.why.length<=160&&row.decision.length<=145);
+    assert.ok(!row.notice);
+  }
+  for(const text of [bridge+"?",bridge+" but later denied it",delayed.replace("19","12"),delayed.replace("Saturday","Friday"),
+     "Correction: "+bridge,"Flights may be suspended at Oslo Airport","Flights suspended at Oslo Airport last year",
+     "US Senate could send energy bill to Trump","US Senate rejects energy bill", "Congress sends tax package to the White House in 2024",
+     "Canadian Senate approved a tax bill.", "The Senate confirmed 12 of President Trump's executive branch nominees last year",
+     "Flights suspended at Oslo Airport and flights resumed in Paris"])
+    assert.ok(!scan(text)?.decision,text);
+});

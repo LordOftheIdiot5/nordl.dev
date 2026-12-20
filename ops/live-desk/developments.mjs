@@ -35,6 +35,19 @@ const compactTreaty=new RegExp("^(?:The )?("+names+") and (?:the )?("+names+") (
 const canadian=new Set(["Global News","CBC","The Globe and Mail","CTV News"]);
 function completedStep(text,publisher){
   const lead=text.replace(/\s+(?:reut\.rs|globalnews\.ca|cbc\.ca|bloom\.bg)\/[a-zA-Z0-9._/-]+$/,"");
+  // Require an explicit chamber or a US-specific institutional context.
+  // Never treat a completed vote as a signed law.
+  if(!blocked.test(lead)&&!/\b(?:past|incorrect|misleading|walks? back|untrue|repealed|previous|disputed|rejected|rejection|denial|fails?|failure|refuses?|to reconsider|in 20\d\d|retrospective|recap|proposal to|delayed|withdrawn)\b/i.test(lead)){
+    const sent=lead.match(/^(?:The )?(?:US |U\.S\. )?(Senate|House|Congress) (?:sends|sent|has sent) (?:a |an |the )?(college sports|education|immigration|health care|energy|tax|defense|defence|budget|spending|transportation|disaster relief|foreign aid|farm|infrastructure) (overhaul|bill|package) to (?:the White House|(?:President )?(?:Donald )?Trump(?:['’]s desk)?|the US president)(?: for (?:his )?signature)?[.]?$/);
+    if(sent)return fact("United States","Legislation","US lawmakers sent "+(/^[aeiou]/.test(sent[2])?"an ":"a ")+sent[2]+" measure to the president",
+      "The measure has reached the presidential stage. A signature or veto requires separate confirmation.");
+    const vote=lead.match(/^(?:The )?(?:(US |U\.S\. )?Senate) (?:has )?(?:approved|approves|passed|passes) (?:a |an |the )?(?:sweeping |major )?(?:overhaul of )?(college sports|energy|health care|tax|education|infrastructure|immigration) (?:bill|package|overhaul|reform)(?:[.]|$)/);
+    if(vote&&vote[1])return fact("United States","Legislation","The US Senate approved a measure on "+vote[2],
+      "A Senate vote alone does not establish a change in law. Check the final text and its effective date.");
+    if(/^(?:The )?(?:US |U\.S\. )?Senate (?:has )?(?:confirmed|confirms) (?:more than |over )?[1-9]\d{0,2} of President (?:Donald )?Trump['’]s executive branch nominees(?: as Republicans [^.!?]{1,125})?[.]?$/.test(lead))
+      return fact("United States","Politics","The US Senate confirmed a group of executive branch nominees",
+        "Confirmation clears a step in the appointments process. The start dates for each office may differ.");
+  }
   const trade=lead.match(compactTreaty);
   if(trade&&actors.has(trade[1])&&actors.has(trade[2])&&!/\b(?:no|never|not|failed|cancelled|doubts?|denied|fake|incorrect|reversed|according|if|unless|but|however|withdrawn|rumours?|retracted|unconfirmed)\b/i.test(lead)){
     const parties=[actors.get(trade[1]),actors.get(trade[2])].sort();
