@@ -1,6 +1,6 @@
 /* Web and TV rehearsal only. Reuse the validated public player feeds. */
 (function(){
-  const groups=["Europe","Taiwan","United States","Global"];
+  const groups=["Europe","Taiwan","United States","Global","Industrials","Finance"];
   const watch=[
     [
       ["Schneider Electric","Power systems","Electrical equipment orders can reveal how quickly businesses are expanding power capacity.","ref:XPAR:SU","EUR"],
@@ -30,21 +30,36 @@
       ["ASML","Netherlands · Chip tools","Orders for chipmaking equipment can reveal expansion plans before new factories open."],
       ["Saudi Aramco","Saudi Arabia · Oil","Oil production and exports help shape global crude supply."],
       ["BHP","Australia · Mining","Iron ore demand links mining to steel production and construction."]
+    ],[
+      ["BMW","Vehicles","Vehicle deliveries can reveal how consumers respond to changes in borrowing costs.","ref:XETR:BMW","EUR"],
+      ["Mercedes-Benz","Vehicles","Demand for premium cars can differ sharply from the mass market.","ref:XETR:MBG","EUR"],
+      ["RWE","Generation","Wind and fuel prices can change which power plants run.","ref:XETR:RWE","EUR"],
+      ["Fortum","Power","Reservoir levels affect how much hydroelectric power can be generated.","ref:XHEL:FORTUM","EUR"],
+      ["Wärtsilä","Marine equipment","Orders for new ship engines can give an early indication of fleet investment.","ref:XHEL:WRT1V","EUR"],
+      ["Alfa Laval","Heat transfer","Industrial heat recovery can reduce energy costs for manufacturers.","ref:XSTO:ALFA","SEK"]
+    ],[
+      ["Deutsche Bank","Germany","Credit costs can reveal emerging pressure on businesses and households.","ref:XETR:DBK","EUR"],
+      ["BNP Paribas","France","Corporate lending can shed light on demand for investment in Europe.","ref:XPAR:BNP","EUR"],
+      ["DNB Bank","Norway","Changes in mortgage rates affect the monthly budgets of Norwegian households.","ref:XOSL:DNB","NOK"],
+      ["ING Groep","Netherlands","Competition for deposits affects the price banks pay for funding.","ref:XAMS:INGA","EUR"],
+      ["Danske Bank","Denmark","Household lending can show how rate changes affect the housing market.","ref:XCSE:DANSKE","DKK"],
+      ["Nordea","Finland","Lending across Nordic economies offers a broad view of regional credit demand.","ref:XHEL:NDA FI","EUR"]
     ]
   ];
   const validDay=(day,now)=>/^\d{4}-\d\d-\d\d$/.test(day)&&Date.parse(day)<=now&&new Date(day).toISOString().slice(0,10)===day;
   const amount=v=>v.toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:5});
   const change=v=>(v>0?"+":"")+v.toFixed(2)+"%";
   function select(index,market,tw,now){
-    const session=index===0?market?.date:tw?.session;
-    const valid=index<2&&validDay(session,now);
+    const european=index===0||index>=4;
+    const session=european?market?.date:tw?.session;
+    const valid=(european||index===1)&&validDay(session,now);
     const rows=watch[index].map(([name,sector,why,id,currency])=>{
       const item={name,sector,why,id};
       if(!valid)return item;
-      const matches=(index===0?market.companies:tw.prices).filter(r=>(index===0?r.listingId:r.code)===id);
+      const matches=(european?market.companies:tw.prices).filter(r=>(european?r.listingId:r.code)===id);
       const r=matches[0];
       if(matches.length!==1||r.name!==name||!(Number.isFinite(r.close)&&r.close>0))return item;
-      if(index===0){
+      if(european){
         if(r.currency!==currency||r.date!==session||!validDay(r.previous?.date,now)||r.previous.date>=session||
           !Number.isFinite(r.previous.close)||r.previous.close<=0||!Number.isFinite(r.changePct)||
           Math.abs(100*(r.close/r.previous.close-1)-r.changePct)>.011)return item;
@@ -53,8 +68,8 @@
       return Object.assign(item,{close:r.close,currency:currency||"TWD"});
     });
     const priced=rows.filter(r=>r.close);
-    return {rows,session:priced.length?session:null,older:!!priced.length&&(now-Date.parse(session)>4*86400000||index===0&&market.retained),
-      lead:index===0?priced.sort((a,b)=>Math.abs(b.pct)-Math.abs(a.pct))[0]:priced[0]};
+    return {rows,session:priced.length?session:null,older:!!priced.length&&(now-Date.parse(session)>4*86400000||european&&market.retained),
+      lead:european?priced.sort((a,b)=>Math.abs(b.pct)-Math.abs(a.pct))[0]:priced[0]};
   }
   function weather(s,meta,now){
     const time=Date.parse(s?.observedAt),checked=Date.parse(s?.retrievedAt);
@@ -88,8 +103,8 @@
     const key=JSON.stringify([group,v,focus]);
     if(signature===key)return;
     signature=key;
-    const priced=group<2,lead=v.lead||v.rows[focus];
-    const source=["Cboe Europe · Venue closes","TWSE · Daily closes","Company profiles","Company profiles"][group];
+    const priced=group<2||group>=4,lead=v.lead||v.rows[focus];
+    const source=["Cboe Europe · Venue closes","TWSE · Daily closes","Company profiles","Company profiles"][group>=4?0:group];
     const stamp=priced?(v.session?(v.older?"Earlier session · ":"")+v.session:"Prices unavailable"):"Profiles only · No quotes";
     const line=lead.name+" · "+(lead.close?amount(lead.close)+" "+lead.currency+(lead.prior?"   /   "+change(lead.pct):""):lead.sector);
     const date=v.session&&new Date(v.session).toLocaleDateString("en-GB",{day:"numeric",month:"long",timeZone:"UTC"});
@@ -111,8 +126,13 @@
       (r.prior?'<p>Prior · '+esc(r.prior.date)+' · '+amount(r.prior.close)+'</p>':'<p>'+r.why+'</p>')+'</article>').join("");
     const foot=host.querySelector("footer");
     foot.textContent=["Source · Cboe Europe end of day. Prices can differ from official home exchange closes.",
-      "","Nordl selection · US companies by industry","Nordl selection · Companies across regions"][group];
+      "","Nordl selection · US companies by industry","Nordl selection · Companies across regions"][group>=4?0:group];
     if(group===1)foot.innerHTML=NordlGlobal.twCredit;
+    const widget=document.querySelector('[data-gl="quotes"]');
+    if(!priced&&widget){
+      const b=document.createElement("button");b.type="button";b.className="watchQuote";
+      b.textContent="Open TradingView quotes ↗";b.onclick=()=>widget.click();foot.append(b);
+    }
   }
   const api={select,weather,paint,story:()=>story};
   if(typeof module!=="undefined")module.exports=api;

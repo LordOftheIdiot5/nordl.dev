@@ -607,6 +607,13 @@ def shared_collector(name):
 
     def collect(retrieved, fetch=fetch_shared):
         try:
+            if name=="city-forecast":
+                def spaced(point):
+                    if fetch is fetch_shared:
+                        time.sleep(1.05)
+                    return fetch(point)
+                rows, observed = shared.forecasts(spaced, retrieved)
+                return {"records":section(source, url, retrieved, observed, {"items":rows})}
             body = fetch(url)
             used = url
             if name == "space-releases":
@@ -803,6 +810,10 @@ def run(out_dir, only=None, force=False, now=None, collectors=COLLECTORS):
         if name in shared.SOURCES:
             entry.update(LICENCES[name], schema="nordl.live.%s.v1" % name,
                          minimumMinutes=min_age, section="records")
+        if name=="city-forecast" and entry.get("lastAttemptAt"):
+            if now-parse_time(entry["lastAttemptAt"])<timedelta(minutes=min_age):
+                feeds_index[name]=entry
+                continue
         if not force and name in shared.SOURCES and (entry.get("errors") or {}).get("records") == "HTTP 429":
             attempt = parse_time(entry["lastAttemptAt"])
             if timedelta(0) <= now - attempt < timedelta(hours=6):

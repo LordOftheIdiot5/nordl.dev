@@ -60,6 +60,9 @@
       $("missionHint").hidden=false;
       $("missionHint").textContent=available+" missions · Scroll to explore plans and past launches";
     }
+    if(web){
+      $("spaceVideo").textContent=m.launched?"▶ Space cameras":m.provider==="SpaceX"?"▶ SpaceX links & cameras":"▶ Coverage & cameras";
+    }
     $("launchType").textContent = m.launched ? "Archive  /  Liftoff" : m.scheduled ? "Scheduled  /  Subject to change" : "Planned  /  Date uncertain";
     $("launchName").textContent = m.name;
     $("launchTime").textContent = timing(m);

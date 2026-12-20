@@ -89,11 +89,15 @@ def test_browser(docs, shots):
                 assert page.evaluate("NordlLive.data.econ.series.some(s=>s.key==='eia:RBRTE')")
                 page.locator("#sections [data-group=Markets]").click()
                 page.locator("#dots button[aria-label='Companies to watch']").click()
-                for group in range(4):
+                for group in range(6):
                     page.locator("#leadersBoard nav button").nth(group).click()
                     assert page.locator(".watchRows article").count()==6
                     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
-                assert "Toyota" in page.locator("#leadersBoard").inner_text()
+                assert "Nordea" in page.locator("#leadersBoard").inner_text()
+                page.locator("#sections [data-group=World]").click()
+                page.locator("#dots button[aria-label='City forecasts']").click()
+                assert page.locator("#forecastBoard").is_visible()
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
                 page.locator("#sections [data-group=World]").click()
                 page.locator("#dots button[aria-label='US weather watch']").click()
                 assert page.locator("#weatherBoard").is_visible()
@@ -323,6 +327,11 @@ def test_browser(docs, shots):
         page.goto(ORIGIN+"live/?dwell=120&motion=0")
         page.wait_for_function("window.NordlLive && Object.keys(NordlBrief.meta).length===NordlBrief.names.length")
         page.locator("#pause").click()
+        page.locator("#watchVideo").click()
+        page.locator("#channelChoice button").first.click()
+        page.locator("#armCoverage").check()
+        page.locator("#closeVideo").click()
+        page.wait_for_function("!document.querySelector('iframe')")
         page.evaluate("""()=>{
           const iso=m=>new Date(Date.now()-m*60000).toISOString().slice(0,19)+'Z';
           NordlLayers.meta.earthquakes={ok:false};
@@ -353,6 +362,10 @@ def test_browser(docs, shots):
         assert page.locator("#newsProof a").count()==3
         assert page.locator("#reportSource").is_hidden()
         assert "Japan" in page.locator("#reportPlace").inner_text()
+        assert page.locator("#liveWindow iframe").count()==1
+        assert page.locator("#liveWindow iframe").get_attribute("src")=="https://www.youtube-nocookie.com/embed/HvZt-nh9sGg"
+        page.locator("#liveWindow button").click()
+        assert not page.locator("#liveWindow iframe").count()
         page.evaluate("NordlBrief.feeds['news-desk'].status='carried'")
         page.wait_for_selector("#scene-world.on",timeout=4000)
         page.evaluate("NordlBrief.feeds['news-desk'].status='ok'")

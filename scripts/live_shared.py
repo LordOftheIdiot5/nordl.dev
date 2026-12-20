@@ -530,7 +530,38 @@ def news(host):
 # Source, interval, parser, scope and public attribution are attached to every projection.
 NASA = ("NASA", "https://www.nasa.gov/nasa-brand-center/images-and-media/", "Informational facts and source links only")
 ECB = ("ECB", "https://www.ecb.europa.eu/home/disclaimer/html/index.en.html", "Free at the ECB website. Cite ECB. Identify calculations. Additional notices for paid use.")
+# Web forecasts only. Each city is a point, never a country-wide observation.
+CITIES = [["Madrid",40.42,-3.7],["Cape Town",-33.92,18.42],["New York",40.71,-74.01],["São Paulo",-23.55,-46.63],["Tokyo",35.68,139.69],["Sydney",-33.87,151.21],["Mumbai",19.08,72.88],["Paris",48.86,2.35]]
+MET = "https://api.met.no/weatherapi/locationforecast/2.0/compact"
+
+
+def forecast_url(lat, lon):
+    return f"{MET}?lat={lat}&lon={lon}"
+
+
+def forecasts(fetch, now):
+    target = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=6)
+    rows = []
+    for city, lat, lon in CITIES:
+        raw = json.loads(fetch(forecast_url(lat, lon)))
+        p = raw["properties"]
+        units = p["meta"]["units"]
+        if (raw["geometry"]["coordinates"][:2] != [lon,lat] or
+                units["air_temperature"]!="celsius" or units["wind_speed"]!="m/s"):
+            raise ValueError("unmatched point or unit")
+        points = [r for r in p["timeseries"] if r["time"] == utc(target)]
+        if len(points)!=1:
+            raise ValueError("incomplete point forecast")
+        values = points[0]["data"]["instant"]["details"]
+        rows.append(dict(city=city,lat=lat,lon=lon,validAt=utc(target),issued=p["meta"]["updated_at"],
+                         temp=values["air_temperature"],wind=values["wind_speed"]))
+    validate("city-forecast",rows,now)
+    return rows,min(when(r["issued"]) for r in rows)
+
+
 SOURCES = {
+    "city-forecast": (175, MET, forecasts, "MET Norway · Locationforecast 2.0",
+                      "https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0 · Selected hourly point forecasts adapted by Nordl."),
     "oslo-flights": (25, "https://asrv.avinor.no/XmlFeed/v1.0?airport=OSL&TimeFrom=3&TimeTo=5", flights, "Flight data from Avinor.",
                      "https://partner.avinor.no/en/services/flight-data/",
                      "Link Flight data from Avinor. to https://www.avinor.no/ next to the data. Scheduled route counts only."),
@@ -648,6 +679,13 @@ def validate(name, rows, now):
             key=r["month"]
             valid=(date.fromisoformat(key+"-01")<=now.date() and positive(r["annualPct"],-100,500) and
                    bool(re.fullmatch(r"[a-z ]{0,6}",r["flag"])))
+        elif name=="city-forecast":
+            exact(r,"city lat lon issued validAt temp wind")
+            key=r["city"]
+            valid=([key,r["lat"],r["lon"]] in CITIES and stamp(r["issued"]) and
+                   now-when(r["issued"])<timedelta(hours=24) and
+                   r["validAt"]==utc(now.replace(minute=0,second=0,microsecond=0)+timedelta(hours=6)) and
+                   positive(r["temp"],-90,65) and positive(r["wind"],0,150))
         elif name=="us-weather":
             exact(r,"event severity count")
             key=clean(r["event"],65),r["severity"]
@@ -662,6 +700,8 @@ def validate(name, rows, now):
         if not valid or key in keys:
             raise ValueError("invalid or duplicate observation")
         keys.add(key)
+    if name=="city-forecast" and keys!={c[0] for c in CITIES}:
+        raise ValueError("missing forecast city")
     if name=="euro-rates" and not {"USD","NOK","GBP","SEK"}<=keys:
         raise ValueError("missing reference rates")
 

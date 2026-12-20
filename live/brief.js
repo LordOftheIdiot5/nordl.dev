@@ -8,7 +8,7 @@
     "ecb-releases":"www.ecb.europa.eu", "norway-releases":"www.norges-bank.no",
     "space-releases":"www.nasa.gov", "fed-releases":"www.federalreserve.gov"
   };
-  const names = [...Object.keys(agencies),"oslo-flights","baltic-ships","news-desk","launch-schedule","launch-plans","world-reports","euro-rates","euro-inflation","us-weather","news-volume"];
+  const names = [...Object.keys(agencies),"oslo-flights","baltic-ships","news-desk","launch-schedule","launch-plans","world-reports","euro-rates","euro-inflation","us-weather","news-volume","city-forecast"];
   const age = t => (Date.now()-Date.parse(t))/3600000;
   const time = t => t.slice(0,16).replace("T"," ")+" UTC";
   const day = t => /^\d{4}-\d\d-\d\d$/.test(t) && age(t)>=0;
@@ -41,6 +41,7 @@
     if (name==="euro-rates") return /^[A-Z]{3}$/.test(r.currency) && day(r.day) && day(r.previousDay) &&
       r.previousDay<r.day && [r.rate,r.previous].every(n=>Number.isFinite(n)&&n>0);
     if (name==="euro-inflation") return day(r.month+"-01") && Number.isFinite(r.annualPct) && typeof r.flag==="string";
+    if(name==="city-forecast")return NordlForecast.valid(r);
     if (name==="us-weather") return typeof r.event==="string" && ["Severe","Extreme"].includes(r.severity) &&
       Number.isInteger(r.count) && r.count>0;
     return recent(r.interval) && Number.isInteger(r.articles) && Number.isInteger(r.total) && r.articles>=0 && r.articles<=r.total;
