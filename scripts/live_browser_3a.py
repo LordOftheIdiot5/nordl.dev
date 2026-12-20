@@ -405,6 +405,27 @@ def test_browser(docs, shots):
         assert page.locator("#signalChart").is_hidden() and page.locator("#signalCoverage").is_hidden()
         page.close()
         print("Signal selection, source withdrawal and isolation passed",flush=True)
+        page=browser.new_page(viewport={"width":1440,"height":900})
+        page.route("**/*",route)
+        page.on("pageerror",lambda e: errors.append(str(e)))
+        page.goto(ORIGIN+"live/?scene=earth")
+        page.wait_for_function("window.NordlReports && window.NordlWorld")
+        for width in (1440,390):
+            page.set_viewport_size({"width":width,"height":900})
+            assert page.evaluate("""()=>{
+              const el=document.querySelector('#webLocator');
+              const first={priority:true,place:"Black Sea",source:"Fixture",title:"A regional report",
+                why:"A change has yet to be verified.",citations:[{}],url:"https://example.org/1"};
+              const show=item=>NordlReports.wire({news:()=>item?[item]:[]},true);
+              show(first);
+              if(el.offsetWidth<50||el.querySelector('img').offsetWidth>145)return false;
+              show({source:"Fixture",title:"Next headline",url:"https://example.org/2"});
+              if(el.offsetWidth||el.dataset.place||el.querySelector('img').offsetWidth)return false;
+              show(first);show(null);
+              return el.hidden&&!el.dataset.place;
+            }""")
+        page.close()
+        print("Locator removed on next headline and empty feed, phone and desktop passed",flush=True)
         page=browser.new_page(viewport={"width":1920,"height":1080})
         page.route("**/*",route)
         page.on("pageerror",lambda e: errors.append(str(e)))

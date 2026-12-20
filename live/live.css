@@ -1430,6 +1430,10 @@ body:not(.studio) .monitor #focusCopy{font-size:clamp(17px,1.33vw,25px);line-hei
 .regionalInset:not([hidden]){display:block;position:relative;isolation:isolate;border:1px solid #6f9db7;border-radius:8px;overflow:hidden;width:clamp(112px,11vw,224px);aspect-ratio:2;flex-shrink:0;background:#081729}
 .regionalInset img{display:block;width:100%;height:100%;object-fit:fill}
 .regionalInset:after{content:"";position:absolute;left:var(--x);top:var(--y);width:11%;aspect-ratio:1;border:2px solid #93ffef;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 350px #020e2655;background:#0cc9bf3d}
+#dispatch #webLocator[hidden],#tvBand #newsLocator[hidden]{display:none}
+@media(min-width:950px) and (min-height:660px){
+ .studio #stage[data-scene=world]:has(#worldFocus.locator) #newsLocator{display:none}
+}
 #webLocator{float:left;margin:1px 14px 4px 0}
 #webLocator:not([hidden]){width:128px}
 #mapProof{max-height:210px;overflow:auto;padding-left:22px}
