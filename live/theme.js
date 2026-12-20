@@ -104,7 +104,7 @@
 // Rehearsal only. No fallback to a network speech service.
 (() => {
   const b=document.getElementById("narrate"),s=window.speechSynthesis;
-  let enabled=false,utterance,watchdog,releaseAt=0;
+  let enabled=false,utterance,watchdog,releaseAt=0,lastPass=-Infinity;
   // Prefer higher-quality installed voices. Never opt into network speech.
   const rank=v=>(/natural|enhanced|neural|premium/i.test(v.name||"")?4:0)+
     (v.lang===navigator.language?2:0)+(v.default?1:0);
@@ -118,9 +118,9 @@
     return (s?.getVoices()||[]).filter(v=>v.localService===true&&/^en(-|_|$)/i.test(v.lang))
       .sort((a,b)=>rank(b)-rank(a)||id(a).localeCompare(id(b)));
   }
-  function voice(){
+  function voice(roleScene){
     const choices=local();
-    const scene=document.getElementById("stage")?.dataset.scene;
+    const scene=roleScene||document.getElementById("stage")?.dataset.scene;
     const weather=scene==="weather"||scene==="forecast";
     const role=weather?/George|David|Daniel|James|Mark|Ryan|Guy|Andrew|Oliver|Nathan|Evan/i:/Zira|Hazel|Susan|Samantha|Aria|Karen|Jenny|Ava|Serena|Sonia|Moira|Zoe/i;
     const pick=choices.find(v=>id(v)===selected)||choices.find(v=>role.test(v.name)&&rank(v)>=4)||
@@ -233,38 +233,54 @@
       .replace(/\bEU\b/g,"European Union").replace(/\bUK\b/g,"U.K.")
       .replace(/£(\d+)\b/g,"$1 pounds").replace(/\b(\d+)%/g,"$1 percent")
       .replace(/\bMW\b/g,"megawatts").replace(/\bNASA\b/g,"Nasa").replace(/\bNOAA\b/g,"Noah").replace(/\bUTC\b/g,"U T C").replace(/\bTWh\b/g,"terawatt hours");
-    const u=new SpeechSynthesisUtterance(words);
-    u.voice=v;u.lang=v.lang;
-    u.rate=speed*((meta.urgent||story?.status==="Breaking")?1:.96);
-    utterance=u;activeKey=key;
-    // A missing browser callback must not pin the player indefinitely. Allow
-    // startup separately and extend the fail-safe as each word progresses.
-    const guard=ms=>{
-      clearTimeout(watchdog);
-      watchdog=setTimeout(()=>{
+    // Keep ownership of this cue until both speakers have finished. No
+    // extra handover on a headline, a muted presenter or a saved single voice.
+    const host=document.getElementById("studioHost");
+    const handoff=!selected&&!story&&!meta.urgent&&host?.dataset.set==="forecast"&&
+      document.getElementById("stage")?.dataset.scene==="forecast"&&now-lastPass>12*60000;
+    const intro=handoff?voice("world"):null;
+    function read(text,person,passing){
+      const u=new SpeechSynthesisUtterance(text);
+      u.voice=person;u.lang=person.lang;
+      u.rate=speed*((meta.urgent||story?.status==="Breaking")?1:.96);
+      utterance=u;activeKey=key;
+      // A missing browser callback must not pin the player indefinitely. Allow
+      // startup separately and extend the fail-safe as each word progresses.
+      const guard=ms=>{
+        clearTimeout(watchdog);
+        watchdog=setTimeout(()=>{
+          if(utterance!==u)return;
+          u.onerror();s.cancel();
+        },ms);
+      };
+      const alive=()=>{if(utterance===u)guard(Math.max(60000,words.length*400));};
+      u.onstart=()=>{if(utterance===u){alive();window.NordlStudio?.handover?.(passing);window.NordlStudio?.speak(u);}};
+      u.onboundary=e=>{if(utterance===u){alive();window.NordlStudio?.word(e?.charIndex,e?.name);}};
+      u.onend=()=>{
         if(utterance!==u)return;
-        u.onerror();s.cancel();
-      },ms);
-    };
-    const alive=()=>{if(utterance===u)guard(Math.max(60000,words.length*400));};
-    u.onstart=()=>{if(utterance===u){alive();window.NordlStudio?.speak(u);}};
-    u.onboundary=e=>{if(utterance===u){alive();window.NordlStudio?.word(e?.charIndex,e?.name);}};
-    u.onend=()=>{
-      if(utterance!==u)return;
-      remember(key,!!confirmed,story?30*60000:meta.ttl||8*60000);
-      clearTimeout(watchdog);
-      spokenScene=meta.scene;lastEnd=performance.now();releaseAt=lastEnd+650;
-      utterance=null;duck(false);
-    };
-    u.onerror=()=>{
-      if(utterance!==u)return;
-      clearTimeout(watchdog);utterance=null;duck(false);
-      enabled=false;update();
-      b.textContent="Retry voice";
-      b.title="Local narration stopped. Select to retry.";
-    };
-    duck(true);guard(18000);
-    try{s.speak(u);}catch{u.onerror();}
+        if(passing){
+          clearTimeout(watchdog);lastPass=performance.now();
+          window.NordlStudio?.stop();
+          read(words,v,false);
+          return;
+        }
+        remember(key,!!confirmed,story?30*60000:meta.ttl||8*60000);
+        clearTimeout(watchdog);
+        spokenScene=meta.scene;lastEnd=performance.now();releaseAt=lastEnd+650;
+        utterance=null;duck(false);
+      };
+      u.onerror=()=>{
+        if(utterance!==u)return;
+        clearTimeout(watchdog);utterance=null;duck(false);
+        enabled=false;update();
+        b.textContent="Retry voice";
+        b.title="Local narration stopped. Select to retry.";
+      };
+      duck(true);guard(18000);
+      try{s.speak(u);}catch{u.onerror();}
+    }
+    if(intro&&id(intro)!==id(v))read("Now to Elias, for the weather.",intro,true);
+    else read(words,v,false);
   }
   window.NordlVoice={cue,stop,get active(){
     return !!utterance||performance.now()<releaseAt;

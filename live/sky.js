@@ -60,8 +60,8 @@
    });
    return batch;
  }
- function paths(ctx,tracks,frame){
-   ctx.lineWidth=3;ctx.strokeStyle="#ffe19d";ctx.fillStyle="#ff8060";
+ function paths(ctx,tracks,frame,close){
+   ctx.lineWidth=close?1.35:3;ctx.strokeStyle="#ffe19d";ctx.fillStyle="#ff8060";
    for(const r of tracks){
      ctx.beginPath();
      let prev;
@@ -71,8 +71,38 @@
        if(!prev||Math.abs(x-prev.x)>512)ctx.moveTo(x,y);else ctx.lineTo(x,y);
        prev={x,y};
      }
-     ctx.stroke();ctx.beginPath();ctx.arc(prev.x,prev.y,6,0,Math.PI*2);ctx.fill();ctx.stroke();
+     ctx.stroke();
+     if(close){
+       ctx.fillStyle="#a9eaff";
+       for(const p of r.path.slice(0,end-1)){
+         ctx.beginPath();ctx.arc((p.lon+180)*1024/360,(90-p.lat)*512/180,1.25,0,Math.PI*2);ctx.fill();
+       }
+       ctx.fillStyle="#ff8060";
+     }
+     ctx.beginPath();ctx.arc(prev.x,prev.y,close?3:6,0,Math.PI*2);ctx.fill();ctx.stroke();
    }
+ }
+ function regionalView(track){
+   const xs=track.path.map(p=>(p.lon+180)/360),ys=track.path.map(p=>(90-p.lat)/180);
+   const fit=a=>[Math.min(...a),Math.max(...a)];
+   const [l,r]=fit(xs),[top,bottom]=fit(ys);
+   // Do not pan across the globe when the observed route spans the date line.
+   const scale=Math.min(3.8,.74/Math.max(.01,r-l,bottom-top));
+   if(scale<1.4)return {scale:1,x:0,y:0};
+   const shift=centre=>100*Math.max(1-scale,Math.min(0,.5-centre*scale));
+   return {scale,x:shift((l+r)/2),y:shift((top+bottom)/2)};
+ }
+ function stormStory(){
+   if(state?.kind!=="Storms"||!state.map.isConnected)return;
+   const t=window.NordlWorld?.tracks()?.[0];
+   if(!t||t.old||Date.now()-Date.parse(t.time)>24*H)return;
+   const start=t.path[0],end=t.path.at(-1);
+   if(Date.parse(start.time)>=Date.parse(end.time))return;
+   const degrees=end.lat-start.lat;
+   const direction=Math.abs(degrees)>.5?(degrees>0?"north":"south"):null;
+   const line=t.title+" · Track through "+end.time.slice(11,16)+" UTC";
+   const why=direction?"The last observation was farther "+direction+" than the first.":"The map follows the recorded positions.";
+   return {line,why,key:"storm|"+t.key+"|"+t.time,voice:"Here’s the recorded path of "+t.title+". "+why+" This line ends at the last observation. It doesn’t predict where the storm will go."};
  }
  let state,rotation=0;
  function attach(map){
@@ -91,7 +121,8 @@
    play.onclick=()=>{s.manual=true;s.freeze=!s.freeze;play.textContent=s.freeze?"Play map":"Pause map";};
    play.hidden=matchMedia("(prefers-reduced-motion: reduce)").matches;
    nav.append(play);s.play=play;
-   map.replaceWith(box);box.append(nav,map,caption);
+   const viewport=document.createElement("div");viewport.className="weatherViewport";
+   map.replaceWith(box);viewport.append(map);box.append(nav,viewport,caption);
  }
  function tick(tv,paused,still){
    const s=state;
@@ -113,13 +144,26 @@
    if(s.freeze&&s.drawn===s.kind)return;
    s.drawn=s.kind;
    const kind=s.kind,ctx=s.layer.getContext("2d");
+   const density=kind==="Storms"?3:1;
+   if(s.layer.width!==1024*density){s.layer.width=1024*density;s.layer.height=512*density;}
+   ctx.setTransform(density,0,0,density,0,0);
    ctx.clearRect(0,0,1024,512);
    let label="City numbers match the forecast list.",drawn=false;
+   let transform="none";
+   s.map.style.transition=frozen?"none":"transform 1.4s cubic-bezier(.22,.7,.25,1)";
    if(kind==="Storms"){
      label="No recent NASA EONET storm tracks available.";
      if(tracks.length){
-       paths(ctx,tracks,step%6);drawn=true;
-       label="NASA EONET · "+(tracks.some(r=>r.old)?"Retained · ":"")+"Observed paths through "+tracks[0].time.slice(0,10)+" · "+tracks[0].title+(tracks.length>1?" + "+(tracks.length-1):"");
+       const focus=tracks[0],zoom=regionalView(focus);
+       const close=zoom.scale>1&&(frozen||step>=2);
+       if(close)transform="translate("+zoom.x+"%,"+zoom.y+"%) scale("+zoom.scale+")";
+       const frame=frozen?5:close?Math.min(5,(step-2)%9):5;
+       if(close){
+         ctx.globalAlpha=.35;paths(ctx,[focus],5,true);ctx.globalAlpha=1;
+       }
+       paths(ctx,close?[focus]:tracks,frame,close);drawn=true;
+       const sample=focus.path[Math.ceil(focus.path.length*(frame+1)/6)-1];
+       label="NASA EONET · "+(focus.old?"Retained · ":"")+focus.title+" · Observed "+sample.time.slice(0,16).replace("T"," ")+" UTC · Historical track";
      }
    }else if(kind!=="Cities"){
      const p=products[kind],batch=get(kind,now),frames=batch.frames;
@@ -130,9 +174,10 @@
        label="NASA GIBS · "+p.source+" · "+f.time+" · "+p.legend+" · Gaps possible";
      }
    }
+   s.map.style.transform=transform;
    s.map.classList.toggle("observations",drawn);
    for(const b of s.nav.children)if(b!==s.play)b.setAttribute("aria-pressed",String(b.textContent===kind));
    s.caption.textContent=label;
  }
- window.NordlSky={attach,tick,times,products,cloudBin};
+ window.NordlSky={attach,tick,times,products,cloudBin,regionalView,stormStory};
 })();

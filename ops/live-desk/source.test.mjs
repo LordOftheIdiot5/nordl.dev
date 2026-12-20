@@ -436,3 +436,24 @@ test("3U completed steps are single-source reports with context, never a final o
     "US Supreme Court to weigh Oregon lifting restrictions",court+" next year",tax.replace("cutting","expanding")])
     assert.ok(!read(s)?.decision,s);
 });
+
+test("Regional reports do not establish attribution, damage or confirmation",()=>{
+  const desk=desks.find(d=>d[0]==="kyivpost.com"),did="did:plc:"+desk[2];
+  const stamp=new Date(now).toISOString();
+  const scan=(text,extra={})=>posts({feed:[{...extra,post:{author:{handle:desk[0],did},record:{$type:"app.bsky.feed.post",createdAt:stamp,text},
+    indexedAt:stamp,uri:"at://"+did+"/app.bsky.feed.post/3klavmfcrpt26"}}]},desk,now)[0];
+  const title="Reports of multiple large explosions a short time ago during tonight’s raid on the Crimean Bridge, seen from Kerch.";
+  for(const line of [title,"Breaking: Blasts heard near Kerch."]){
+    const row=scan(line);
+    assert.equal(row.reportOnly,true);
+    assert.equal(row.decision,"Explosions reported in the Black Sea region");
+    assert.ok(!row.notice);
+    assert.match(row.why,/still unclear/);
+  }
+  assert.equal(scan("Passenger flights suspended in Beirut.").area,"Lebanon");
+  assert.equal(scan("Powerful explosions heard in Kyiv.").area,"Ukraine");
+  assert.equal(scan(title,{reason:{}}),undefined);
+  for(const line of ["No blasts heard in Kyiv","Explosions in Kyiv in 2024","Explosions in Kyiv and Moscow.",
+    "Explosions in Kyiv yesterday","Blasts heard in Kyiv?","Blasts in Kyiv denied","Drill: explosions in Kyiv","Explosions in Kyiv during a drill","Blasts in Kyiv, reports from Moscow","Explosions reported in Kyiv, unverified"])
+    assert.ok(!scan(line)?.decision,line);
+});

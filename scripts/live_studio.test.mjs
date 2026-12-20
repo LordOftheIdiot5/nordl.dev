@@ -52,3 +52,15 @@ test("NASA programme expires independently of launch targets and stays off fixed
     assert.equal(launch.coverage(Date.parse("2026-12-19T13:00:00Z")),null);
   }
 });
+
+test("Regional cameras keep both extremes on screen and avoid a date-line jump",()=>{
+  const {regionalView}=load("sky").window.NordlSky;
+  const path=[{lat:-14,lon:153},{lat:-28,lon:176}];
+  const {x,y,scale}=regionalView({path});
+  assert.ok(scale>1);
+  for(const p of path){
+    const u=(p.lon+180)/360*scale+x/100,v=(90-p.lat)/180*scale+y/100;
+    assert.ok(u>=0&&u<=1&&v>=0&&v<=1);
+  }
+  assert.equal(regionalView({path:[{lat:5,lon:179},{lat:4,lon:-178}]}).scale,1);
+});

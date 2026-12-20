@@ -1268,3 +1268,14 @@ html[data-layout=fluid] #scene-forecast.on{display:flex;align-items:center}
  .studio #studioHost{height:min(42vh,72vw)}
  .studio #scene-world #studioHost{height:min(32vh,42vw)}
 }
+
+/* The camera changes on the mesh. The video wall and desk stay in the set. */
+#studioHost[data-shot=tight] .led{transform:perspective(650px) rotateY(-7deg) scale(1.12);filter:brightness(.7)}
+#studioHost[data-shot=tight] canvas{width:100%;left:0;top:0;bottom:auto;clip-path:inset(0 0 14%)}
+#studioHost[data-shot=tight] .desk{z-index:3;bottom:-6%}
+#studioHost[data-shot=tight]>div{z-index:4}
+#studioHost[data-anchor=true] .led{background-image:linear-gradient(120deg,#06234863,#2d97ac36),url(night.webp)}
+#studioHost[data-anchor=true]::after{content:"NEXT   /   WEATHER";position:absolute;z-index:3;top:3%;left:3%;font:750 clamp(10px,.72vw,16px) system-ui;letter-spacing:.08em;background:#082239dd;color:#7ce6ee;border-left:3px solid #6be4d3;padding:.45em .7em}
+
+.weatherViewport{border-radius:8px;overflow:hidden;isolation:isolate}
+.weatherViewport .forecastMap{transform-origin:0 0}
