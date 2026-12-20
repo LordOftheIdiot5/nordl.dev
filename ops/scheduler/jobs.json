@@ -23,6 +23,13 @@
  },
  {
   "repo": "stockwatch",
+  "workflow": "us-closes.yml",
+  "crons": [
+   "30 23 * * 1-5"
+  ]
+ },
+ {
+  "repo": "stockwatch",
   "workflow": "delayed-exchange.yml",
   "crons": [
    "20 18 * * 1-5"
