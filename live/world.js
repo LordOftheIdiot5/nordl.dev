@@ -239,8 +239,9 @@
   function regional(item){
     const live=window.NordlLive,place=item?.place;
     if(!live||!place||item.old||item.path)return null;
-    if(item.topic==="Maritime")return ["Commercial shipping","Compare ocean corridors and recent regional reports.","./?scene=sea&layer=lanes"];
-    if(item.topic==="Civilian impact")return ["Humanitarian updates · OCHA","Check the latest regional situation reports on ReliefWeb.","https://reliefweb.int/"];
+    if(item.topic==="Maritime"||item.monitor?.theme==="shipping")return ["Commercial shipping","Compare ocean corridors and recent regional reports.","./?scene=sea&layer=lanes"];
+    if(item.topic==="Civilian impact"||item.monitor?.theme==="people")return ["Humanitarian updates · OCHA","Check the latest regional situation reports on ReliefWeb.","https://reliefweb.int/"];
+    if(item.monitor?.theme==="services"&&/power stations?|substations?/i.test(item.title))return ["Electricity","Explore available grid measurements.","./?scene=grid"];
     if(item.topic==="Spaceflight")return ["Space desk","Explore selected missions and calculated civilian orbits.","./?scene=launches"];
     if(item.topic==="Product announcement")return null;
     const valid=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&age(d)>=0&&age(d)<=7*24;
@@ -314,30 +315,101 @@
     for(const r of picks)link(host,r.topic+" · "+r.area+" · "+r.publisher+(direct(r)?" · Posted ":" · Indexed ")+r.indexed.slice(11,16)+" UTC ↗",r.url);
   }
   let selected, lastLead="", mode=false, cursor=0, saved, lastKey, start, pagePaused;
+  const monitorRequest=new URLSearchParams(location.search).get("monitor")==="conflict";
+  let monitor=web&&monitorRequest,filter="all",railKey="",pin,points=[];
+  const tv=()=>document.body.classList.contains("studio");
+  const themes=window.NordlConflict?.themes;
+  function switchView(active){
+    pagePaused?.();
+    monitor=active;mode=false;filter="all";pin=null;selected=null;lastKey=null;
+    const url=new URL(location.href);
+    if(active)url.searchParams.set("monitor","conflict");
+    else url.searchParams.delete("monitor");
+    history.replaceState(null,"",url);
+    display();
+  }
+  $("conflictToggle").onclick=()=>switchView(true);
+  $("allNews").onclick=()=>switchView(false);
+  function paintRail(items,r){
+    const reader=web&&!tv();
+    $("monitorSwitch").hidden=!reader;
+    $("monitorFeed").hidden=$("monitorTV").hidden=!(reader&&monitor);
+    $("scene-world").classList.toggle("monitor",monitor);
+    if(web&&$("stage").dataset.scene==="world")$("sceneTitle").textContent=monitor&&(!tv()||items.length)?"Conflict monitor":"World in focus";
+    $("allNews").setAttribute("aria-pressed",String(!monitor));
+    $("conflictToggle").setAttribute("aria-pressed",String(monitor));
+    if(!reader||!monitor){
+      railKey="";
+      $("monitorCount").textContent="";
+      return;
+    }
+    const key=JSON.stringify([items.map(x=>[x.key,x.title,x.old,x.status]),filter]);
+    if(key!==railKey){
+      railKey=key;
+      const controls=$("monitorFilters"),rail=$("monitorList");
+      const active=document.activeElement;
+      const target=active?.dataset?.filter,was=active?.dataset?.item;
+      controls.replaceChildren();rail.replaceChildren();
+      $("monitorCount").textContent=items.length+" report"+(items.length===1?"":"s")+" · Past 3 days";
+      for(const [id,[label]] of Object.entries({all:["All"],...themes})){
+        const count=items.filter(x=>id==="all"||x.monitor.tags.includes(id)).length;
+        if(!count&&id!=="all"&&id!==filter)continue;
+        const b=document.createElement("button");
+        b.type="button";b.dataset.filter=id;b.textContent=label+" "+count;
+        b.setAttribute("aria-pressed",String(filter===id));
+        b.onclick=()=>{pagePaused();filter=id;pin=null;selected=null;display();};
+        controls.append(b);
+        if(id===target)b.focus({preventScroll:true});
+      }
+      for(const item of items){
+        if(filter!=="all"&&!item.monitor.tags.includes(filter))continue;
+        const b=document.createElement("button"),label=document.createElement("strong"),date=document.createElement("small"),title=document.createElement("span");
+        b.type="button";b.dataset.item=item.key;b.dataset.kind=item.monitor.theme;
+        label.textContent=item.place||item.monitor.subject;
+        date.textContent=(item.old?"Retained · ":"")+(item.desk?item.indexed.slice(11,16)+" UTC":
+          new Date(item.day).toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"}));
+        title.textContent=item.title;
+        b.append(label,date,title);
+        b.onclick=()=>{
+          pagePaused();pin=item.key;display();
+          if(matchMedia("(max-width:1020px)").matches)$("monitorSwitch").scrollIntoView({block:"start"});
+        };
+        rail.append(b);if(item.key===was)b.focus({preventScroll:true});
+      }
+    }
+    for(const b of $("monitorList").children)b.setAttribute("aria-pressed",String(b.dataset.item===r?.key));
+  }
   function display(step=0,advance=false,follow=false){
     if(web)coverage();
-    const news=[...newsroom(),...reports()], storms=tracks(), storm=!!storms.length&&(mode||!news.length);
-    const list=storm?storms:news;
-    const i=list.findIndex(r=>r.key===selected?.key);
+    const news=[...newsroom(),...reports()], storms=tracks();
+    const items=monitor?NordlConflict.prepare(news,regions):[];
+    const subset=items.filter(x=>filter==="all"||x.monitor.tags.includes(filter));
+    const active=monitor&&(!tv()||subset.length>0);
+    const storm=!active&&!!storms.length&&(mode||!news.length);
+    points=active?subset:[];
+    const list=active?subset:storm?storms:news;
+    const i=list.findIndex(r=>r.key===(pin||selected?.key));
+    pin=null;
     if(document.body.classList.contains("studio")&&follow&&selected&&window.NordlVoice?.active){
       const same=list[i];
       if(same&&same.title===selected.title&&same.meaning===selected.meaning&&same.old===selected.old)return;
       window.NordlVoice.stop();
     }
-    const lead=(!storm&&news[0]?.desk)?news[0].key:"";
+    const lead=(!storm&&list[0]?.desk)?list[0].key:"";
     const newLead=lead&&lead!==lastLead;
     lastLead=lead;
     const index=newLead&&(advance||follow&&!step)?(cursor=1,0):((advance?cursor++:Math.max(0,i))+step+list.length)%(list.length||1);
     selected=list[index];
     const r=selected, links=$("focusLinks"), credit=$("focusCredit");
-    $("weatherStory").hidden=!news.length||!storms.length;
+    paintRail(items,r);
+    $("weatherStory").hidden=monitor||!news.length||!storms.length;
     $("weatherStory").textContent=storm?"World reports":"Storm tracks";
     $("weatherStory").setAttribute("aria-pressed",String(storm));
     $("focusControls").hidden=!web || !r;
     $("previousStory").disabled=$("nextStory").disabled=list.length<2;
     // The story can stay the same while a newer market or fuel file arrives.
     if(web)window.NordlLive?.storyEvidence?.($("storyEvidence"),r);
-    const key=JSON.stringify([r,index,list.length]);
+    const key=JSON.stringify([r,index,list.length,active,filter]);
     if(key===lastKey) return;
     lastKey=key; start=performance.now();
     links.replaceChildren();credit.replaceChildren();
@@ -352,6 +424,23 @@
     $("focusRegion").textContent=!r?"Earth right now":storm?r.title:r.place||"World report";
     $("focusKey").textContent=!r?"Day and night · UTC":storm?"Observed path · NASA EONET":r.at?"Regional view · "+r.place:"Global view";
     $("focusKey").title=web&&r?.at&&!storm?"Generalized Natural Earth boundaries. The circle indicates a region only.":"";
+    const m=r?.monitor;
+    $("monitorContext").hidden=!m||tv()||(!m.unlinked&&r.desk);
+    $("monitorContext").textContent=m?(m.unlinked?"Context only · No link to conflict established. ":"")+
+      (m.military?"Delayed policy report. No current positions are shown. ":r.desk?"":m.caution):"";
+    if(m){
+      $("focusTopic").textContent=m.theme==="conflict"?"Conflict monitor":m.unlinked?"Context · "+m.subject:"Conflict monitor · "+m.subject;
+      $("focusRegion").textContent=r.place||(m.military?"Policy decision":"Regional briefing");
+      if(!r.at)$("focusKey").textContent="No location assigned";
+    }
+    if(!r&&active){
+      $("focusTopic").textContent="Conflict monitor";
+      $("focusRegion").textContent="No matching reports";
+      $("focusDate").textContent=filter==="all"?"Waiting for eligible reports":"Choose All to see other categories";
+      $("focusCopy").textContent="Coverage depends on the sources available. An empty view does not mean an area is safe.";
+      $("focusKey").textContent="Global view";
+      return;
+    }
     if(!r){
       $("focusDate").textContent="Daylight and nightfall";
       $("focusCopy").textContent="The illuminated side of Earth faces the Sun. Reports are unavailable right now.";
@@ -366,11 +455,11 @@
       return;
     }
     if(r.desk){
-      $("focusTopic").textContent="NORDL  /  "+(r.corroborated?r.status:"Developing");
+      if(!m)$("focusTopic").textContent="NORDL  /  "+(r.corroborated?r.status:"Developing");
       $("focusDate").textContent=(r.corroborated?"Corroborated reports":"Single source")+(direct(r.citations[0])?" · Posted ":" · Indexed ")+utc(r.indexed);
       const title=document.createElement("strong");title.textContent=r.title;
       const explanation=document.createElement("span");explanation.textContent=r.meaning;
-      const [lat,lon]=r.at;
+      const [lat,lon]=r.at||[0,0];
       $("wideRegion").style.setProperty("--region-x",100*(lon+180)/360+"%");
       $("wideRegion").style.setProperty("--region-y",100*(90-lat)/180+"%");
       const contextLabel=document.createElement("small");
@@ -467,6 +556,18 @@
     ctx.clearRect(0,0,trail.width,trail.height);
     const path=selected?.path;
     if(!path){
+      if(monitor){
+        const marked=new Set();
+        for(const row of points){
+          if(!row.at||row.place===selected?.place||marked.has(row.place))continue;
+          marked.add(row.place);
+          const q=earth.project(...row.at);
+          if(!q||q.z<.3)continue;
+          const unit=earth.pxScale||1;
+          ctx.beginPath();ctx.arc(q.x,q.y,Math.max(7*unit,.053*earth.radius),0,2*Math.PI);
+          ctx.fillStyle="#ffbf5b25";ctx.strokeStyle="#ffbf5ba8";ctx.lineWidth=1.5*unit;ctx.fill();ctx.stroke();
+        }
+      }
       if(!selected?.at) return;
       const p=earth.project(lat,lon);
       if (!p || p.z<.92) return;
@@ -563,6 +664,15 @@
   function story(){
     if(!selected||selected.path||selected.old)return null;
     if(selected.desk)return [selected.status+"  /  "+selected.citations[0].publisher,selected.title,selected];
+    if(selected.monitor?.military)return ["Policy briefing  /  "+selected.day,selected.title,null,"This is a policy decision. Implementation needs separate confirmation."];
+    if(selected.monitor&&!selected.desk){
+      const blurb=impactBrief(selected.title,selected.place);
+      const intro="From "+new Date(selected.day).toLocaleDateString("en-GB",{day:"numeric",month:"long",timeZone:"UTC"})+". ";
+      const spot=selected.place?" in "+selected.place:"";
+      const header=selected.monitor.subject+"  /  "+selected.citations[0].publisher+"  /  "+selected.day;
+      if(blurb)return [header,intro+blurb[0],null,blurb[1]];
+      return [header,intro+selected.monitor.subject+" briefing"+spot+".",null,selected.monitor.caution];
+    }
     const pair=briefing(selected);
     if(!pair){
       // A short dated introduction for the regional graphic. Do not speak

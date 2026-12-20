@@ -54,8 +54,8 @@ const impactAreas=new Map(Object.entries({
  Ukraine:"Ukraine",Ucrania:"Ukraine",Mexico:"Mexico",México:"Mexico",Chile:"Chile",Argentina:"Argentina",
  Brazil:"Brazil",Brasil:"Brazil",Colombia:"Colombia",Japan:"Japan",Japón:"Japan",Japon:"Japan",
  India:"India",Pakistan:"Pakistan",Indonesia:"Indonesia",Canada:"Canada",Australia:"Australia",
- Nigeria:"Nigeria",Sudan:"Sudan",Bangladesh:"Bangladesh",Philippines:"Philippines",Vietnam:"Vietnam",
- Lebanon:"Lebanon",Gaza:"Gaza",Israel:"Israel",Iran:"Iran",Syria:"Syria",Turkey:"Turkey",Taiwan:"Taiwan"
+ Nigeria:"Nigeria",Sudan:"Sudan",Yemen:"Yemen",Somalia:"Somalia",Myanmar:"Myanmar",Iraq:"Iraq",Haiti:"Haiti",Philippines:"Philippines",Vietnam:"Vietnam",
+ Lebanon:"Lebanon",Liban:"Lebanon",Líbano:"Lebanon",Soudan:"Sudan",Sudán:"Sudan",Israel:"Israel",Iran:"Iran",Syria:"Syria",Turkey:"Turkey",Taiwan:"Taiwan"
 }));
 const impacts=[
  [/^(?:Flooding (?:forces|prompts) evacuations in|Residents (?:evacuated|flee) (?:amid|due to) flooding in|Las inundaciones obligan a evacuar a vecinos en|Inundaciones provocan evacuaciones en|Des inondations provoquent des évacuations en|Evakuierungen wegen Hochwasser in) (.+)$/i,
@@ -72,6 +72,18 @@ const impacts=[
 // An incident is not an evacuation order. Require the exact action,
 // a named area and no extra clause changing its scope.
 const services=[
+  // Regional facts only. A pause is distinct from an agreement and
+  // a disruption alone never establishes an attack or an attribution.
+  [/^(?:A (?:ceasefire|cease-fire|truce) (?:takes|took) effect in|Un alto el fuego entra en vigor en|Un cessez-le-feu entre en vigueur en|Eine Waffenruhe tritt in Kraft in) (.+)$/i,
+   "Diplomacy","A ceasefire has reportedly taken effect in ","The report concerns the start of a pause. Compliance and the duration of the pause remain uncertain."],
+  [/^(?:Ceasefire talks (?:resume|resumed) in|Se reanudan las conversaciones de alto el fuego en|Les pourparlers de cessez-le-feu reprennent en) (.+)$/i,
+   "Diplomacy","Ceasefire talks have resumed in ","Talks resuming does not mean an agreement has been reached or that fighting has stopped."],
+  [/^(?:Aid (?:deliveries|shipments) (?:resume|resumed) in|Se reanuda el reparto de ayuda en|Les livraisons d'aide reprennent en) (.+)$/i,
+   "Civilian impact","Aid deliveries have resumed in ","The volume of aid delivered and how many families have received supplies remain unclear."],
+  [/^(?:Fighting (?:forces|forced) families to flee (?:their )?homes in|Los combates obligan a familias a abandonar sus hogares en|Des familles fuient les combats en) (.+)$/i,
+   "Civilian impact","Families have fled fighting in ","The number of displaced families and when they can return home remain uncertain."],
+  [/^(?:Hospitals (?:resume|resumed) emergency care in|Les hôpitaux reprennent les soins d'urgence en|Hospitales reanudan la atención de urgencias en) (.+)$/i,
+   "Civilian impact","Emergency care has resumed at hospitals in ","The report covers emergency treatment. Other services may still be disrupted."],
   [/^(?:Thousands (?:take to the streets|march|rally|protest) in|Protests (?:erupt|break out) in|Des milliers de personnes manifestent en|Miles de personas se manifiestan en|Tausende demonstrieren in) (.+)$/i,
    "Demonstrations","Demonstrations were reported in ","The report does not establish whether roads or transit services have closed."],
   [/^(?:Flights (?:resume|have resumed) in|Se reanudan los vuelos en|Les vols reprennent en|Flugbetrieb wieder aufgenommen in) (.+)$/i,

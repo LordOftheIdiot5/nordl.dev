@@ -511,3 +511,24 @@ test("4B international service updates never imply full restoration or independe
     "Schools close due to flooding in Bangladesh and India","Correction: Protests erupt in Italy"])
    assert.ok(!read(text)?.decision,text);
 });
+
+test("4C regional relief, displacement and diplomacy stay attributed",()=>{
+  const did="did:plc:"+desks[0][2],date=new Date(now).toISOString();
+  const read=text=>posts({feed:[{post:{author:{handle:desks[0][0],did},record:{$type:"app.bsky.feed.post",createdAt:date,text},indexedAt:date,
+    uri:"at://"+did+"/app.bsky.feed.post/3klavmfcrpt26"}}]},desks[0],now)[0];
+  for(const [text,area,topic] of [
+    ["A ceasefire takes effect in Sudan.","Sudan","Diplomacy"],
+    ["Se reanudan las conversaciones de alto el fuego en Líbano","Lebanon","Diplomacy"],
+    ["Les livraisons d’aide reprennent en Soudan","Sudan","Civilian impact"],
+    ["Fighting forces families to flee homes in Myanmar","Myanmar","Civilian impact"],
+    ["Hospitals resume emergency care in Gaza","Gaza","Civilian impact"]]){
+    const row=read(text);
+    assert.ok(row?.reportOnly&&row.why&&row.decision,text);
+    assert.equal(row.area,area);assert.equal(row.topic,topic);
+  }
+  for(const t of ["A ceasefire may take effect in Sudan","A ceasefire takes effect in Sudan tomorrow",
+    "Ceasefire talks resume in Lebanon and Syria","Correction: Aid deliveries resumed in Sudan",
+    "Hospitals resume emergency care in Gaza?","Fighting forces families to flee homes in Myanmar last year"]){
+    assert.ok(!read(t)?.decision,t);
+  }
+});
