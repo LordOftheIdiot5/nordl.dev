@@ -3,13 +3,14 @@
    curved mouth interior, eye sockets, lids, cheeks and breathing. */
 (()=>{
   const actors=[
-    {x:341,y:598,half:72,eyes:[[253,421],[416,413]],tilt:-.044,cheek:193},
-    {x:327,y:589,half:72,eyes:[[234,400],[410,398]],tilt:-.012,cheek:193}
+    {x:459,y:297,half:36,eyes:[[414,208],[496,205]],tilt:-.04,arc:2},
+    {x:444,y:289,half:37,eyes:[[398,197],[485,197]],tilt:0,arc:0}
   ];
   const vs=`
   attribute vec3 pos;
   attribute vec3 uv;
   uniform vec4 rig;
+  uniform float gesture;
   uniform vec4 face;
   uniform vec3 mouth;
   varying vec3 tex;
@@ -20,33 +21,39 @@
     float t=rig.w;
     float jaw=face.x,roundLip=face.y,blink=face.z,brow=face.w;
     float x=p.x-mouth.x,y=p.y-mouth.y;
-    float head=1.-smoothstep(696.,852.,p.y);
-    float lip=exp(-pow(abs(y)/33.,2.))*max(0.,1.-x*x/5800.);
-    float fold=exp(-abs(y)/85.)*(1.-smoothstep(68.,148.,abs(x)));
-    float lower=uv.z<0.?0.:uv.z;
-    // The mandible opens around the joint below the ears.
-    float hinge=(1.-smoothstep(68.,181.,abs(x)))*smoothstep(-2.,82.,y)*(1.-smoothstep(98.,176.,y));
-    float weight=max(hinge,lower*fold*(1.-smoothstep(52.,74.,abs(x))));
-    vec2 joint=vec2(495.,42.);
-    p.yz=joint+rotate(-.097*jaw*weight)*(p.yz-joint);
-    p.y+=lip*jaw*(lower*12.-5.);
-    p.x-=x*fold*roundLip*.22;
-    p.z+=lip*roundLip*9.;
-    float socket=exp(-pow(abs(abs(x)-85.)/42.,2.));
-    float lid=exp(-pow(abs(y+182.)/31.,2.))*socket;
-    p.y-=socket*exp(-pow(abs(y+220.)/24.,2.))*brow*5.;
-    p.z+=blink*lid*3.;
-    p.y+=1.55*sin(t*1.93)*smoothstep(690.,900.,p.y);
-    p.y-=1.7*sin(t*1.93)*head;
-    vec3 pivot=vec3(mouth.x,562.,-38.);
+    float head=1.-smoothstep(347.,429.,p.y);
+    float lip=exp(-pow(abs(y)/17.,2.))*max(0.,1.-x*x/(mouth.z*mouth.z));
+    float fold=exp(-abs(y)/45.)*(1.-smoothstep(34.,74.,abs(x)));
+    float hinge=(1.-smoothstep(34.,88.,abs(x)))*smoothstep(0.,41.,y)*(1.-smoothstep(44.,83.,y));
+    float weight=max(hinge,uv.z*fold*(1.-smoothstep(18.,mouth.z,abs(x))));
+    vec2 joint=vec2(mouth.y-55.,21.);
+    p.yz=joint+rotate(-.108*jaw*weight)*(p.yz-joint);
+    p.y+=lip*jaw*(uv.z*7.-3.);
+    p.x-=x*fold*roundLip*.29;
+    p.z+=lip*roundLip*6.;
+    float socket=exp(-pow(abs(abs(x)-43.)/24.,2.));
+    p.y-=socket*exp(-pow(abs(y+111.)/12.,2.))*brow*2.7;
+    p.z+=blink*socket*exp(-pow(abs(y+92.)/16.,2.))*2.;
+    // Shoulder breath decays to zero at the desk. Forearms turn at the
+    // elbow with a separate wrist flex during a spoken accent.
+    float upper=1.-smoothstep(430.,715.,p.y);
+    p.y-=upper*2.*sin(t*1.72);
+    p.x+=upper*3.2*sin(t*.71);
+    float rightHand=smoothstep(696.,815.,p.y)*smoothstep(45.,110.,x);
+    vec3 elbow=vec3(mouth.x+320.,747.,40.);
+    p-=elbow;
+    p.yz=rotate(rightHand*gesture*.104)*p.yz;
+    p.xy=rotate(rightHand*gesture*.039)*p.xy;
+    p+=elbow;
+    p.x+=gesture*rightHand*4.;
+    vec3 pivot=vec3(mouth.x,mouth.y-15.,-16.);
     p-=pivot;
     p.xz=rotate(rig.x*head)*p.xz;
     p.yz=rotate(rig.y*head)*p.yz;
     p.xy=rotate(rig.z*head)*p.xy;
     p+=pivot;
-    p.x+=sin(t*.72)*3.*head;
-    shade=1.+.22*rig.x*x/160.-.13*jaw*fold*(1.-lip);
-    gl_Position=vec4((p.x-313.5)/313.5,1.-p.y/627.,-p.z/600.,1.);
+    shade=1.+.22*rig.x*x/150.-.11*jaw*fold*(1.-lip);
+    gl_Position=vec4((p.x-443.5)/443.5,1.-p.y/443.5,-p.z/400.,1.);
     tex=uv;
   }`;
   const fs=`
@@ -58,48 +65,53 @@
   uniform float origin;
   varying vec3 tex;
   varying float shade;
-  vec3 sampleAt(vec2 v){return texture2D(skin,vec2(v.x+origin,v.y)/1254.).rgb;}
+  vec3 sampleAt(vec2 v){return texture2D(skin,vec2(v.x+origin,v.y)/vec2(1774.,887.)).rgb;}
   void main(){
     vec2 v=tex.xy;
     vec2 center=v.x<mouth.x?eyes.xy:eyes.zw;
-    vec2 d=v-center;
+    vec2 d=(v-center)*2.;
     float a=1.-d.x*d.x/1849.;
     vec3 col=sampleAt(v);
     float blink=face.z;
+    float green=col.g-max(col.r,col.b);
+    float alpha=1.-smoothstep(.07,.82,green);
+    if(alpha<.015)discard;
+    col.g=min(col.g,max(col.r,col.b)+.022);
     if(a>0.&&d.y>-19.*a&&d.y<14.*a){
       float top=-18.*a+blink*30.*a;
       if(d.y<top){
-        col=sampleAt(vec2(v.x,center.y-22.-(top-d.y)*.27));
+        col=sampleAt(vec2(v.x,center.y-11.-(top-d.y)*.135));
         col*=.94-.61*smoothstep(-3.,0.,d.y-top);
       }else if(d.y>14.*a-blink*3.*a){
-        col=sampleAt(vec2(v.x,center.y+18.));
+        col=sampleAt(vec2(v.x,center.y+9.));
       }
     }
     if(tex.z>.001&&tex.z<.999){
       // A recessed oral cavity, upper incisors and tongue between lip rims.
       float u=(v.x-mouth.x)/mouth.z;
-      float tooth=1.-smoothstep(.19,.28,tex.z+.105*u*u+.018*cos(26.*u));
+      float tooth=1.-smoothstep(.22,.315,tex.z+.145*u*u+.026*cos(18.*u));
       col=mix(vec3(.107,.032,.029),vec3(.39,.14,.15),smoothstep(.48,.91,tex.z));
-      col=mix(col,vec3(.84,.80,.74)*(.92-.4*u*u),tooth*smoothstep(.15,.55,face.x));
+      col=mix(col,vec3(.86,.81,.76)*(.90-.39*u*u-.20*pow(abs(cos(9.*u)),16.)-.29*(1.-smoothstep(.0,.13,tex.z))),tooth*smoothstep(.15,.55,face.x));
     }
-    gl_FragColor=vec4(col*shade,1.);
+    gl_FragColor=vec4(col*shade*alpha,alpha);
   }`;
   function mesh(a){
-    const verts=[],indices=[],cols=128,rows=168;
+    const verts=[],indices=[],cols=212,rows=216;
     const gauss=(x,y)=>Math.exp(-x*x-y*y);
     for(let i=0;i<=rows+1;i++){
-      const side=i<=84?0:1;
+      const side=i<=90?0:1;
       for(let j=0;j<=cols;j++){
-        const X=j*627/cols,x=X-a.x,u=x/a.half;
-        const cut=a.y+a.tilt*x-4*Math.min(1,u*u);
-        const Y=side?cut+(i-85)/84*(1254-cut):cut*i/84;
+        const X=j*887/cols,x=X-a.x,u=x/a.half;
+        const cut=a.y+a.tilt*x-a.arc*Math.min(1,u*u);
+        const Y=side?cut+(i-91)/126*(887-cut):cut*i/90;
         const y=Y-a.y;
-        const skull=Math.sqrt(Math.max(.02,1-(x/260)**2-((Y-400)/365)**2));
-        let z=205*skull+42*gauss(x/35,(y+103)/62)+23*gauss(x/42,(y+74)/22)
-          +12*gauss(x/74,y/23)+19*gauss(x/99,(y-70)/50);
-        for(const [ex,ey] of a.eyes)z+=17*gauss((X-ex)/65,(Y-ey-67)/55)-18*gauss((X-ex)/60,(Y-ey)/39);
-        const body=Y>730?Math.min(1,(Y-730)/130):0;
-        z=z*(1-body)+body*(110-62*(x/310)**2);
+        const skull=Math.sqrt(Math.max(.02,1-(x/131)**2-((Y-202)/180)**2));
+        let z=102*skull+21*gauss(x/18,(y+51)/31)+12*gauss(x/21,(y+37)/11)
+          +8*gauss(x/37,y/12)+11*gauss(x/50,(y-35)/25);
+        for(const [ex,ey] of a.eyes)z+=9*gauss((X-ex)/32,(Y-ey-33)/28)-9*gauss((X-ex)/30,(Y-ey)/20);
+        const body=Math.max(0,Math.min(1,(Y-350)/72));
+        const arm=Math.max(0,Math.min(1,(Y-700)/155));
+        z=z*(1-body)+body*(64-53*(x/310)**2+arm*(182-90*(x/370)**2));
         verts.push(X,Y,z,X,Y,side);
         const n=i*(cols+1)+j;
         if(i&&j)indices.push(n-cols-2,n-cols-1,n,n,n-1,n-cols-2);
@@ -109,13 +121,14 @@
   }
   let box,canvas,gl,program,index,actor,ready=false,still=false,visible=false;
   let playing=false,words="",cursor=0,stamp=0,rate=1,pulse=0;
-  let nextBlink=0,last=0,opening=0,purse=0;
+  let spans=[],locked=false,tempo=1;
+  let hand=0,nextBlink=0,last=0,opening=0,purse=0;
   const reduced=()=>still||matchMedia("(prefers-reduced-motion: reduce)").matches;
   function setup(){
     box=document.createElement("aside");box.id="studioHost";box.hidden=true;
-    box.innerHTML='<canvas aria-hidden="true" width="486" height="972"></canvas><div><span>AI PRESENTER</span><strong></strong></div>';
+    box.innerHTML='<canvas aria-hidden="true" width="800" height="800"></canvas><i class="led"></i><i class="desk"></i><div><span>AI PRESENTER</span><strong></strong></div>';
     canvas=box.firstChild;
-    gl=canvas.getContext("webgl",{alpha:false,antialias:true,preserveDrawingBuffer:false});
+    gl=canvas.getContext("webgl",{alpha:true,antialias:true,preserveDrawingBuffer:false});
     if(!gl)return;
     const shader=(type,s)=>{
       const part=gl.createShader(type);gl.shaderSource(part,s);gl.compileShader(part);
@@ -141,7 +154,7 @@
       gl.enable(gl.DEPTH_TEST);ready=true;mount();requestAnimationFrame(frame);
     };
     canvas.addEventListener("webglcontextlost",()=>{ready=false;box.remove();});
-    atlas.src="presenters.png?v=3x";
+    atlas.src="studio-cast.png?v=3y";
   }
   function mount(){
     if(!ready)return;
@@ -151,7 +164,7 @@
     actor=scene==="world"?0:1;
     document.getElementById("scene-"+scene).append(box);
     box.querySelector("strong").textContent=actor?"Elias  /  Weather":"Ingrid  /  World";
-    box.hidden=false;
+    box.dataset.set=scene;box.hidden=false;
     const a=actors[actor];
     gl.bindBuffer(gl.ARRAY_BUFFER,a.buffer);
     for(const [k,p] of ["pos","uv"].entries()){
@@ -160,7 +173,7 @@
     }
     gl.uniform4fv(uniform("eyes"),a.eyes.flat());
     gl.uniform3f(uniform("mouth"),a.x,a.y,a.half);
-    gl.uniform1f(uniform("origin"),627*actor);
+    gl.uniform1f(uniform("origin"),887*actor);
     nextBlink=performance.now()+1650;
   }
   const uniform=name=>gl.getUniformLocation(program,name);
@@ -171,17 +184,17 @@
     const dt=Math.min(.09,(t-last)/1000);last=t;
     if(t>nextBlink+155)nextBlink=t+2600+1900*Math.random();
     const blink=Math.max(0,1-Math.abs(t-nextBlink-78)/77);
-    const elapsed=(t-stamp)*rate;
-    const offset=Math.floor(elapsed/69);
-    const char=playing?words[cursor+offset]||" ":" ";
-    const sound=playing&&!/\s|[.,?!;:]/.test(char);
-    const target=!sound||/[mbp]/i.test(char)?0:/[aeiouy]/i.test(char)?.9:.34;
-    opening+=(target-opening)*(1-Math.exp(-dt*26));
-    purse+=((sound&&/[ouwq]/i.test(char)?.95:0)-purse)*(1-Math.exp(-dt*18));
+    const [target,round]=playing?NordlArticulation.pose(spans,(t-stamp)*rate*tempo,locked):[0,0];
+    opening+=(target-opening)*(1-Math.exp(-dt*39));
+    purse+=(round-purse)*(1-Math.exp(-dt*27));
     const s=reduced()?0:t/1000;
     const emphasis=playing&&!reduced()?Math.exp(-Math.max(0,t-pulse)/360):0;
-    const yaw=.023*Math.sin(s*.82)+.014*Math.sin(s*1.65);
+    const yaw=.037*Math.sin(s*.82)+.021*Math.sin(s*1.65);
     const pitch=.013*Math.sin(s*1.31)+.032*emphasis+.011*opening;
+    const beat=(t-pulse)/810;
+    const lift=playing&&!reduced()&&beat>0&&beat<1?Math.sin(beat*Math.PI)**2:0;
+    hand+=(lift-hand)*(1-Math.exp(-dt*17));
+    gl.uniform1f(uniform("gesture"),hand);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.uniform4f(uniform("rig"),yaw,pitch,.012*Math.sin(s*.9),s);
     gl.uniform4f(uniform("face"),opening,purse,reduced()?0:blink,emphasis);
@@ -194,9 +207,15 @@
       document.getElementById("hideHost").onchange=mount;
     },
     mount,
-    speak(u){playing=true;stamp=pulse=performance.now();rate=u.rate||1;words=u.text;cursor=0;if(box)box.dataset.speaking="true";},
-    word(i){if(!playing||!Number.isInteger(i)||i<cursor)return;
-      cursor=i;stamp=performance.now();
+    speak(u){playing=true;stamp=pulse=performance.now();rate=u.rate||1;words=u.text;cursor=0;spans=NordlArticulation.score(words);locked=false;tempo=1;if(box)box.dataset.speaking="true";},
+    word(i,name){if(name==="sentence"||!playing||!Number.isInteger(i)||i<cursor)return;
+      const now=performance.now(),next=spans.findIndex(s=>s.i>=i);
+      if(next<0||spans[next].i!==i)return;
+      if(locked&&next>0&&now>stamp+70){
+        const expected=spans.slice(0,next).reduce((n,s)=>n+s.duration,0);
+        tempo=.66*tempo+.34*Math.min(1.7,Math.max(.55,expected/((now-stamp)*rate)));
+      }
+      spans=spans.slice(next);locked=true;cursor=i;stamp=now;
       if(stamp-pulse>1250&&(/[,.:!?] $/.test(words.slice(0,i))||i%4===0))pulse=stamp;
     },
     stop(){playing=false;if(box)box.dataset.speaking="false";}

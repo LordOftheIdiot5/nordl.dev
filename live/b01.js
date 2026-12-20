@@ -799,6 +799,10 @@
           ctx.setLineDash(ground?[2,5]:[]);ctx.stroke();
         }
         if(!ground&&point.m%10===0)dot(p,3,"#fff");
+        if(!ground&&point.m===10&&w>440&&p.x<w-88&&p.y>40&&p.y<h-70){
+          ctx.save();ctx.fillStyle="#08192de6";ctx.fillRect(p.x+7,p.y-13,74,25);
+          ctx.fillStyle="#ffdc8a";ctx.font="bold 14px system-ui";ctx.fillText("+10 min",p.x+14,p.y+5);ctx.restore();
+        }
         last=p;
       }
     }
@@ -1221,7 +1225,10 @@
       const m=NordlLaunches.mission;
       if(orbitSample){
         meta.key="orbit|"+orbitIndex;meta.ttl=10*60000;
-        explanation="The map shows a calculated position. The curve traces the satellite’s path over Earth.";
+        const next=orbitSample.pts[55],change=next.lat-orbitSample.lat;
+        const direction=Math.abs(change)<1?"near the turn in its ground track":change>0?"farther north":"farther south";
+        explanation="In ten minutes, the calculated track takes it "+direction+", near "+Math.abs(next.lat).toFixed(1)+"° "+(next.lat<0?"south":"north")+".";
+        if(orbitSample.retained)explanation="Using retained orbital data. "+explanation;
         voice=line+" "+explanation;
       }else if(m){
         line=m.name+"   /   "+m.summary;
@@ -1514,7 +1521,9 @@
       hour = Math.floor(sec / 3600);
       if (data.energy) { run([renderEnergy]); crawlSoon(); }
     }
-    if (sec !== lastSec) { lastSec = sec; if (reports) updateProgramme(t); if(!report)renderDesk(); if (network(SCENES[idx].id)) NordlNetworks.refresh(); if (SCENES[idx].id==="world" && !report) NordlWorld.display(0,false,!paused); if(TV)cueLine($("stage").dataset.scene); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth"){sunText(now);overview();} }
+    if (sec !== lastSec) {
+      if(!FIXED&&!report&&SCENES[idx].id==="forecast")NordlSky.tick(TV,paused,STILL);
+      lastSec = sec; if (reports) updateProgramme(t); if(!report)renderDesk(); if (network(SCENES[idx].id)) NordlNetworks.refresh(); if (SCENES[idx].id==="world" && !report) NordlWorld.display(0,false,!paused); if(TV)cueLine($("stage").dataset.scene); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth"){sunText(now);overview();} }
     if (!paused && !report) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !(TV&&window.NordlVoice?.active) && !document.querySelector("dialog[open]")) show(following()); }
     const launch = SCENES[idx].id === "launches";
     if (launch && sec !== lastLaunchCheck) {

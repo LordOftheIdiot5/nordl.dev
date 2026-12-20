@@ -29,8 +29,12 @@
    const warm=rows.reduce((a,b)=>a.temp>b.temp?a:b),wind=rows.reduce((a,b)=>a.wind>b.wind?a:b);
    const line=(held?"Retained · ":"")+label+" · "+at;
    const why=warm.city+" "+warm.temp.toFixed(1)+" °C   /   "+wind.city+" winds "+wind.wind.toFixed(1)+" m/s";
-   story={line,why,key:"forecast|"+at,voice:held?"":"In the forecast for "+at.slice(11,16)+" U.T.C., "+warm.city+" is expected to reach "+
-      Math.round(warm.temp)+" degrees Celsius. The strongest wind among these cities is forecast for "+wind.city+", at "+wind.wind.toFixed(1)+" metres per second."};
+   const hour=new Date(rows[0].validAt).getUTCHours();
+   const degrees=Math.round(warm.temp),speed=Number(wind.wind.toFixed(1));
+   const when=hour===0?"midnight":hour===12?"noon":hour<12?hour+" a.m.":(hour-12)+" p.m.";
+   const windLine=rows.length>1&&speed>0?" Of the cities shown, "+wind.city+" has the strongest forecast winds, at "+speed+(speed===1?" metre":" metres")+" per second.":"";
+   story={line,why,key:"forecast|"+at,voice:held?"":"Here’s the outlook for "+when+" universal time. "+warm.city+" can expect about "+
+      degrees+(Math.abs(degrees)===1?" degree":" degrees")+" Celsius."+windLine};
    const map=document.createElement("div");map.className="forecastMap";
    const list=document.createElement("ol");
    const title=document.createElement("h2");title.textContent=line;
@@ -51,6 +55,7 @@
    credit.innerHTML='Point forecasts · <a target="_blank" rel="noopener" href="https://api.met.no/weatherapi/locationforecast/2.0/documentation">MET Norway</a> · Adapted by Nordl · <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · NASA Blue Marble basemap';
    if(full)credit.append(" · Oldest model update "+date(Math.min(...rows.map(r=>Date.parse(r.issued)))));
    host.replaceChildren(title,map,list,credit);
+   if(full)NordlSky.attach(map);
  }
  window.NordlForecast={valid,paint,story:()=>story};
 })();

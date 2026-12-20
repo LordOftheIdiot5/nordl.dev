@@ -485,7 +485,7 @@
     }
     return ["World briefing  /  "+selected.citations[0].publisher+"  /  "+selected.day,pair[0],null,pair[1]];
   }
-  window.NordlWorld={regional,briefing,story,direct,enter,leave,draw,display,reports,newsroom,nextBulletin,bulletin};
+  window.NordlWorld={tracks,regional,briefing,story,direct,enter,leave,draw,display,reports,newsroom,nextBulletin,bulletin};
 })();
 
 /* Nothing connects to YouTube until the viewer chooses a player. */
@@ -531,6 +531,21 @@
       link("NASA live schedule","https://www.nasa.gov/live/");
       if(m.provider==="SpaceX"){offer.append(" · ");link("SpaceX launches","https://www.spacex.com/launches/");}
       offer.append(" · Station cameras below are separate from launch coverage.");
+      const cast=NordlLaunches.coverage();
+      if(cast){
+        const b=document.createElement("button");
+        b.className="watchQuote";b.type="button";b.textContent=cast.label+" · Load NASA player";
+        b.onclick=()=>{
+          if(!NordlLaunches.coverage()){b.disabled=true;return;}
+          for(const x of $("channelChoice").children)x.setAttribute("aria-pressed","false");
+          $("autoChannel").hidden=true;
+          $("videoWindow").replaceChildren(embed(cast.label,cast.id));
+          const link=$("videoOriginal");link.href="https://www.youtube.com/watch?v="+cast.id;
+          link.textContent="Open NASA coverage on YouTube ↗";link.hidden=false;
+          if($("theme").getAttribute("aria-pressed")==="true")$("theme").click();
+        };
+        offer.append(b);
+      }
     }else{
       offer.append("World coverage · These channels set their own running order. They may be covering a different story.");
     }
@@ -561,6 +576,7 @@
       }
     };
   }
+  $("orbitalCast").onclick=open;
   $("watchVideo").onclick=open; $("spaceVideo").onclick=open;
   $("closeVideo").onclick=()=>panel.close();
   panel.addEventListener("close",()=>{

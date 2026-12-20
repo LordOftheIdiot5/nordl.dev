@@ -42,14 +42,30 @@
     return rank(a) - rank(b);
   };
   missions.sort(sortByTarget);
+  // NASA Live, checked 20 Dec. This clock is for the programme, never a launch.
+  const cast={id:"R19FrlmQu7I",label:"Crew-13 · Port relocation",start:Date.parse("2026-12-21T11:00:00Z")};
+  function coverage(now=Date.now()){
+    return web&&now>=Date.parse("2026-12-20T00:00:00Z")&&now<cast.start+2*3600000?cast:null;
+  }
+  function clock(ms){
+    return Math.floor(ms/3600000)+"h "+String(Math.floor(ms/60000)%60).padStart(2,"0")+"m "+String(Math.floor(ms/1000)%60).padStart(2,"0")+"s";
+  }
   function countdown() {
+    if(web){
+      const b=$("orbitalCast");
+      b.hidden=!coverage();
+      if(!b.hidden){
+        const diff=cast.start-Date.now();
+        b.textContent="▶ "+cast.label+" · NASA coverage "+(diff>0?"in "+clock(diff):"scheduled 11:00 UTC");
+      }
+    }
     const el = $("launchCountdown");
     const ms = Date.parse(selected?.scheduled) - Date.now();
     el.hidden = !(ms > 0);
     if (el.hidden) { el.textContent = ""; return; }
     const minutes = Math.floor(ms / 60000);
     const time = minutes ? Math.floor(minutes / 60) + "h " + String(minutes % 60).padStart(2,"0") + "m" : "Under 1 min";
-    const text = time + " to scheduled time · Unconfirmed";
+    const text = web?"T− "+clock(ms)+" · Target only, subject to change":time + " to scheduled time · Unconfirmed";
     if (text !== el.textContent) el.textContent = text;
   }
   function select(m) {
@@ -166,7 +182,7 @@
   }
   buttons();
   window.NordlLaunches = {
-    updatePlans,
+    updatePlans,coverage,
     enter(onChoose, rotate) {
       choose = onChoose;
       const choices = missions.filter(current);
