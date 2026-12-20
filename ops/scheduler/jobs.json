@@ -44,6 +44,13 @@
  },
  {
   "repo": "stockwatch",
+  "workflow": "canada-closes.yml",
+  "crons": [
+   "15 22 * * 1-5"
+  ]
+ },
+ {
+  "repo": "stockwatch",
   "workflow": "delayed-exchange.yml",
   "crons": [
    "20 18 * * 1-5"
