@@ -1341,3 +1341,53 @@ html[data-layout=fluid] #scene-forecast.on{display:flex;align-items:center}
 
 #onAir4:has(#pgEdition)::before{content:"";position:absolute;inset:0 0 auto;height:220px;z-index:-1;background:linear-gradient(#010b18e8,transparent)}
 #onAir4[data-shot=earth].atEpicentre::after{content:"";position:absolute;left:28.3%;top:51%;transform:translate(-50%,-50%);width:14px;height:14px;background:#ffe2b7;border-radius:50%;box-shadow:0 0 0 7px #fc883aa1,0 0 0 23px #ffae525c,0 0 0 25px #ffb264}
+
+/* World reader and conflict coverage. Fixed outputs and TV use their existing grid. */
+#monitorSwitch[hidden],#monitorFeed[hidden],#monitorTV[hidden],#monitorContext[hidden]{display:none}
+html[data-layout=fluid] body:not(.studio) #scene-world.on{grid-template-areas:"switch switch" "globe focus";grid-template-rows:auto 1fr;row-gap:12px}
+#monitorSwitch{grid-area:switch;display:flex;align-items:center;gap:4px;padding-block:2px;scroll-margin-top:12px}
+#monitorSwitch button,#monitorFilters button,#monitorList button{font:600 14px/1.35 var(--font);color:#bfcee2;background:#0a1a31;border:1px solid #264464;border-radius:9px;min-height:42px;padding:8px 14px;cursor:pointer}
+#monitorSwitch button[aria-pressed=true],#monitorFilters button[aria-pressed=true]{background:#153b48;border-color:#51c6be;color:#8ef8eb}
+#monitorSwitch button:hover,#monitorFeed button:hover{border-color:white}
+#monitorCount{margin-left:10px;font-size:14px;color:#b9c9de}
+#monitorTV,.monitorLinks a{font:600 14px/1.5 var(--font);color:#8eddfb;text-decoration:underline;text-underline-offset:4px}
+#monitorTV{margin-left:auto;padding:8px 0}
+#monitorFeed{grid-area:reports;min-width:0;align-self:start}
+#monitorFilters,.monitorLinks{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+#monitorFilters button{font-size:13px;padding:6px 10px}
+#monitorList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,246px),1fr));gap:9px;margin-top:12px;max-height:360px;overflow:auto;scrollbar-color:#466481 #081831}
+#monitorList button{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr;align-items:start;gap:6px 10px;text-align:left;padding:13px 15px;overflow-wrap:anywhere;min-width:0}
+#monitorList strong{color:#eaf6ff;font-size:16px}
+#monitorList small{color:#afc7dc;font-size:13px}
+#monitorList span{grid-column:1/-1;color:#c7d7e9;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-weight:450;line-height:1.45}
+#monitorList button[aria-pressed=true]{background:#0e3044;border-color:#55dad2;box-shadow:inset 4px 0 #55dad2}
+#monitorList button[aria-pressed=true] strong{color:#7df5e9}
+#monitorFeed p,#monitorContext{font:450 14px/1.5 var(--font);color:#bfd2e5;margin:12px 0}
+#monitorContext{border-left:2px solid #ffc06d;padding-left:13px}
+.monitorLinks{column-gap:20px}
+html[data-layout=fluid] body:not(.studio) #scene-world.on.monitor{grid-template-areas:"switch switch" "globe focus" "reports reports";grid-template-rows:auto auto 1fr;align-content:start}
+html[data-layout=fluid] body:not(.studio) .monitor #worldFocus{padding:clamp(16px,1.8vw,30px)}
+html[data-layout=fluid] body:not(.studio) #scene-world.monitor .globe-box{height:clamp(340px,51dvh,640px)}
+.monitor #deskNow,.monitor #storyEvidence{display:none!important}
+body:not(.studio) .monitor #focusRegion{font-size:clamp(28px,2.4vw,47px);margin-top:12px}
+body:not(.studio) .monitor #focusCopy{font-size:clamp(17px,1.33vw,25px);line-height:1.4;margin:13px 0}
+@media(min-width:1650px){
+ html[data-layout=fluid] body:not(.studio) #scene-world.on.monitor{grid-template-areas:"switch switch switch" "reports globe focus";grid-template-columns:minmax(330px,.6fr) minmax(0,1.3fr) minmax(450px,1fr);grid-template-rows:auto 1fr}
+ html[data-layout=fluid] body:not(.studio) #scene-world.monitor .globe-box{height:clamp(415px,calc(100dvh - 350px),850px)}
+ #monitorList{grid-template-columns:1fr;max-height:clamp(330px,calc(100dvh - 538px),740px)}
+}
+@media(max-width:1020px){
+ html[data-layout=fluid] body:not(.studio) #scene-world.on{grid-template-areas:"switch" "globe" "focus";grid-template-rows:auto auto 1fr}
+ html[data-layout=fluid] body:not(.studio) #scene-world.on.monitor{grid-template-areas:"switch" "globe" "focus" "reports";grid-template-rows:auto auto auto 1fr}
+ html[data-layout=fluid] body:not(.studio) #scene-world.monitor .globe-box{height:clamp(160px,54vw,315px)}
+ #monitorSwitch{flex-wrap:wrap}
+ #monitorCount{display:none}
+ #monitorSwitch button{font-size:13px;padding:7px 10px}
+ #monitorList{max-height:none}
+}
+@media(max-width:460px){
+ #monitorSwitch{gap:4px}
+ #monitorSwitch button{padding:6px 8px}
+ #monitorTV{font-size:12px}
+ #monitorFilters button{min-height:43px}
+}

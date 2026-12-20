@@ -276,6 +276,7 @@ def test_browser(docs, shots):
             page.wait_for_function("document.getElementById('focusCount').textContent.length>0")
             if fixed:
                 assert page.evaluate("!NordlLive.scenes.some(s=>s.id==='brief') && !Object.keys(NordlBrief.meta).length")
+                assert page.locator("#monitorSwitch").is_hidden() and page.locator("#monitorFeed").is_hidden()
                 assert not page.locator("#watchVideo").is_visible()
                 page.wait_for_timeout(3100)
                 assert page.locator("#worldTrail").is_visible()
@@ -344,6 +345,33 @@ def test_browser(docs, shots):
         assert "Waiting for a verified update" in page.locator("#onAir4").inner_text()
         page.close()
         print("OBS 4A allowlist, margins and unavailable fallback passed",flush=True)
+        page=browser.new_page(viewport={"width":390,"height":844})
+        page.route("**/*",route)
+        page.on("pageerror",lambda e: errors.append(str(e)))
+        page.goto(ORIGIN+"live/?scene=world&monitor=conflict")
+        page.wait_for_selector("#monitorFilters")
+        page.wait_for_function("NordlBrief.feeds['world-reports']")
+        page.evaluate("""()=>{
+          const day=new Date().toISOString().slice(0,10);
+          const f=NordlBrief.feeds["world-reports"];
+          f.data.items=["A cargo ship was attacked in the Red Sea.","A power station was attacked in Sudan."].map((title,i)=>({
+            day,title,topic:"Armed conflicts and attacks",url:"https://en.wikipedia.org/wiki/Portal:Current_events/",
+            citations:[{url:"https://example.org/"+i,publisher:"Fixture"}]}));
+          NordlWorld.display();
+        }""")
+        page.locator('#monitorFilters [data-filter="shipping"]').click()
+        assert page.locator("#focusRegion").inner_text()=="Red Sea"
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+        page.locator('#monitorFilters [data-filter="all"]').click()
+        page.locator('#monitorList button').filter(has_text="Sudan").click()
+        assert page.locator("#focusRegion").inner_text()=="Sudan"
+        page.evaluate("NordlBrief.feeds['world-reports'].data.items=[];NordlWorld.display()")
+        assert "No matching reports" in page.locator("#worldFocus").inner_text()
+        assert not page.locator("#focusLinks a").count()
+        page.locator("#allNews").click()
+        assert page.locator("#monitorFeed").is_hidden()
+        page.close()
+        print("Conflict filters, region selection, withdrawal and empty coverage passed",flush=True)
         page=browser.new_page(viewport={"width":1920,"height":1080})
         page.route("**/*",route)
         page.on("pageerror",lambda e: errors.append(str(e)))
