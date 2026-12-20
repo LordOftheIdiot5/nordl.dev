@@ -21,7 +21,7 @@
     {id: "launches", kicker: "SPACE", title: "Space launches", feeds: [], cards: ["launchCard", "launchList"]}
   ];
   const worldEnabled=webBrief || (P.get("program")||"").split(",").includes("world") || P.get("scene")==="world";
-  if (worldEnabled) LIBRARY.push({id:"world",kicker:"WORLD",title:webBrief?"World in focus":"Storm tracks",
+  if (worldEnabled&&!document.body.classList.contains("production")) LIBRARY.push({id:"world",kicker:"WORLD",title:webBrief?"World in focus":"Storm tracks",
     feeds:webBrief?["world-reports","news-desk","natural-events"]:["natural-events"],cards:["worldFocus"]});
   const network=id=>["grid","air","sea"].includes(id);
   if (webBrief) {
@@ -240,7 +240,7 @@
   let earth = null, exchangeMarks = [];
   try {
     earth = window.NordlEarth && NordlEarth.create($("earth"), Object.assign({day: "day.webp", night: "night.webp", tier, lon: 8, lat: 24, force2d: P.get("globe") === "2d"},
-      FIXED ? {scale: 0.43, x: 0.38, y: 0.54} : {scale: 0.45, x: 0.5, y: 0.5, atmosphere:true}));
+      window.NordlProgramme ? {scale:.41,x:.283,y:.51} : FIXED ? {scale: 0.43, x: 0.38, y: 0.54} : {scale: 0.45, x: 0.5, y: 0.5, atmosphere:true}));
   } catch (e) { console.error(e); earth = null; }   // the scene still shows its panels without a globe
   if (window.NordlLayers && NordlLayers.setQuality) NordlLayers.setQuality(tier);
   const globeBox = $("globeBox");
@@ -334,7 +334,7 @@
   }
   function drawEarth(now, dt) {
     if (!earth) return;
-    if(TV&&!STILL&&!paused){
+    if((TV||window.NordlProgramme)&&!STILL&&!paused){
       const t=Math.max(0,Math.min(1,(performance.now()-started)/7200));
       earth.opts.scale=.35+.10*t*t*(3-2*t);
     }
@@ -975,7 +975,7 @@
       drawOrbit(now,null);return;
     }
     const [lat, lon] = view?[view.lat,view.lon-12]:NordlLaunches.mission.at;
-    const fly=TV&&!STILL&&!paused;
+    const fly=(TV||!!window.NordlProgramme)&&!STILL&&!paused;
     if(fly){
       const progress=Math.min(1,(performance.now()-orbitEntry)/5200);
       const ease=progress*progress*(3-2*progress);
@@ -1198,6 +1198,9 @@
     band.dataset.scene=id;
     band.dataset.headline=bulletin?.url||"";
     band.dataset.title=bulletin?.title||"";
+    const focus=$("focusCopy").querySelector("strong");
+    $("worldFocus").classList.toggle("locator",id==="world"&&!!focus&&
+      focus.textContent===bulletin?.title&&!!explanation&&explanation===$("focusCopy").querySelector("span")?.textContent);
     flag.hidden=!state;
     if(band.dataset.bulletin!==state){
       band.dataset.bulletin=state;
@@ -1401,8 +1404,8 @@
     earth.lon+=delta*f;
     earth.lat+=(lat-earth.lat)*f;
     // Establish the globe before a regional close-up, including from a zoomed grid.
-    const phase=Math.min(1,(performance.now()-report.entered)/1800);
-    const target=report.q.desk&&!STILL ? .42+.68*phase*phase*(3-2*phase):.78;
+    const phase=Math.min(1,Math.max(0,(performance.now()-report.entered-350)/2800));
+    const target=report.q.desk&&!STILL ? .42+.82*phase*phase*(3-2*phase):.78;
     earth.opts.scale+=(target-earth.opts.scale)*f;
     earth.draw(now);
     globeBox.classList.toggle("locked",Math.abs(delta*(1-f))+Math.abs(earth.lat-lat)<.1);
@@ -1470,6 +1473,9 @@
     if (!touch || FIXED) return; const t = e.changedTouches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y; touch = null;
     if (Math.abs(dx) > 70 && Math.abs(dx) > 1.6 * Math.abs(dy)) manual(idx + (dx < 0 ? 1 : -1));
   }, {passive: true});
+  function productionFrame(){
+    if(OBS)window.NordlProgramme?.(SCENES[idx].id,data,meta,market,finView);
+  }
   function show(i) {
     returnToScene();
     if(TV&&$("stage").dataset.scene==="earth"&&earth)earth.opts.scale=.45;
@@ -1514,6 +1520,7 @@
     renderCrawl();
     if (s.id === "markets") run([renderMarkets]);
     if (s.id === "energy" && data.energy) run([renderEnergy, renderFinland]);
+    productionFrame();
   }
   // Keep an interactive reader in the current scene until they resume.
   if (webBrief) {
@@ -1562,6 +1569,7 @@
     }
     if (sec !== lastSec) {
       if(!FIXED&&!report&&SCENES[idx].id==="forecast")NordlSky.tick(TV,paused,STILL);
+      productionFrame();
       lastSec = sec; if (reports) updateProgramme(t); if(!report)renderDesk(); if (network(SCENES[idx].id)) NordlNetworks.refresh(); if (SCENES[idx].id==="world" && !report) NordlWorld.display(0,false,!paused); if(TV)cueLine($("stage").dataset.scene); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth"){sunText(now);overview();} }
     if (!paused && !report) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !(TV&&window.NordlVoice?.active) && !document.querySelector("dialog[open]")) show(following()); }
     const launch = SCENES[idx].id === "launches";

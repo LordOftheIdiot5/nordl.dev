@@ -149,6 +149,13 @@
       return "Connecting flights can be affected beyond the closure area. Airlines may reroute services.";
     return context[row.topic];
   }
+  // Conservative editorial families across direct posts and the index.
+  const desksTogether=[
+    ["POLITICO","POLITICO Europe","Business Insider"],
+    ["The Wall Street Journal","MarketWatch","The Times"],
+    ["France 24","RFI"],["NBC News","NBC Washington"]
+  ];
+  const family=p=>desksTogether.find(group=>group.includes(p))?.[0]||p;
   function newsroom(){
     const s=web && window.NordlBrief?.feeds["news-desk"];
     if(!s || s.status!=="ok" || !NordlBrief.meta["news-desk"]?.ok ||
@@ -173,7 +180,6 @@
       const id=[x.area,x.topic,x.decision].join("|");
       if(!groups.has(id))groups.set(id,[]);
       const members=groups.get(id);
-      const family=p=>p==="POLITICO Europe"?"POLITICO":p;
       if(!members.some(r=>family(r.publisher)===family(x.publisher)||r.url===x.url))members.push(x);
     }
     for(const [id,members] of groups){
@@ -200,7 +206,13 @@
       story.breaking=story.corroborated&&(!times.length||age(times.at(-1))<=2/60);
       story.status=story.breaking?"Breaking":story.corroborated?"Corroborated":"Reported";
     }
-    return stories.sort((a,b)=>Number(b.breaking)-Number(a.breaking)||b.indexed.localeCompare(a.indexed));
+    // A syndicated summary and an original report should yield one reading.
+    const unique=new Map();
+    for(const story of stories){
+      const key=[story.place,story.topic,story.title].join("|"),old=unique.get(key);
+      if(!old||story.corroborated||(!old.corroborated&&story.indexed<old.indexed))unique.set(key,story);
+    }
+    return [...unique.values()].sort((a,b)=>Number(b.breaking)-Number(a.breaking)||b.indexed.localeCompare(a.indexed));
   }
   const shown=new Set();
   let lastStory=-Infinity;
@@ -251,7 +263,7 @@
     return null;
   }
   function bulletin(item){
-    $("reportLabel").textContent="Breaking · "+item.topic;
+    $("reportLabel").textContent="Breaking · "+item.topic+" · "+item.citations.length+" newsrooms";
     $("reportPlace").textContent=item.title;
     NordlReports.measure($("reportPlace"),item);
     $("reportWhen").textContent=item.place+" · Regional view · "+(direct(item.citations[0])?"Posted ":"Indexed ")+utc(item.indexed);
@@ -355,7 +367,13 @@
       $("focusDate").textContent=(r.corroborated?"Corroborated reports":"Single source")+(direct(r.citations[0])?" · Posted ":" · Indexed ")+utc(r.indexed);
       const title=document.createElement("strong");title.textContent=r.title;
       const explanation=document.createElement("span");explanation.textContent=r.meaning;
-      $("focusCopy").replaceChildren(title,explanation);
+      const [lat,lon]=r.at;
+      $("wideRegion").style.setProperty("--region-x",100*(lon+180)/360+"%");
+      $("wideRegion").style.setProperty("--region-y",100*(90-lat)/180+"%");
+      const contextLabel=document.createElement("small");
+      contextLabel.className="impact-label";
+      contextLabel.textContent=/^(Civilian impact|Power outages|Transport disruption|Flooding|Wildfires)$/.test(r.topic)?"Community impact":"Why it matters";
+      $("focusCopy").replaceChildren(title,contextLabel,explanation);
       NordlReports.measure(title,r);
       for(const c of r.citations)link(links,c.publisher+" ↗",c.url);
       deskCredit(credit,r.citations);
@@ -389,9 +407,9 @@
     earth.lon+=(((lon-earth.lon)%360+540)%360-180)*(pos?f:1);
     earth.lat+=(lat-earth.lat)*f;
     const studio=document.body.classList.contains("studio");
-    const fly=studio&&!still&&pos&&!selected.path;
+    const fly=(studio||selected?.desk)&&!still&&pos&&!selected.path;
     const t=fly?Math.max(0,Math.min(1,(performance.now()-start-700)/4000)):1;
-    const zoom=fly ? .45+.58*t*t*(3-2*t):selected?.path ? .85:pos?(selected.desk ? .87:.65):.43;
+    const zoom=fly ? .45+(selected.desk ? .82:.58)*t*t*(3-2*t):selected?.path ? .85:pos?(selected.desk ? .87:.65):.43;
     earth.opts.scale+=(zoom-earth.opts.scale)*f;
     earth.draw(now);
     if(trail.parentElement!==$("globeBox")) $("globeBox").append(trail);
@@ -410,7 +428,7 @@
       const radius=earth.radius*(.135+(still?0:.014*Math.sin(performance.now()/820)));
       ctx.beginPath();ctx.arc(p.x,p.y,radius,0,Math.PI*2);
       ctx.fillStyle="#3ee4d825";ctx.fill();ctx.strokeStyle="#70f2e3be";ctx.lineWidth=k*1.5;ctx.stroke();
-      if(studio){
+      if(studio||selected.desk){
         ctx.save();
         ctx.beginPath();
         const arc=still?0:(performance.now()-start)/4600;

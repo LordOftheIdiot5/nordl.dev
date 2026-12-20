@@ -49,7 +49,12 @@ export class Desk extends DurableObject{
     super(ctx,env);
     ctx.blockConcurrencyWhile(async()=>{this.snap=await ctx.storage.get("public");});
   }
-  async refresh(additional=[]){
+  // Run the two bounded groups concurrently, each in its original
+  // request budget. Only parsed candidates cross the internal RPC.
+  async firstEdition(){
+    return (await samplePress(desks.slice(0,28),7500)).map(r=>r.value??null);
+  }
+  async refresh(candidates){
     const now=Date.now();
     if(this.busy || now-(this.snap?.at||0)<30000)return;
     this.busy=true;
@@ -67,8 +72,8 @@ export class Desk extends DurableObject{
       const checkTBM=now>=(prev?.nextTBM||0);
       // Start the publishers first. Readers can use a finished press frame
       // while slower transport feeds are pending, without re-dating those feeds.
-      const direct=samplePress(desks.slice(0,28),7500).then(async results=>{
-        for(const value of additional)results.push(value?{status:"fulfilled",value}:{status:"rejected"});
+      const direct=(async()=>{
+        const results=candidates.map(value=>value?{status:"fulfilled",value}:{status:"rejected"});
         const fingerprints=await suppressRepeats(results,prev?.fingerprints,Date.now());
         const assemble=n=>{
           const fresh=results.slice(0,n).filter(r=>r.status==="fulfilled");
@@ -77,7 +82,7 @@ export class Desk extends DurableObject{
         const frame={fingerprints,pressAt:Date.now(),press:assemble(16),international:assemble(22),globalPress:assemble(28),worldPress:assemble(desks.length)};
         if(frame.worldPress.count)this.flash=frame;
         return frame;
-      });
+      })();
       const [head,sea,wire,market,norway,air,regions,aus,fr,gb,ocean,ma,tbm,uk]=await Promise.allSettled([
         read(rss,16000000,prev?.etag).then(x=>{
           if(!x)return {desk:{...prev.desk,retrievedAt:new Date().toISOString()},etag:prev.etag};
@@ -168,8 +173,11 @@ export default {
   async scheduled(_,env){
     // Leave the Durable Object at its existing 47 maximum external fetches.
     // These 32 are bounded so a slow outlet cannot stall the normal refresh.
-    const extra=await samplePress(desks.slice(28),3500);
-    await desk(env).refresh(extra.map(result=>result.status==="fulfilled"?result.value:null));
+    const [main,extra]=await Promise.all([
+      desk(env).firstEdition().catch(()=>Array(28).fill(null)),
+      samplePress(desks.slice(28),3500)
+    ]);
+    await desk(env).refresh(main.concat(extra.map(result=>result.value??null)));
   },
   async fetch(req,env,ctx){
     const url=new URL(req.url);
@@ -179,7 +187,7 @@ export default {
     const value=await desk(env).snapshot();
     // Avoid re-caching the previous minute for another full ten seconds
     // just as a new desk frame is due. No extra upstream polling.
-    const ttl=value.pulse?3:value.at?Math.min(8,Math.max(3,Math.ceil((value.at+60000-Date.now())/1000))):10;
+    const ttl=value.pulse?3:value.pressAt?Math.min(8,Math.max(2,Math.ceil((value.pressAt+56000-Date.now())/1000))):10;
     const response=Response.json(value,{headers:{"Access-Control-Allow-Origin":"https://nordl.dev","Cache-Control":"public, max-age=0, s-maxage="+ttl,"X-Content-Type-Options":"nosniff"}});
     ctx.waitUntil(caches.default.put(req,response.clone()));
     return response;

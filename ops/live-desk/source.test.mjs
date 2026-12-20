@@ -457,3 +457,32 @@ test("Regional reports do not establish attribution, damage or confirmation",()=
     "Explosions in Kyiv yesterday","Blasts heard in Kyiv?","Blasts in Kyiv denied","Drill: explosions in Kyiv","Explosions in Kyiv during a drill","Blasts in Kyiv, reports from Moscow","Explosions reported in Kyiv, unverified"])
     assert.ok(!scan(line)?.decision,line);
 });
+
+test("4A service impacts require a complete assertion and stay attributed",()=>{
+ const [domain,,key]=desks[0],did="did:plc:"+key;
+ const read=(text,uri)=>posts({feed:[{post:{author:{handle:domain,did},
+   record:{$type:"app.bsky.feed.post",createdAt:date,text,embed:uri?{external:{uri}}:undefined},
+   indexedAt:date,uri:"at://"+did+"/app.bsky.feed.post/3klavmfcrpt26"}}]},desks[0],now)[0];
+ for(const [text,area,topic] of [
+   ["Cortes de agua potable en México.","Mexico","Civilian impact"],
+   ["Alerte : Trafic ferroviaire suspendu en France","France","Transport disruption"],
+   ["Evakuierungen wegen Hochwasser in Deutschland","Germany","Flooding"],
+   ["Wildfires force evacuations in Australia","Australia","Wildfires"],
+   ["Hospitals switch to backup power in Ukraine","Ukraine","Civilian impact"]]){
+   const row=read(text);
+   assert.equal(row?.area,area);
+   assert.equal(row?.topic,topic);
+   assert.ok(row.reportOnly&&row.why&&row.decision);
+ }
+ for(const text of ["Flooding could force evacuations in India","Rail services suspended in Italy last year",
+    "Cortes de agua potable en Chile y México","Trinkwasserversorgung unterbrochen in Deutschland?",
+    "Trafic ferroviaire suspendu en France demain","Hospitals switch to backup power in Ukraine during drill"])
+   assert.ok(!read(text)?.decision,text);
+ for(const uri of ["https://apnews.com/story","https://cnn.com.example.org/foo","https://cnn.com/foo?redirect=example.org"]){
+   const row=read("Japan closes airspace",uri);
+   assert.ok(row?.reportOnly&&row.decision);
+   assert.ok(!JSON.stringify(combine([[row]])).includes(uri));
+ }
+ assert.ok(!read("Japan closes airspace","https://www.cnn.com/article").reportOnly);
+ assert.ok(news(feed(item("Japan closes airspace - AFP")),now).items[0].reportOnly);
+});

@@ -321,6 +321,29 @@ def test_browser(docs, shots):
                 assert page.locator("#stage").get_attribute("data-scene")=="earth"
             page.close()
             print("World",w,"passed",flush=True)
+        page=browser.new_page(viewport={"width":1920,"height":1080})
+        requests=[]
+        page.on("pageerror",lambda e: errors.append(str(e)))
+        page.on("request",lambda req: requests.append(req.url))
+        page.route("**/*",route)
+        page.goto(ORIGIN+"live/?obs=1&production=1&program=world,earth&motion=0")
+        page.wait_for_function("window.NordlLive && NordlLive.data.econ && NordlLive.data.fingrid2")
+        assert page.evaluate("NordlLive.scenes.map(s=>s.id)")==["earth","energy","markets","commodities","launches"]
+        for i in range(5):
+            page.evaluate("i=>NordlLive.show(i)",i)
+            page.wait_for_timeout(300)
+            assert page.locator("#onAir4").is_visible()
+            assert not page.locator("#onAir4").get_by_text("Data check").count()
+            assert page.evaluate("""[...document.querySelectorAll('#onAir4 *')].every(e=>{
+              const r=e.getBoundingClientRect();
+              return r.x>=96&&r.y>=54&&r.right<=1824&&r.bottom<=1026&&e.scrollWidth<=e.clientWidth+1;
+            })""")
+        assert not any("nordl-live-desk" in url or "youtube" in url for url in requests)
+        assert page.evaluate("!Object.keys(NordlBrief.meta).length && !document.querySelector('iframe')")
+        page.evaluate("()=>{delete NordlLive.data.econ;NordlLive.show(3)}")
+        assert "Waiting for a verified update" in page.locator("#onAir4").inner_text()
+        page.close()
+        print("OBS 4A allowlist, margins and unavailable fallback passed",flush=True)
         page=browser.new_page(viewport={"width":1360,"height":860})
         page.route("**/*",route)
         page.on("pageerror",lambda error:errors.append(str(error)))
@@ -346,6 +369,12 @@ def test_browser(docs, shots):
           }
           const directA={...one,publisher:'Axios',url:'https://bsky.app/profile/axios.com/post/3klavmfcrpt26'};
           const directB={...one,publisher:'Semafor',url:'https://bsky.app/profile/semafor.com/post/3klavmfcrpt27'};
+          const relatedA={...directA,publisher:'France 24',url:'https://bsky.app/profile/france24.com/post/3klavmfcrpt26'};
+          const relatedB={...directB,publisher:'RFI',url:'https://bsky.app/profile/rfi.fr/post/3klavmfcrpt27'};
+          desk.data.items=[relatedA,relatedB];
+          if(check()||NordlWorld.newsroom().length!==1)throw Error('same newsroom group');
+          desk.data.items=[directA,{...directB,reportOnly:true,summary:one.decision,decision:''}];
+          if(check()||NordlWorld.newsroom().length!==1)throw Error('syndication');
           desk.data.items=[directA,directB];
           if(!check()||NordlWorld.nextBulletin())throw Error('stale direct pair took over');
           desk.data.items=[directA,{...directB,indexed:iso(1)}];
