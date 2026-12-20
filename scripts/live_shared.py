@@ -399,6 +399,38 @@ def missions(body, now):
     return list(items.values())[:24], now
 
 
+NASA_INDEX = "https://www.nasa.gov/news-release/"
+
+
+def nasa_latest(fetch, now):
+    """The ten-item general RSS window can roll past the latest press release."""
+    page = fetch(NASA_INDEX)
+    listing = page.split('id="hds-content-items"', 1)[1]
+    match = re.search(r'<a href="(https://www\.nasa\.gov/news-release/[a-z0-9-]+/)" class="hds-content-item-heading">', listing)
+    if not match:
+        raise ValueError("missing NASA heading")
+    url = match[1]
+    head = fetch(url).split("</head>", 1)[0]
+    if re.findall(r'<link rel="canonical" href="([^"]+)"', head) != [url]:
+        raise ValueError("NASA release identity")
+    title, = re.findall(r'<meta property="og:title" content="([^"]+)"', head)
+    published, = re.findall(r'<meta name="parsely-pub-date" content="([^"]+)"', head)
+    observed = datetime.fromisoformat(published.replace("Z", "+00:00"))
+    rows = [dict(title=clean(unescape(title).removesuffix(" - NASA"), 240),
+                 url=url, published=utc(observed))]
+    validate("space-releases", rows, now)
+    return rows, observed
+
+
+def same_minute_update(old, new):
+    """Preserve UK seconds only for an otherwise identical, minute-rounded list."""
+    before, after = old["data"]["items"], new["data"]["items"]
+    t, u = before[0]["updated"], after[0]["updated"]
+    return (t == old["observedAt"] and u == new["observedAt"] and
+            u.endswith(":00Z") and t[:16] == u[:16] and t > u and
+            before[0] == dict(after[0], updated=t) and before[1:] == after[1:])
+
+
 def releases(body, now, host):
     entries = {}
     for item in xml(body).findall("./channel/item")[:50]:

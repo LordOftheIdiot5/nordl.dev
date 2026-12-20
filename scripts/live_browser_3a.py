@@ -18,7 +18,9 @@ ORIGIN = "https://nordl.dev/"
 URLS = ([ORIGIN + "data/live/" + n + ".json" for n in ("earthquakes","natural-events","space-weather","satellites")] +
         ["https://energy.nordl.dev/data/" + n + ".json" for n in ("fingrid-v1","fingrid-v2","energy")] +
         ["https://stocks.nordl.dev/data/" + n + ".json" for n in ("economic-feeds","cboe-eod-closes-v1","listing-coverage-v1")] +
-        ["https://energy.nordl.dev/data/us-grid-v1.json"])
+        ["https://energy.nordl.dev/data/us-grid-v1.json","https://energy.nordl.dev/data/economics-v1.json",
+         "https://stocks.nordl.dev/data/company-economic-segments-v1.json",
+         "https://energy.nordl.dev/data/economic-reference-v1.json"])
 
 
 SHARED = {k:ORIGIN+"data/live/"+k+".json" for k in live_shared.SOURCES}
@@ -70,13 +72,22 @@ def test_browser(docs, shots):
                 }""")
             fixed = width == 1920
             page.goto(ORIGIN+"live/?motion=0&scene=earth"+("&obs=1" if fixed else ""))
-            page.wait_for_function("window.NordlLive && Object.keys(NordlLive.meta).length===(document.body.classList.contains('obs')?6:7) && Object.keys(NordlLayers.meta).length===4",timeout=15000)
+            page.wait_for_function("window.NordlLive && Object.keys(NordlLive.meta).length===(document.body.classList.contains('obs')?6:9) && Object.keys(NordlLayers.meta).length===4",timeout=15000)
             assert page.evaluate("Object.values({...NordlLive.meta,...NordlLayers.meta}).every(m=>m.ok)"), page.evaluate("NordlLive.meta")
             assert page.evaluate("NordlLive.status().every(s=>s.cards.every(id=>document.getElementById(id)))")
             scenes = ["earth","energy","markets","commodities","launches"]
             if not fixed:
                 page.wait_for_function("Object.keys(NordlBrief.meta).length===NordlBrief.names.length")
                 assert page.locator("#calendarButton").get_attribute("hidden") is None
+                page.locator("#sections [data-group=Energy]").click()
+                page.locator("#dots button[aria-label='Industry benchmarks']").click()
+                assert page.locator(".indPlot svg").is_visible()
+                assert page.locator(".indPick button").count()>=2
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+                page.locator(".indPick button").nth(1).click()
+                assert page.locator(".indPick button").nth(1).get_attribute("aria-pressed")=="true"
+                assert page.evaluate("NordlLive.data.econ.series.some(s=>s.key==='eia:RBRTE')")
+                page.evaluate("scrollTo(0,0)")
                 page.locator("#sections [data-group=World]").click()
                 page.locator("#dots button").last.click()
                 assert page.locator("#stage").get_attribute("data-scene")=="brief"
@@ -113,8 +124,16 @@ def test_browser(docs, shots):
                         sectors = page.locator("#sectorList li")
                         assert sectors.count() > 0 and sectors.first.is_visible()
                         assert sectors.evaluate_all("rows=>rows.every(x=>x.scrollWidth<=x.clientWidth+1 && x.querySelector('b').textContent.endsWith('%'))")
-                    assert page.evaluate("""()=>{const c=NordlLive.data.cboe;return document.getElementById('mHero').innerText.includes(
-                      c.coverage.withChange+" of "+c.rows.length)}""")
+                    # Compare only the part of the venue sample that still
+                    # has an exact listing and exchange identity.
+                    assert page.evaluate("""()=>{
+                      const {cboe:c,listings}=NordlLive.data;
+                      const paired=c.rows.filter(r=>r.previous&&Number.isFinite(r.changePct));
+                      const identified=paired.filter(r=>listings.records.some(l=>
+                        l.id===r.listingId&&(!l.mic||l.mic===r.mic)));
+                      return paired.length===c.coverage.withChange&&identified.length>0&&
+                        document.getElementById('mHero').innerText.includes(identified.length+" of "+c.rows.length);
+                    }""")
                     if not fixed:
                         page.locator("#mHero .lv-data").click()
                         page.locator("dialog[open]").get_by_text("Broadcast", exact=True).first.wait_for(timeout=4000)

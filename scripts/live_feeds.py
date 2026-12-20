@@ -607,8 +607,17 @@ def shared_collector(name):
 
     def collect(retrieved, fetch=fetch_shared):
         try:
-            rows, observed = shared.parse(name, fetch(url), retrieved)
-            return {"records":section(source, url, retrieved, observed, {"items":rows})}
+            body = fetch(url)
+            used = url
+            if name == "space-releases":
+                rows, observed = shared.releases(body, retrieved, "www.nasa.gov")
+                if not rows and shared.xml(body).findall("./channel/item"):
+                    rows, observed = shared.nasa_latest(fetch, retrieved)
+                    used = shared.NASA_INDEX
+                shared.validate(name, rows, retrieved)
+            else:
+                rows, observed = shared.parse(name, body, retrieved)
+            return {"records":section(source, used, retrieved, observed, {"items":rows})}
         except urllib.error.HTTPError as exc:
             return {"records":{"status":"unavailable","source":{"name":source,"url":url},
                                "error":"HTTP %d" % exc.code}}
@@ -640,6 +649,8 @@ def validate_shared(name, doc):
         if set(s)-{"data","source","retrievedAt","observedAt","status","error"}:
             raise ValueError()
         checked=parse_time(s["retrievedAt"])
+        if name == "space-releases" and s["source"].get("url") == shared.NASA_INDEX:
+            url = shared.NASA_INDEX
         if (s["source"]!={"name":source,"url":url} or set(s["data"])!={"items"} or
                 checked>parse_time(doc["retrievedAt"]) or
                 (s["observedAt"] and parse_time(s["observedAt"])>checked+timedelta(minutes=5))):
@@ -820,6 +831,9 @@ def run(out_dir, only=None, force=False, now=None, collectors=COLLECTORS):
             def latest(s):
                 rows=s["data"]["items"]
                 return s["observedAt"] or max((row.get("day","") for row in rows),default="")
+            if name == "uk-diplomacy" and shared.same_minute_update(old, new):
+                new["observedAt"] = old["observedAt"]
+                new["data"] = old["data"]
             if latest(new)<latest(old):
                 fresh={"records":{"status":"unavailable","error":"Source timestamp regressed"}}
         if all((fresh.get(k) or {}).get("status") != "ok" for k in SECTIONS[name]):

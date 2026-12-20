@@ -29,6 +29,7 @@
       LIBRARY.push({id,title,kicker:"MAP",feeds:[feed],cards:["netStat","netRows"]});
     }
     LIBRARY.find(s=>s.id==="launches").feeds.push("launch-schedule","launch-plans");
+    LIBRARY.push({id:"industry",kicker:"INDUSTRY",title:"Industry benchmarks",feeds:["industry","segments"],cards:["industryBoard"]});
     LIBRARY.push({id:"brief", kicker:"WORLD", title:"World brief",
       feeds:webBrief.names.filter(n=>!n.startsWith("launch-") && !["oslo-flights","baltic-ships"].includes(n)),
       cards:["worldWire","worldFx","worldInflation","worldWeather","worldVolume"]});
@@ -46,7 +47,7 @@
   if (STILL) document.body.classList.add("still");
   const E = "https://energy.nordl.dev/data/", S = "https://stocks.nordl.dev/data/";
   const FEEDS = {energy: E + "energy.json", fingrid: E + "fingrid-v1.json", fingrid2: E + "fingrid-v2.json", econ: S + "economic-feeds.json", cboe: S + "cboe-eod-closes-v1.json", listings: S + "listing-coverage-v1.json"};
-  if(webBrief)FEEDS.usgrid=E+"us-grid-v1.json";
+  if(webBrief)Object.assign(FEEDS,{usgrid:E+"us-grid-v1.json",industry:E+"economics-v1.json",segments:S+"company-economic-segments-v1.json"});
   const data = {}, meta = {};
   const stamp = t => typeof t === "string" && /(?:Z|[+-]\d\d:\d\d)$/.test(t) &&
     Number.isFinite(Date.parse(t)) && Date.parse(t) <= Date.now() + 60000;
@@ -91,7 +92,22 @@
   function unavailable(node, what) { node.innerHTML = '<h2>' + esc(what) + '</h2><p class="muted">Unavailable right now. The source did not load; nothing is shown in its place.</p>'; }
 
   /* ---------- data ---------- */
-  function validateFeed(k, next) {
+  function validateFeed(k, next, prior=data[k]) {
+    if(k==="industry"){
+      if(!stamp(next.generated_at)||Date.parse(next.generated_at)<Date.parse(data.industry?.generated_at))throw Error("Invalid industry timestamp");
+      const models=NordlIndustry.models(next);
+      for(const row of models){
+        const prior=data.industry?.overview.models.find(m=>m.model_id===row.id);
+        if(row.l.period<prior?.latest?.period)throw Error("Regressed industry period");
+      }
+      return;
+    }
+    if(k==="segments"){
+      if(next.schema!=="nordl.stockwatch.company-economic-segments.v1"||!dayKey(next.generated)||
+        next.generated<data.segments?.generated||!next.companies||Array.isArray(next.companies))
+        throw Error("Invalid company mappings");
+      return;
+    }
     if(k==="usgrid"){
       const day=Date.parse(next.date+"T00:00:00Z");
       const codes=new Set(["CISO","ERCO","NYIS","PJM","ISNE","MISO","SWPP"]);
@@ -113,7 +129,7 @@
       return;
     }
     const time = k === "fingrid2" ? "knownAt" : "generated";
-    if (!stamp(next?.[time]) || Date.parse(next[time]) < Date.parse(data[k]?.[time]))
+    if (!stamp(next?.[time]) || Date.parse(next[time]) < Date.parse(prior?.[time]))
       throw Error("Invalid or regressed snapshot");
     if (k === "listings") {
       if (!Array.isArray(next.records) || !next.records.length ||
@@ -129,7 +145,7 @@
       if (!Array.isArray(next.series) || next.sources?.eia?.status !== "ok") throw Error("Missing EIA update");
       for (const [key] of COMMOD) {
         const matches = next.series.filter(s => s?.key === key);
-        const series = matches[0], before = data.econ?.series.find(s => s.key === key);
+        const series = matches[0], before = prior?.series.find(s => s.key === key);
         if (matches.length !== 1 || !dayKey(series.period) || !fin(series.value) || !series.unit ||
             series.period < before?.period || (before && series.unit !== before.unit) ||
             !Array.isArray(series.history) || !series.history.some(x => x?.date === series.period && x.value === series.value) ||
@@ -144,6 +160,26 @@
   async function load(k) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 30000);
     try {
+      if(k==="econ"&&webBrief){
+        const results=await Promise.allSettled([FEEDS.econ,E+"economic-reference-v1.json"].map(async(url,i)=>{
+          const response=await fetch(url,{cache:"no-cache",signal:ctl.signal});
+          if(!response.ok)throw Error("Unavailable EIA view");
+          let doc=await response.json();
+          if(i)doc={...NordlIndustry.fuel(doc),sources:{eia:{status:"ok"}}};
+          validateFeed("econ",doc,null);
+          for(const [key] of COMMOD){
+            const unit=key==="eia:RNGWHHD"?"USD/MMBtu":key==="eia:RBRTE"||key==="eia:RWTC"?"USD/barrel":"USD/gallon";
+            if(doc.series.find(row=>row.key===key).unit!==unit)throw Error("EIA unit mismatch");
+          }
+          return doc;
+        }));
+        const current=NordlIndustry.reconcile(results[0].value,results[1].value,data.econ);
+        if(!current)throw Error("No valid EIA view");
+        const carried=current.series.some(row=>data.econ?.series.includes(row));
+        data.econ=current;
+        meta.econ={ok:!carried,at:new Date()};
+        return;
+      }
       const r = await fetch(FEEDS[k], {cache: "no-cache", signal: ctl.signal});
       if (!r.ok) throw new Error("HTTP " + r.status);
       const next = await r.json();
@@ -155,7 +191,7 @@
     finally { clearTimeout(timer); }
   }
   // Each feed renders as soon as it arrives; a slow or failed feed holds up nothing else.
-  const RENDERS = {usgrid:()=>[], energy: () => [renderEnergy], fingrid: () => [renderFinland], fingrid2: () => [renderFinland],
+  const RENDERS = {industry:()=>[renderIndustry],segments:()=>[renderIndustry],usgrid:()=>[], energy: () => [renderEnergy], fingrid: () => [renderFinland], fingrid2: () => [renderFinland],
     econ: () => [renderCommodities], cboe: () => [renderMarkets, renderEarthPanel], listings: () => [renderMarkets, renderEarthPanel]};
   let crawlTimer = 0, lastRefresh = 0, pending;
   function crawlSoon() { clearTimeout(crawlTimer); crawlTimer = setTimeout(() => { try { renderCrawl(); } catch (e) { console.error(e); } }, 400); }
@@ -689,6 +725,7 @@
         m.companies.filter(c => c.changePct > 0).length + " of " + m.companies.length +
         " comparable listings rose · Cboe Europe · " + m.date;
     }
+    if (name === "industry") lead=NordlIndustry.story()?.line||"Industry benchmarks · Nordl Energy";
     if (name === "commodities") {
       const s = data.econ?.series?.find(x => x.key === COMMOD[0][0]);
       if (s && fin(s.value)) lead = (!meta.econ.ok?"Retained · ":Date.now()-Date.parse(s.period)>72*36e5?"Last available · ":"") + "Brent crude " + fmt(s.value,2) + " " + s.unit + " · EIA " + s.period;
@@ -907,7 +944,7 @@
   let idx = PIN >= 0 ? PIN : defaultWorld ? SCENES.findIndex(s=>s.id==="world") : 0, paused = PIN >= 0, started = performance.now(), pausedAt = 0;
   const dots = $("dots");
   // Keep the existing scene IDs, deep links, keyboard controls and custom playlists.
-  const groups=[["World","earth","world","air","sea","brief"],["Markets","markets"],["Energy","energy","grid","commodities"],["Space","launches"]];
+  const groups=[["World","earth","world","air","sea","brief"],["Markets","markets"],["Energy","energy","grid","commodities","industry"],["Space","launches"]];
   const TV=webBrief && P.get("tv")==="1"&&!P.has("program")&&!P.has("scene");
   const grouped=webBrief&&!P.has("program")&&!TV;
   const sceneIndex=id=>SCENES.findIndex(s=>s.id===id);
@@ -979,9 +1016,18 @@
     $("shipCount").onclick=()=>manual(sceneIndex("sea"));
     for(const b of $("glance").querySelectorAll("button"))b.onclick=()=>manual(sceneIndex(b.dataset.to));
   }
-  const rundown=["world","earth","markets","grid","sea","launches","energy","air","commodities"];
-  const tvOrder=["world","earth","grid","markets","sea","world","launches","air"];
-  let tvPos=0;
+  const rundown=["world","earth","markets","grid","sea","launches","energy","air","commodities","industry"];
+  const tvOrder=["world","earth","grid","markets","sea","world","launches","air","industry"];
+  let tvPos=0, deferredIndustry=false;
+  function renderIndustry(advance=false){
+    if(TV&&$("stage").dataset.scene==="industry"&&window.NordlVoice?.active){
+      deferredIndustry=true;
+      return;
+    }
+    deferredIndustry=false;
+    NordlIndustry.display({data,meta,area,esc,advance,pause:()=>{if(!paused)$("pause").click();}});
+    if($("stage").dataset.scene==="industry")headline();
+  }
   function cueLine(id){
     const band=$("tvBand"),flag=$("tvFlag");
     // Hold the lower third through speech and its short tail. A correction or
@@ -1069,6 +1115,13 @@
     }else if(!front&&id==="world"){
       meta.briefing=worldWhy!==undefined;
       voice=meta.briefing?line+(worldWhy?" "+worldWhy:""):"";
+    }else if(!front&&id==="industry"){
+      if(deferredIndustry)renderIndustry();
+      const story=NordlIndustry.story();
+      voice=story?.voice||"";
+      line=story?.line||"Waiting for complete benchmarks";
+      explanation=story?.why||"";
+      meta.key=story?.key;
     }else if(!front&&id==="markets"){
       const m=market();
       voice="";
@@ -1172,7 +1225,7 @@
     if (SCENES.length>1 && SCENES[next].id==="brief") next=(next+1)%SCENES.length;
     return next;
   }
-  const labels = {grid:"Grid",air:"Air",sea:"Ships",world:"News",earth:"Earth", energy:"Power", markets:"Stocks", commodities:"Fuels", launches:"Space", brief:"Brief"};
+  const labels = {industry:"Industry",grid:"Grid",air:"Air",sea:"Ships",world:"News",earth:"Earth", energy:"Power", markets:"Stocks", commodities:"Fuels", launches:"Space", brief:"Brief"};
   dots.innerHTML = SCENES.map((s, k) => '<li title="' + s.title + '" data-k="' + k + '"><i></i>' + (FIXED ? "" : '<button type="button" aria-label="' + s.title + '">' + labels[s.id] + '</button>') + '</li>').join("");
   // Ordinary pages: a tap on a scene bar, a swipe or the controls changes scene and pauses the rotation, so a
   // reader is not moved on mid-scroll. OBS output has no controls and keeps rotating.
@@ -1339,6 +1392,7 @@
       NordlWorld.enter(earth,!paused,()=>{ if (!paused) $("pause").click(); });
       sizeGlobe();
     }
+    if(s.id==="industry")renderIndustry(TV);
     tvCue(s.id);
     renderCrawl();
     if (s.id === "markets") run([renderMarkets]);
@@ -1349,6 +1403,7 @@
     const hold = () => { if (!paused) $("pause").click(); };
     $("calendarButton").addEventListener("click",hold);
     $("scene-brief").addEventListener("focusin",hold);
+    $("scene-industry").addEventListener("focusin",hold);
     $("scene-world").addEventListener("focusin",hold);
     document.querySelector(".network").addEventListener("focusin",hold);
     window.addEventListener("scroll",()=>{ if (scrollY>45) hold(); },{passive:true});

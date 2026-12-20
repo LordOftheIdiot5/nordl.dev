@@ -332,6 +332,33 @@ class SharedFeeds(unittest.TestCase):
                 self.assertEqual(section["retrievedAt"],good["retrievedAt"])
                 self.assertEqual(section["data"],good["data"])
 
+    def test_nasa_rollover_verifies_release_and_publication_time(self):
+        src = lf.shared.SOURCES["space-releases"][1]
+        idx = lf.shared.NASA_INDEX
+        url = idx + "mission-update/"
+        docs = {src: '<rss><channel><item><link>https://www.nasa.gov/article/example/</link></item></channel></rss>',
+                idx: f'<div id="hds-content-items"><a href="{url}" class="hds-content-item-heading">',
+                url: f'<link rel="canonical" href="{url}"><meta property="og:title" content="Update - NASA">'
+                     '<meta name="parsely-pub-date" content="2026-12-10T12:00:00Z">'}
+        def run():
+            return lf.COLLECTORS["space-releases"](NOW, fetch=docs.__getitem__)["records"]
+        self.assertEqual(run()["observedAt"], "2026-12-10T12:00:00Z")
+        self.assertEqual(run()["source"]["url"], idx)
+        good = docs[url]
+        for bad in (good.replace("2026", "2099"), good.replace(url, idx), good.replace("pub-date","updated")):
+            docs[url] = bad
+            self.assertEqual(run()["status"], "unavailable")
+
+    def test_uk_seconds_retained_only_for_identical_minute_rounded_feed(self):
+        def sample(t, title="Update"):
+            return {"observedAt":t, "data":{"items":[dict(updated=t, title=title, url="same")]}}
+        old = sample("2026-12-10T18:12:35Z")
+        match = lf.shared.same_minute_update
+        self.assertTrue(match(old, sample("2026-12-10T18:12:00Z")))
+        for other in (sample("2026-12-10T18:11:00Z"),sample("2026-12-10T18:12:01Z"),
+                      sample("2026-12-10T18:12:00Z","Changed")):
+            self.assertFalse(match(old,other))
+
     def test_rejects_future_and_untrusted_links(self):
         url=lf.shared.SOURCES["space-releases"][1]
         sample=shared_samples()[url]
