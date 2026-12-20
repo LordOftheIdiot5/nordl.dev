@@ -4,6 +4,13 @@
  "archive": "https://nordl.dev/intelligence/archive/",
  "daily": [
   {
+   "edition": "2026-12-20",
+   "kind": "daily",
+   "date": "2026-12-20",
+   "html": "https://nordl.dev/intelligence/archive/2026-12-20/",
+   "pdf": "https://nordl.dev/intelligence/archive/2026-12-20/briefing.pdf"
+  },
+  {
    "edition": "2026-12-19",
    "kind": "daily",
    "date": "2026-12-19",
