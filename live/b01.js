@@ -1209,7 +1209,7 @@
     band.dataset.headline=bulletin?.url||"";
     band.dataset.title=bulletin?.title||"";
     const focus=$("focusCopy").querySelector("strong");
-    $("worldFocus").classList.toggle("locator",id==="world"&&!!focus&&
+    $("worldFocus").classList.toggle("locator",id==="world"&&!!focus&&$("focusRegion").textContent===bulletin?.place&&
       focus.textContent===bulletin?.title&&!!explanation&&explanation===$("focusCopy").querySelector("span")?.textContent);
     flag.hidden=!state;
     if(band.dataset.bulletin!==state){

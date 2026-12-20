@@ -110,7 +110,14 @@
     const at=item?.desk||item?.priority?NordlWorld.locationFor(item.place):null;
     const active=!!at&&!!why&&!item.notice&&!!item.citations?.length;
     box.hidden=!active;
-    if(!active){delete box.dataset.source;return;}
+    if(!active){
+      if(box.dataset.source){
+        delete box.dataset.source;delete box.dataset.place;
+        box.removeAttribute("style");box.removeAttribute("aria-label");box.removeAttribute("title");
+        box.querySelector("img").onload=null;
+      }
+      return;
+    }
     const [lat,lon]=at;
     const image=box.querySelector("img");
     if(!image.hasAttribute("src"))image.src="day.webp";
@@ -127,8 +134,11 @@
     const key=JSON.stringify([item.place,item.topic,item.title,item.status]);
     if(mapped.has(key))return;
     const record=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      const large=box.id==="newsLocator"&&$("focusRegion").textContent===item.place&&
+        document.querySelector("#scene-world.on #worldFocus.locator #wideRegion div");
+      const map=large&&large.offsetWidth?large:box;
       if(mapped.has(key)||box.hidden||box.dataset.source!==item.url||box.dataset.place!==item.place||
-         !image.complete||!image.naturalWidth||!visible(box,"")||!visible(title,item.title)||!visible(detail,why))return;
+         !image.complete||!image.naturalWidth||!visible(map,"")||!visible(title,item.title)||!visible(detail,why))return;
       const t=Date.now(),seconds=Math.ceil((t-start)/1000);
       if(seconds<0)return;
       const entry=document.createElement("li"),link=document.createElement("a");
@@ -232,7 +242,7 @@
     const front=priority(news,paused);
     link.classList.toggle("deskFlash",!!front&&!document.body.classList.contains("studio"));
     link.hidden=!news.length;
-    if (!news.length) {link.removeAttribute("href");revision=null;return;}
+    if (!news.length) {locate($("webLocator"),null);link.removeAttribute("href");revision=null;return;}
     // Let fresh reports lead immediately instead of waiting an entire rotation.
     const free=!paused && !link.matches(":hover,:focus");
     const lead=news[0].priority?news[0].source+news[0].url:"";
