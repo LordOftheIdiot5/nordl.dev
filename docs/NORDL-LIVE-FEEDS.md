@@ -481,3 +481,18 @@ for isolated checks. Verify with a real local voice and measure speech end
 before changing scenes. Browser callback latency, encoded A/V timing and
 physical speaker output are different measurements. This release adds no
 external broadcast permission, encoder service or change to the fixed preset.
+
+## Part 4A — international desk and production browser source
+
+The sixty existing newsroom identities run in two concurrent groups of 28 and 32. Each group uses its previous timeout and request budget. A failed group cannot provide evidence. The Desk exposes the new press frame before transport and market requests finish. The edge TTL shortens near the next press frame. The minute trigger and the player's 15-second polling remain unchanged. No new provider, credentials, persisted article or schedule.
+
+Cross-check the same action, topic and region. Known related outlets count once. Reposts, attributed wire headlines and direct posts carrying another domain's link cannot provide the second vote. This heuristic does not establish independent eyewitness verification. A reported disruption is never a confirmed cause. English, French, Spanish and German templates for water, hospital power, fire and flood evacuations and rail closures remain attributed. The country circle shows context only. Source links are for review. Session timing uses the original direct post and a visible explanation. An index timestamp, an alert link or a fixture does not establish publication latency.
+
+The [optional OBS view](https://nordl.dev/live/?obs=1&production=1) uses the existing fixed stage and rotation. In an OBS Browser Source set width 1920, height 1080 and custom frame rate 30 if required. The 96 × 54 px graphics margins are checked on all five scenes. The older [?obs=1](https://nordl.dev/live/?obs=1) remains available. Use a private recording to check motion and readability before any broadcast.
+
+- Earth shows calculated solar position over historical NASA imagery. Space uses editorial NASA mission facts with the plan review date or launch archive date.
+- Finland compares simultaneous Fingrid readings. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) applies to the [source](https://data.fingrid.fi/en/). Nordl converts MW to GW and computes generation divided by consumption.
+- Markets uses dated Cboe Europe CEUX end-of-day aggregates. Each comparison uses the previous available observation. Oil shows dated public US EIA spot prices independently.
+- No external player, web-only newsroom reports, narration, user controls, interactive widgets, position tracks or rolling ticker in this production layer. No streaming destinations are connected. This implementation does not grant downstream rights or authorize transmission.
+
+Design references include [Reuters standards](https://reutersagency.com/about/standards-values/), [AP reporting principles](https://www.ap.org/about/news-values-and-principles/telling-the-story/), [broadcast hierarchy](https://www.newscaststudio.com/2019/07/17/bbc-news-rebrand-broadcast-design-2019/), [EBU R95](https://tech.ebu.ch/publications/r095) and [OBS Browser Source](https://obsproject.com/kb/Browser-Source).

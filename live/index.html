@@ -7,10 +7,10 @@
 <title>Nordl Live · World news, Earth, energy and space launches</title>
 <meta name="description" content="Watch Nordl Live for international reporting, launch plans and Earth (earthquakes, natural events, space weather, station orbits), energy, markets, commodities and space launches from Nordl's published data, with source, time and freshness on every number.">
 <link rel="stylesheet" href="/kit/v2/nordl-kit.css?v=2.1">
-<link rel="stylesheet" href="live.css?v=3z">
+<link rel="stylesheet" href="live.css?v=4a">
 <!--nordl-menu-css--><link rel="stylesheet" href="/kit/v1/site-menu.css?v=m1"><!--/nordl-menu-css--></head>
 <body>
-<script>(function(){var q=new URLSearchParams(location.search);var m=(q.get("obs")==="1"||q.get("layout")==="fixed")?"fixed":"fluid";document.documentElement.dataset.layout=m;document.body.dataset.layout=m;if(q.get("obs")==="1")document.body.classList.add("obs");})();</script><!--nordl-menu--><details class="nsm-menu nsm-live"><summary>Menu</summary><div class="nsm-panel"><nav class="nsm-nav" aria-label="Nordl menu"><div class="nk-side-group"><p class="nk-side-title">Overview</p><a href="/#today">Today</a><a href="/#leads">Research leads</a><a href="/intelligence/">Daily intelligence</a><a href="/intelligence/archive/">Briefing archive &amp; PDFs</a><a href="/intelligence-map/">Intelligence map</a></div>
+<script>(function(){var q=new URLSearchParams(location.search);var m=(q.get("obs")==="1"||q.get("layout")==="fixed")?"fixed":"fluid";document.documentElement.dataset.layout=m;document.body.dataset.layout=m;if(q.get("obs")==="1"){document.body.classList.add("obs");if(q.get("production")==="1")document.body.classList.add("production");}})();</script><!--nordl-menu--><details class="nsm-menu nsm-live"><summary>Menu</summary><div class="nsm-panel"><nav class="nsm-nav" aria-label="Nordl menu"><div class="nk-side-group"><p class="nk-side-title">Overview</p><a href="/#today">Today</a><a href="/#leads">Research leads</a><a href="/intelligence/">Daily intelligence</a><a href="/intelligence/archive/">Briefing archive &amp; PDFs</a><a href="/intelligence-map/">Intelligence map</a></div>
         <div class="nk-side-group"><p class="nk-side-title">Platforms</p>
           <a href="https://stocks.nordl.dev/"><span class="nk-dot" style="background:var(--nk-stocks)"></span>Stockwatch</a>
           <a href="https://energy.nordl.dev/"><span class="nk-dot" style="background:var(--nk-energy)"></span>Energy</a>
@@ -182,6 +182,7 @@
       <div class="focus-line"><span id="focusTopic">World in focus</span><span id="focusCount"></span></div>
       <h2 id="focusRegion">Around the world</h2>
       <div id="focusDate">Checking reports…</div>
+      <div id="wideRegion" aria-hidden="true"><div></div><small>Regional context · NASA Blue Marble</small></div>
       <p id="focusCopy"></p>
       <div id="focusLinks"></div>
       <div id="focusCredit"></div>
@@ -296,7 +297,7 @@
     </p>
     <a id="videoOriginal" target="_blank" rel="noopener noreferrer" hidden>Open on YouTube ↗</a>
   </dialog>
-<script src="world.js?v=3z"></script>
+<script src="world.js?v=4a"></script>
 <script src="north.js?v=3h"></script>
 <script src="map-reference.js?v=3m"></script>
 <script src="harbours.js?v=3o"></script>
@@ -305,6 +306,7 @@
 <script src="networks.js?v=3t"></script>
 <script src="desk-views.js?v=3z"></script>
 <script src="industry.js?v=3w"></script>
-<script src="b01.js?v=3z"></script>
+<script src="production.js?v=4a"></script>
+<script src="b01.js?v=4a"></script>
 </body>
 </html>

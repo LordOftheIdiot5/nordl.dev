@@ -43,7 +43,40 @@ const districts=new Map([
   ["Yemen",["Yemen","Sanaa"]],["Sudan",["Sudan","Khartoum"]],
   ["Pakistan",["Pakistan","Islamabad"]],["Iraq",["Iraq","Baghdad"]]
 ]);
+// Only complete, affirmative sentences. A country identifies the region,
+// never an evacuation perimeter or the location of an individual incident.
+const impactAreas=new Map(Object.entries({
+ Spain:"Spain",España:"Spain",Espagne:"Spain",Spanien:"Spain",France:"France",Francia:"France",Frankreich:"France",
+ Germany:"Germany",Alemania:"Germany",Allemagne:"Germany",Deutschland:"Germany",Portugal:"Portugal",
+ Italy:"Italy",Italia:"Italy",Italie:"Italy",Italien:"Italy",Greece:"Greece",Grecia:"Greece",Grèce:"Greece",
+ Ukraine:"Ukraine",Ucrania:"Ukraine",Mexico:"Mexico",México:"Mexico",Chile:"Chile",Argentina:"Argentina",
+ Brazil:"Brazil",Brasil:"Brazil",Colombia:"Colombia",Japan:"Japan",Japón:"Japan",Japon:"Japan",
+ India:"India",Pakistan:"Pakistan",Indonesia:"Indonesia",Canada:"Canada",Australia:"Australia",
+ Nigeria:"Nigeria",Sudan:"Sudan",Bangladesh:"Bangladesh",Philippines:"Philippines",Vietnam:"Vietnam",
+ Lebanon:"Lebanon",Gaza:"Gaza",Israel:"Israel",Iran:"Iran",Syria:"Syria",Turkey:"Turkey",Taiwan:"Taiwan"
+}));
+const impacts=[
+ [/^(?:Flooding (?:forces|prompts) evacuations in|Residents (?:evacuated|flee) (?:amid|due to) flooding in|Las inundaciones obligan a evacuar a vecinos en|Inundaciones provocan evacuaciones en|Des inondations provoquent des évacuations en|Evakuierungen wegen Hochwasser in) (.+)$/i,
+ "Flooding","Flooding has forced residents to evacuate","The number of people displaced and when they can return are still unclear."],
+ [/^(?:Wildfires? (?:force|forces|prompt|prompts) evacuations in|Evacuaciones por incendios forestales en|Évacuations en raison des incendies en|Evakuierungen wegen Waldbränden in) (.+)$/i,
+ "Wildfires","Residents have been evacuated because of wildfires","Local authorities set the evacuation boundaries. The map shows the wider region."],
+ [/^(?:Hospitals (?:switch|switched) to backup power in|Hospitales recurren a generadores en|Des hôpitaux passent sur groupes électrogènes en|Krankenhäuser schalten auf Notstrom in) (.+)$/i,
+ "Civilian impact","Hospitals have switched to backup power","How long the generators are needed and whether care is disrupted remain unclear."],
+ [/^(?:Drinking water supply (?:cut|interrupted) in|Cortes de agua potable en|Coupures d'eau potable en|Trinkwasserversorgung unterbrochen in) (.+)$/i,
+ "Civilian impact","Drinking water supplies have been interrupted","The extent of the disruption and the time to restore service remain unclear."],
+ [/^(?:Rail services? suspended in|Suspendido el tráfico ferroviario en|Trafic ferroviaire suspendu en|Zugverkehr eingestellt in) (.+)$/i,
+ "Transport disruption","Rail services have been suspended","The affected routes and when trains will run again need confirmation from local operators."]
+];
+function civilianNotice(text){
+ const lead=text.replace(/[.!]$/,"").replaceAll("’","'");
+ for(const [pattern,topic,fact,why] of impacts){
+   const area=impactAreas.get(pattern.exec(lead)?.[1]);
+   if(area)return decision(area,topic,fact+" in "+area,why);
+ }
+}
 export function regionalNotice(text){
+  const service=civilianNotice(text);
+  if(service)return service;
   if(text.length>420)return;
   const lead=text.replace(/\ba short time ago\b/i,"").replace(/\s+/g," ").trim();
   if(hazard.test(lead)||/\b(?:hours?|minutes?|days?|weeks?|months?|202\d|old|footage from|past|previous|disputed|unrelated|suspected|tomorrow|soon|debunk\w*|film|movie|test|fireworks|earlier|archive|fears?|risk|potential|possible|warning|avoided|prevented|after|if|replay|anniversary|denial|scheduled|planned|memory)\b/i.test(lead))return;

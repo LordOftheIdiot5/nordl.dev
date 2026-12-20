@@ -22,6 +22,8 @@ const places=new RegExp("^("+Object.keys(policy.locations).join("|")+") ");
 const location=new RegExp("\\b("+policy.areas.join("|")+")\\b","g");
 const risk=/[?]|\b(if|may|could|possible|plans?|might|not|would|rumou?rs?|denies|false|allegedly|last|ago|recalls|expected|before|partial|correction|analysis|anniversary|fact.check|old|fake|retract\w*|unconfirmed|reportedly|claims?|hoax|historical|simulation|drill|except|only|unless|video game|next|likely|predict\w*|preview|misleading|satire|opinion|years?|yesterday|weeks?|months?|denial|202[0-9])\b/i;
 const eventFact=extractor(["Hong Kong","United Arab Emirates","Ireland","Singapore","Greece","Netherlands","Belgium","Portugal","Kenya","Morocco",...policy.areas,...Object.keys(policy.locations)]);
+// Syndication and source attributions cannot supply a second witness.
+const derivative=/\b(?:Reuters|Associated Press|AP|AFP|EFE|dpa|TASS|according to|citing|via|reported by|reports? that|según|selon|laut)\b/i;
 function describe(title){
   const limited=/\b(?:only|except|partial|exercise|drill|unconfirmed|hoax|deny|denied|denies|never|false|rumou?r|reportedly|simulation|retract\w*)\b|airspace (?:to |for (?!\d))|\?/i.test(title);
   if(!limited&&!risk.test(title)){
@@ -62,11 +64,12 @@ export function news(xml,now){
     if(u.hostname.replace(/^www\./,"")!==host||u.username||u.password||u.pathname.length<6||/[?&](url|target|redirect)=/i.test(url)||!(t<=built && t>now-45*60000))continue;
     const title=decode(raw).replace(/\s+/g," ");
     if(title.length<9||title.length>400||/\b(tag|quiz|opinion|podcast|horoscope|film|movie|soccer|nba|nfl|cricket|football|betting|replay|flashback|fact.check|correction|retraction)\b/i.test(title))continue;
-    const data=describe(title);
+    const data=regionalNotice(title)||describe(title);
     if(!data)continue;
     const key=title.toLowerCase().split(/ [|\-–] /)[0].replace(/[^\p{L}\p{N}]/gu,"");
     if(!key||seen.has(key)||seen.has(url))continue;
     seen.add(key);seen.add(url);
+    if(data.decision&&derivative.test(title))data.reportOnly=true;
     rows.push({...data,url,publisher,indexed:iso(t)});
   }
   if(!xml.includes("<item><title>")||!xml.includes("</pubDate></item>"))throw Error("index items");
@@ -189,8 +192,8 @@ export function posts(feed,[domain,publisher,key],now,lookback=1800000){
     if(!/^[a-z2-7]{13}$/.test(id)||!(t<=now&&t>now-lookback&&seen>=t-60000&&seen<=now))continue;
     const text=typeof r.text==="string"?r.text.replace(/\s+/g," ").trim():"";
     if(!text||text.length>1500||/\b(correction|corrected|clarification|retracted|opinion|analysis|podcast|fact.check|satire|explainer|sponsored|commentary|archive|football|cricket|baseball)\b/i.test(text))continue;
-    const urgent=/^(?:\u{1F534}\s*)?(?:breaking(?: news)?|just in|news alert)\s*[:\-–—]/iu.test(text);
-    const clean=text.replace(/^\u{1F534}\s*/u,"").replace(/^(?:(?:breaking(?: news)?|just in|news alert|alert|update|alerte|urgente|ultima hora|última hora)\s*[:\-–—]\s*)/i,"")
+    const urgent=/^(?:\u{1F534}\s*)?(?:breaking(?: news)?|just in|news alert|alerte|urgente|última hora|eilmeldung)\s*[:\-–—]/iu.test(text);
+    const clean=text.replace(/^\u{1F534}\s*/u,"").replace(/^(?:(?:breaking(?: news)?|just in|news alert|alert|update|alerte|urgente|eilmeldung|ultima hora|última hora)\s*[:\-–—]\s*)/i,"")
       .replace(/https?:\/\/\S+/g,"").trim();
     const extra=subjectsExtra.find(([,rx])=>rx.test(clean));
     const court=courtNotice(clean,publisher);
@@ -200,6 +203,19 @@ export function posts(feed,[domain,publisher,key],now,lookback=1800000){
     const area=countries.size===1?[...countries][0]:"Global";
     const row=data||{area,topic:extra?.[0]||"World news",decision:""};
     if(!court&&row.decision&&/\b(according to|citing|via|says|interview|quote|report by|sources|told|said|predicted|unless|denied|suggested)\b/i.test(text.replace(/\bopen-source\b/gi,"open")))row.decision="";
+    if(row.decision&&!row.reportOnly){
+      // A third-party link can be the original evidence. Never count that
+      // post as another origin, including shortened or redirected URLs.
+      const refs=[r.embed?.external?.uri,...(r.facets||[]).flatMap(f=>(f.features||[]).map(x=>x.uri)),
+        ...(text.match(/https?:\/\/\S+/gi)||[])].filter(Boolean);
+      if(derivative.test(clean)||refs.some(link=>{
+        try{
+          const u=new URL(link);
+          return u.protocol!=="https:"||!(u.hostname===domain||u.hostname.endsWith("."+domain))||
+            /[?&](?:url|target|redirect)=/i.test(u.search);
+        }catch{return true;}
+      }))row.reportOnly=true;
+    }
     // A publisher flag can surface a link. It never asserts a fact.
     if(urgent&&!row.decision&&!risk.test(clean))row.notice=true;
     const canonical=clean.toLowerCase().replace(/(?:^|\s)(?:www\.)?[a-z0-9.-]+\.[a-z]{2,}\/\S+/gi,"").replace(/[^\p{L}\p{N}]/gu,"");
