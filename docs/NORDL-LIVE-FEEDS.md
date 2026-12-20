@@ -325,3 +325,30 @@ Elspot prices have separate conditions. No fixed output or external relay.
 Run python -m unittest discover -s scripts, node --test scripts/live_industry.test.mjs
 and the existing opt-in browser checks. Inspect the records' observedAt,
 retrievedAt and source on the next due collection.
+
+## 3W.3–4 · Weather watch, company selection and orbital views
+
+On the website and TV rehearsal, World → Weather summarises the US National
+Weather Service severe and extreme message snapshot. Sort extreme first,
+then by message count. The six displayed rows need not sum to the total.
+Multiple messages can concern a single event. A retained or hour-old
+snapshot gets an earlier label and no voice cue. These counts establish
+neither a specific location nor a new breaking event. Delayed grid statistics,
+route schedules and receiver counts also remain outside automatic alerts.
+
+Markets → Companies cycles through four editorial selections, six names at
+a time. The European panel highlights the largest absolute move among
+available pairs in that group. Match the directory name, listing, currency,
+date and previous close against the established Cboe Europe end-of-day
+selection. The Taiwan panel uses the existing minute desk's TWSE daily
+snapshot with exact name and code and the same dataset 11549 credit.
+The US and global panels are company profiles without quotes. The groups
+are independent of the historical market capitalisation table. Sector
+context does not attribute any price move to a particular cause.
+
+Orbit graphics use the current station or Hubble elements, propagated by
+the existing satellite.js path. The icon is schematic. The brighter limb
+uses the existing subsolar vector and historical NASA textures. No new
+provider, track archive, external broadcast, fixed scene or presenter asset.
+Run node --test scripts/live_desk_views.test.mjs and python scripts/live_browser_3a.py --public-inputs
+with the existing browser test setup.

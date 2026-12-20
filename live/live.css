@@ -1143,3 +1143,47 @@ html[data-layout=fluid] #scene-industry.on{display:flex;align-items:center}
  .indScale span:nth-child(2){order:3;flex-basis:100%}
  .indPick button{padding:10px}
 }
+
+/* Web-only company and weather scenes */
+html[data-layout=fluid] :is(#scene-leaders,#scene-weather).on{display:flex;align-items:center}
+#leadersBoard,#weatherBoard{width:100%;margin:auto;font-size:clamp(16px,min(1.23vw,2.1vh),26px);color:#eaf6ff;min-width:0}
+#leadersBoard nav,.watchTitle{display:flex;gap:.45em;align-items:center;flex-wrap:wrap}
+#leadersBoard nav button{border:1px solid #457095;border-radius:6px;color:#d4e7fd;background:#0b2038;font:inherit;cursor:pointer;padding:.46em .92em}
+#leadersBoard nav button[aria-pressed=true]{color:#031d31;background:#75e5d7}
+.studio #leadersBoard nav{display:none}
+.watchTitle{justify-content:space-between;margin:0 0 .75em;color:#a6c5e0}
+body:not(.studio) .watchTitle{margin-top:1em}
+.watchTitle strong{font-size:1.28em;color:white}
+.watchTitle strong span{color:#36cbea;padding-inline:.18em}
+.watchRows,#weatherBoard{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8em}
+.watchRows article,#weatherBoard>div{border:1px solid #4a80ac75;border-radius:12px;padding:1em 1.15em;background:linear-gradient(125deg,#102d4ae8,#06142ae8)}
+.watchRows article.inFocus{background:linear-gradient(110deg,#124057,#092445);border-color:#65ddec}
+.watchRows small,#weatherBoard small{font-size:.84em;font-weight:650;color:#85e0fc;letter-spacing:.045em}
+.watchRows strong{display:block;font-size:1.44em;line-height:1.15;margin:.25em 0 .45em}
+.watchRows article>div{font-size:1.27em;font-weight:650;font-variant-numeric:tabular-nums}
+.watchRows article>div small{font-size:.63em}
+.watchRows b{float:right}
+.watchRows b.plus{color:#74efc7}.watchRows b.minus{color:#ff979d}
+.watchRows p{color:#c6daec;line-height:1.38;margin:.45em 0 0;font-size:.95em}
+#leadersBoard footer{color:#aec6dc;font-size:.81em;margin-top:1em}
+#leadersBoard footer p{margin:0}
+#leadersBoard a,#weatherBoard a{color:#83defb}
+#weatherBoard{grid-template-columns:minmax(0,1fr) minmax(0,1.42fr)}
+#weatherBoard>div{padding:1.65em}
+#weatherBoard .wxHero{background:radial-gradient(ellipse at 0% 50%,#114d72,#09213e 70%);display:flex;flex-direction:column;justify-content:center}
+.wxHero strong{font-size:5em;line-height:1.3}
+.wxHero p{line-height:1.5;color:#cde2f6}
+.wxPlot div{margin-top:.93em;display:grid;grid-template-columns:1fr auto;gap:.35em}
+.wxPlot i{height:.34em;border-radius:6px;grid-column:1/-1;background:linear-gradient(90deg,#25a3fa,#72f2d8)}
+@media(max-width:980px){
+ .watchRows{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #weatherBoard{grid-template-columns:minmax(0,1fr)}
+ #leadersBoard nav button{padding:.68em .58em}
+}
+@media(max-width:660px){
+ .watchRows{grid-template-columns:minmax(0,1fr)}
+ #leadersBoard nav{display:grid;grid-template-columns:1fr 1fr}
+ #leadersBoard nav button{font-size:14px;min-height:44px}
+ #weatherBoard>div{padding:1em}
+ html[data-layout=fluid] .grouped #dots button{font-size:clamp(10px,2.9vw,13px)}
+}
