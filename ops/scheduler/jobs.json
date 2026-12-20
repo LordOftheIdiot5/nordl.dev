@@ -296,6 +296,13 @@
   ]
  },
  {
+  "repo": "energy",
+  "workflow": "oil-flow-collect.yml",
+  "crons": [
+   "20 7 * * 4"
+  ]
+ },
+ {
   "repo": "nordl-crypto",
   "workflow": "alchemy-diagnostic.yml",
   "crons": [
