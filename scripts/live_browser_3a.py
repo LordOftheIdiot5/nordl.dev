@@ -363,6 +363,13 @@ def test_browser(docs, shots):
         assert page.locator("#focusRegion").inner_text()=="Red Sea"
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
         page.locator('#monitorFilters [data-filter="all"]').click()
+        page.locator("#riskToggle").click()
+        page.locator('#riskOverview button[title*="Red Sea"]').click()
+        assert "Freight costs" in page.locator("#riskDetail").inner_text()
+        assert "cargo ship" in page.locator("#riskDetail section").first.inner_text()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+        page.locator("#conflictToggle").click()
+        assert page.locator("#riskDetail").is_hidden()
         page.locator('#monitorList button').filter(has_text="Sudan").click()
         assert page.locator("#focusRegion").inner_text()=="Sudan"
         page.evaluate("NordlBrief.feeds['world-reports'].data.items=[];NordlWorld.display()")
@@ -597,7 +604,7 @@ def test_browser(docs, shots):
         now=mark
         page.wait_for_timeout(600)
         # The press frame advances while ship and grid timestamps remain unchanged.
-        pulse=dict(second,decision="",reportOnly=True,summary="A vessel ran aground in Japan",topic="Maritime",
+        pulse=dict(second,indexed=notice["indexed"],decision="",reportOnly=True,summary="A vessel ran aground in Japan",topic="Maritime",
                    publisher="The Independent",url="https://bsky.app/profile/the-independent.com/post/3klavmfcrpt26",
                    why="The port authority has yet to confirm any disruption.")
         inputs[endpoint]=json.dumps(dict(snap,at=now+350,pressAt=now+550,pulse=dict(count=1,total=63,items=[pulse]))).encode()
@@ -611,6 +618,10 @@ def test_browser(docs, shots):
         page.wait_for_function("document.querySelector('#screenDelay').innerText.includes('screen') || document.querySelector('#screenDelay').innerText.includes('display')")
         assert "port authority" in page.locator("#tvWhy").inner_text()
         assert page.locator("#tvWhy").is_visible()
+        assert page.locator("#newsLocator").get_attribute("data-place")=="Japan"
+        page.wait_for_selector('#mapProof li[data-place="Japan"][data-status="Reported"]',state="attached",timeout=5500)
+        assert page.evaluate("document.documentElement.scrollHeight<=1080")
+        assert "ran aground" in page.locator("#mapProof").text_content()
         # A second item must be visible while speech owns the main caption.
         # It should still be eligible for a full turn after speech completes.
         assert page.evaluate("""()=>{

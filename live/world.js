@@ -317,15 +317,17 @@
   let selected, lastLead="", mode=false, cursor=0, saved, lastKey, start, pagePaused;
   const query=new URLSearchParams(location.search);
   let signals=web&&query.get("monitor")==="signals"&&query.get("tv")!=="1";
-  let monitor=web&&(query.get("monitor")==="conflict"||signals),filter="all",railKey="",pin,points=[];
+  let risk=web&&query.get("monitor")==="risk";
+  let monitor=web&&(risk||query.get("monitor")==="conflict"||signals),filter="all",railKey="",pin,points=[];
   const tv=()=>document.body.classList.contains("studio");
   const themes=window.NordlConflict?.themes;
-  function switchView(active,watch=false){
+  function switchView(active,watch=false,combined=false){
+    risk=combined;
     signals=watch;
     pagePaused?.();
     monitor=active;mode=false;filter="all";pin=null;selected=null;lastKey=null;
     const url=new URL(location.href);
-    if(active)url.searchParams.set("monitor",watch?"signals":"conflict");
+    if(active)url.searchParams.set("monitor",risk?"risk":watch?"signals":"conflict");
     else url.searchParams.delete("monitor");
     history.replaceState(null,"",url);
     display();
@@ -365,14 +367,22 @@
     if(r.issuer==="European Commission")link($("focusCredit"),"© European Union · CC BY 4.0","https://creativecommons.org/licenses/by/4.0/");
     if(r.issuer==="UK FCDO")link($("focusCredit"),"UK public sector information · Open Government Licence v3.0","https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/");
   }
+  $("riskToggle").onclick=()=>switchView(true,false,true);
   $("signalsToggle").onclick=()=>switchView(true,true);
-  function paintRail(items,r,watch){
+  const activeRisk=items=>!tv()||items.length;
+  function paintRail(items,r,watch,subset){
+    const host=$("scene-world");host.classList.toggle("risk",risk);
+    NordlRisk.render(risk&&web&&!tv()?r:null,subset,direct,risk&&web&&!tv()?window.NordlLive?.market?.():null);
     const reader=web&&!tv();
     $("monitorSwitch").hidden=!reader;
     $("monitorFeed").hidden=!(reader&&monitor);
     $("monitorTV").hidden=!reader||!monitor||signals;
+    $("riskToggle").setAttribute("aria-pressed",String(risk));
+    $("monitorTV").href=risk?"?tv=1&monitor=risk":"?tv=1&monitor=conflict";
     $("signalCoverage").hidden=!signals;
     $("conflictNote").hidden=signals;
+    const note=risk?"Regional coverage · NASA Blue Marble. Colours identify topics. Counts are reports and measurements, not risk scores. Empty areas may lack coverage.":"Reports from the past three UTC dates. Circles show broad regions. Gaps in reporting do not indicate safety.";
+    if($("conflictNote").textContent!==note)$("conflictNote").textContent=note;
     $("signalsToggle").setAttribute("aria-pressed",String(signals));
     if(watch){
       const text=watch.status+" · "+(watch.coverage.length?"Checked "+watch.coverage.join(", "):"Energy comparisons unavailable")+
@@ -380,29 +390,30 @@
       if($("signalCoverage").textContent!==text)$("signalCoverage").textContent=text;
     }
     $("scene-world").classList.toggle("monitor",monitor);
-    if(web&&$("stage").dataset.scene==="world")$("sceneTitle").textContent=signals?"Early warnings":monitor&&(!tv()||items.length)?"Conflict monitor":"World in focus";
+    if(web&&$("stage").dataset.scene==="world")$("sceneTitle").textContent=risk&&activeRisk(items)?"Global risk map":signals?"Early warnings":monitor&&(!tv()||items.length)?"Conflict monitor":"World in focus";
     $("allNews").setAttribute("aria-pressed",String(!monitor));
-    $("conflictToggle").setAttribute("aria-pressed",String(monitor&&!signals));
+    $("conflictToggle").setAttribute("aria-pressed",String(monitor&&!signals&&!risk));
     if(!reader||!monitor){
       railKey="";
       $("monitorCount").textContent="";
       return;
     }
-    const key=JSON.stringify([items.map(x=>[x.key,x.title,x.old,x.status,x.when]),filter,signals]);
+    const key=JSON.stringify([items.map(x=>[x.key,x.title,x.old,x.status,x.when,x.layer]),filter,signals,risk]);
     if(key!==railKey){
       railKey=key;
       const controls=$("monitorFilters"),rail=$("monitorList");
       const active=document.activeElement;
       const target=active?.dataset?.filter,was=active?.dataset?.item;
       controls.replaceChildren();rail.replaceChildren();
-      $("monitorCount").textContent=signals?items.length+" to review":items.length+" report"+(items.length===1?"":"s")+" · Past 3 days";
-      const categories=signals?Object.fromEntries(Object.entries(NordlSignals.labels).map(([k,v])=>[k,[v]])):themes;
+      $("monitorCount").textContent=risk?items.length+" items":signals?items.length+" to review":items.length+" report"+(items.length===1?"":"s")+" · Past 3 days";
+      const categories=risk?NordlRisk.categories:signals?Object.fromEntries(Object.entries(NordlSignals.labels).map(([k,v])=>[k,[v]])):themes;
       for(const [id,[label]] of Object.entries({all:["All"],...categories})){
         const count=items.filter(x=>id==="all"||x.monitor.tags.includes(id)).length;
         if(!count&&id!=="all"&&id!==filter)continue;
         const b=document.createElement("button");
         b.type="button";b.dataset.filter=id;b.textContent=label+" "+count;
         b.setAttribute("aria-pressed",String(filter===id));
+        if(risk&&id!=="all")b.style.setProperty("--dot",categories[id][1]);
         b.onclick=()=>{pagePaused();filter=id;pin=null;selected=null;display();};
         controls.append(b);
         if(id===target)b.focus({preventScroll:true});
@@ -413,7 +424,7 @@
         b.type="button";b.dataset.item=item.key;b.dataset.kind=item.monitor.theme;
         label.textContent=item.place||item.issuer||item.monitor.subject;
         if(signals&&!item.place&&!item.issuer)label.textContent="Fuel prices";
-        date.textContent=signals?(item.issuer?new Date(item.time).toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"}):item.monitor.subject):(item.old?"Retained · ":"")+(item.desk?item.indexed.slice(11,16)+" UTC":
+        date.textContent=item.signal?(item.issuer?new Date(item.time).toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"}):item.monitor.subject):(item.old?"Retained · ":"")+(item.desk?item.indexed.slice(11,16)+" UTC":
           new Date(item.day).toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"}));
         title.textContent=item.title;
         b.append(label,date,title);
@@ -429,8 +440,9 @@
   function display(step=0,advance=false,follow=false){
     if(web)coverage();
     const desk=newsroom(),news=[...desk,...reports()], storms=tracks();
-    const watch=signals?NordlSignals.build(window.NordlLive,NordlBrief,desk,direct,family,regions):null;
-    const items=watch?watch.items:monitor?NordlConflict.prepare(news,regions):[];
+    const watch=signals||risk&&!tv()?NordlSignals.build(window.NordlLive,NordlBrief,desk,direct,family,regions):null;
+    const conflicts=monitor&&!signals?NordlConflict.prepare(news,regions):[];
+    const items=risk?NordlRisk.combine(conflicts,watch?.items||[]):watch?watch.items:conflicts;
     const subset=items.filter(x=>filter==="all"||x.monitor.tags.includes(filter));
     const active=monitor&&(!tv()||subset.length>0);
     const storm=!active&&!!storms.length&&(mode||!news.length);
@@ -449,7 +461,7 @@
     const index=newLead&&(advance||follow&&!step)?(cursor=1,0):((advance?cursor++:Math.max(0,i))+step+list.length)%(list.length||1);
     selected=list[index];
     const r=selected, links=$("focusLinks"), credit=$("focusCredit");
-    paintRail(items,r,watch);
+    paintRail(items,r,watch,subset);
     $("weatherStory").hidden=monitor||!news.length||!storms.length;
     $("weatherStory").textContent=storm?"World reports":"Storm tracks";
     $("weatherStory").setAttribute("aria-pressed",String(storm));
@@ -463,7 +475,7 @@
     links.replaceChildren();credit.replaceChildren();
     $("signalChart").hidden=true;
     $("signalChart").replaceChildren();
-    const card=$("localRead"),related=web&&!signals&&regional(r);
+    const card=$("localRead"),related=web&&!signals&&!r?.signal&&regional(r);
     card.hidden=!related;
     if(related){
       card.href=related[2];
@@ -478,14 +490,15 @@
     $("monitorContext").hidden=!m||tv()||(!m.unlinked&&r.desk);
     $("monitorContext").textContent=m?(m.unlinked?"Context only · No link to conflict established. ":"")+
       (m.military?"Delayed policy report. No current positions are shown. ":r.desk?"":m.caution):"";
-    if(signals&&r)return signalCard(r);
+    if(r?.signal)return signalCard(r);
     if(m){
       $("focusTopic").textContent=m.theme==="conflict"?"Conflict monitor":m.unlinked?"Context · "+m.subject:"Conflict monitor · "+m.subject;
       $("focusRegion").textContent=r.place||(m.military?"Policy decision":"Regional briefing");
       if(!r.at)$("focusKey").textContent="No location assigned";
     }
+    if(risk&&m)$("focusTopic").textContent="Risk map · "+NordlRisk.categories[r.layer][0];
     if(!r&&active){
-      $("focusTopic").textContent=signals?"Signal watch":"Conflict monitor";
+      $("focusTopic").textContent=risk?"Risk map":signals?"Signal watch":"Conflict monitor";
       $("focusRegion").textContent="No matching reports";
       $("focusDate").textContent=filter==="all"?"Waiting for eligible reports":"Choose All to see other categories";
       $("focusCopy").textContent=signals?"No eligible change is available in this view. The coverage list shows which comparisons could be checked.":"Coverage depends on the sources available. An empty view does not mean an area is safe.";
@@ -616,7 +629,8 @@
           if(!q||q.z<.3)continue;
           const unit=earth.pxScale||1;
           ctx.beginPath();ctx.arc(q.x,q.y,Math.max(7*unit,.053*earth.radius),0,2*Math.PI);
-          ctx.fillStyle="#ffbf5b25";ctx.strokeStyle="#ffbf5ba8";ctx.lineWidth=1.5*unit;ctx.fill();ctx.stroke();
+          const tone=risk?NordlRisk.categories[row.layer][1]:"#ffbf5b";
+          ctx.fillStyle=tone+"38";ctx.strokeStyle=tone+"da";ctx.lineWidth=1.5*unit;ctx.fill();ctx.stroke();
         }
       }
       if(!selected?.at) return;
@@ -716,6 +730,13 @@
     if(!selected||selected.path||selected.old||selected.signal)return null;
     if(selected.desk)return [selected.status+"  /  "+selected.citations[0].publisher,selected.title,selected];
     if(selected.monitor?.military)return ["Policy briefing  /  "+selected.day,selected.title,null,"This is a policy decision. Implementation needs separate confirmation."];
+    if(risk&&selected.monitor&&!selected.desk){
+      const blurb=impactBrief(selected.title,selected.place),flow=NordlRisk.context(selected);
+      if(blurb&&flow){
+        const date=new Date(selected.day).toLocaleDateString("en-GB",{day:"numeric",month:"long",timeZone:"UTC"});
+        return [flow[1]+"  /  "+selected.citations[0].publisher+"  /  "+selected.day,"From "+date+". "+blurb[0],null,flow[2]];
+      }
+    }
     if(selected.monitor&&!selected.desk){
       const blurb=impactBrief(selected.title,selected.place);
       const intro="From "+new Date(selected.day).toLocaleDateString("en-GB",{day:"numeric",month:"long",timeZone:"UTC"})+". ";
@@ -735,7 +756,7 @@
     }
     return ["World briefing  /  "+selected.citations[0].publisher+"  /  "+selected.day,pair[0],null,pair[1]];
   }
-  window.NordlWorld={tracks,regional,briefing,story,direct,enter,leave,draw,display,reports,newsroom,nextBulletin,bulletin};
+  window.NordlWorld={locationFor:place=>Object.hasOwn(regions,place)?regions[place]:null,tracks,regional,briefing,story,direct,enter,leave,draw,display,reports,newsroom,nextBulletin,bulletin};
 })();
 
 /* Nothing connects to YouTube until the viewer chooses a player. */

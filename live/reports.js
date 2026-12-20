@@ -93,15 +93,6 @@
     for(const story of NordlWorld.newsroom())trackDelivery(story);
     updateScore();
   });
-  function measure(element,item){
-    const why=item.meaning||item.why;
-    const detail=element.id==="tvLine"?$("tvWhy"):element.id==="dispatchTitle"?$("dispatchWhy"):
-      element.id==="reportPlace"?$("reportContext"):element.parentElement?.querySelector("span");
-    if(!why||!detail)return;
-    if(item.notice)return;
-    const refs=item.citations?.filter(c=>NordlWorld.direct(c)).sort((a,b)=>a.indexed.localeCompare(b.indexed));
-    const stamp=refs?.[0]?.indexed||item.postedAt;
-    const status=item.status||"Reported",key=status+"|"+item.place+"|"+item.title;
     const visible=(element,text)=>{
       const r=element.getBoundingClientRect();
       if(!r.width||!r.height||r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth||
@@ -111,6 +102,57 @@
       const front=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
       return !!front&&(element.contains(front)||front.contains(element));
     };
+  // A small context map accompanies a sourced bulletin without moving
+  // the main camera. Track this independently of the text-only result.
+  const mapped=new Map();
+  function locate(box,item,title,detail){
+    const why=item?.meaning||item?.why;
+    const at=item?.desk||item?.priority?NordlWorld.locationFor(item.place):null;
+    const active=!!at&&!!why&&!item.notice&&!!item.citations?.length;
+    box.hidden=!active;
+    if(!active){delete box.dataset.source;return;}
+    const [lat,lon]=at;
+    const image=box.querySelector("img");
+    if(!image.hasAttribute("src"))image.src="day.webp";
+    if(box.dataset.source!==item.url||box.dataset.place!==item.place){
+      box.dataset.source=item.url;box.dataset.place=item.place;
+      box.style.setProperty("--x",(lon+180)/3.6+"%");
+      box.style.setProperty("--y",(90-lat)/1.8+"%");
+      box.setAttribute("aria-label","Regional context · "+item.place+" · NASA Blue Marble");
+      box.title=box.getAttribute("aria-label");
+    }
+    const first=item.citations.filter(NordlWorld.direct).sort((a,b)=>a.indexed.localeCompare(b.indexed))[0];
+    const start=Date.parse(first?.indexed);
+    if(!(start>=performance.timeOrigin&&start<=Date.now()))return;
+    const key=JSON.stringify([item.place,item.topic,item.title,item.status]);
+    if(mapped.has(key))return;
+    const record=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(mapped.has(key)||box.hidden||box.dataset.source!==item.url||box.dataset.place!==item.place||
+         !image.complete||!image.naturalWidth||!visible(box,"")||!visible(title,item.title)||!visible(detail,why))return;
+      const t=Date.now(),seconds=Math.ceil((t-start)/1000);
+      if(seconds<0)return;
+      const entry=document.createElement("li"),link=document.createElement("a");
+      link.href=first.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent=item.title;
+      entry.dataset.posted=first.indexed;entry.dataset.seen=new Date(t).toISOString();
+      entry.dataset.seconds=seconds;entry.dataset.status=item.status;entry.dataset.place=item.place;
+      entry.append(link," · "+item.status+" · "+item.place+" · Map + explanation · "+seconds+
+        " s · Posted "+first.indexed+" · Visible "+entry.dataset.seen);
+      mapped.set(key,t);
+      const list=$("mapProof");list.prepend(entry);
+      if(mapped.size>100){mapped.delete(mapped.keys().next().value);list.lastChild.remove();}
+    }));
+    if(image.complete)record();
+    else image.onload=record;
+  }
+  function measure(element,item){
+    const why=item.meaning||item.why;
+    const detail=element.id==="tvLine"?$("tvWhy"):element.id==="dispatchTitle"?$("dispatchWhy"):
+      element.id==="reportPlace"?$("reportContext"):element.parentElement?.querySelector("span");
+    if(!why||!detail)return;
+    if(item.notice)return;
+    const refs=item.citations?.filter(c=>NordlWorld.direct(c)).sort((a,b)=>a.indexed.localeCompare(b.indexed));
+    const stamp=refs?.[0]?.indexed||item.postedAt;
+    const status=item.status||"Reported",key=status+"|"+item.place+"|"+item.title;
     const start=Date.parse(stamp);
     if(!Number.isFinite(start)||timings.has(key)||!item.url||pending.has(element))return;
     const url=refs?.[0]?.url||item.url,title=item.title;
@@ -206,6 +248,7 @@
     const extra=item.priority&&item.why?item.why:"";
     if(why.textContent!==extra)why.textContent=extra;
     why.hidden=!extra;
+    locate($("webLocator"),item,$("dispatchTitle"),why);
     measure($("dispatchTitle"),item);
     if (revision===item.source+item.url+item.title) return;
     revision=item.source+item.url+item.title;
@@ -214,5 +257,5 @@
     $("dispatchSource").textContent="World  /  "+item.source+" ↗";
     link.title=item.title;
   }
-  window.NordlReports={priority,measure,reviewed,pick,render,wire};
+  window.NordlReports={locate,priority,measure,reviewed,pick,render,wire};
 })();

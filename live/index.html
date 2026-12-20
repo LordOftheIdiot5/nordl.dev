@@ -7,7 +7,7 @@
 <title>Nordl Live · World news, Earth, energy and space launches</title>
 <meta name="description" content="Watch Nordl Live for international reporting, launch plans and Earth (earthquakes, natural events, space weather, station orbits), energy, markets, commodities and space launches from Nordl's published data, with source, time and freshness on every number.">
 <link rel="stylesheet" href="/kit/v2/nordl-kit.css?v=2.1">
-<link rel="stylesheet" href="live.css?v=4c2">
+<link rel="stylesheet" href="live.css?v=4c3">
 <!--nordl-menu-css--><link rel="stylesheet" href="/kit/v1/site-menu.css?v=m1"><!--/nordl-menu-css--></head>
 <body>
 <script>(function(){var q=new URLSearchParams(location.search);var m=(q.get("obs")==="1"||q.get("layout")==="fixed")?"fixed":"fluid";document.documentElement.dataset.layout=m;document.body.dataset.layout=m;if(q.get("obs")==="1"){document.body.classList.add("obs");if(q.get("production")==="1")document.body.classList.add("production");}})();</script><!--nordl-menu--><details class="nsm-menu nsm-live"><summary>Menu</summary><div class="nsm-panel"><nav class="nsm-nav" aria-label="Nordl menu"><div class="nk-side-group"><p class="nk-side-title">Overview</p><a href="/#today">Today</a><a href="/#leads">Research leads</a><a href="/intelligence/">Daily intelligence</a><a href="/intelligence/archive/">Briefing archive &amp; PDFs</a><a href="/intelligence-map/">Intelligence map</a></div>
@@ -36,7 +36,7 @@
 
   <div id="programme" hidden>
     <a id="dispatch" target="_blank" rel="noopener noreferrer" hidden>
-      <small id="dispatchSource"></small><span id="dispatchTitle"></span><span id="dispatchWhy" hidden></span>
+      <span id="webLocator" class="regionalInset" hidden><img alt="Regional locator · NASA Blue Marble"></span><small id="dispatchSource"></small><span id="dispatchTitle"></span><span id="dispatchWhy" hidden></span>
     </a>
     <div class="programme-tools">
       <span id="deskClock"></span><span id="nextScene"></span>
@@ -44,7 +44,7 @@
       <button id="interruptions" type="button" aria-pressed="true" title="Automatic map reports for reviewed earthquakes and corroborated news">Map alerts on</button>
     </div>
   </div>
-  <div id="tvBand" hidden><span id="tvFlag" hidden></span><div><small id="tvLabel"></small><strong id="tvLine"></strong><span id="tvWhy" hidden></span></div><div id="tvSide"><div id="tvEvidence" hidden></div><span id="cue"></span></div></div>
+  <div id="tvBand" hidden><span id="newsLocator" class="regionalInset" hidden><img alt="Regional locator · NASA Blue Marble"></span><span id="tvFlag" hidden></span><div><small id="tvLabel"></small><strong id="tvLine"></strong><span id="tvWhy" hidden></span></div><div id="tvSide"><div id="tvEvidence" hidden></div><span id="cue"></span></div></div>
   <section class="scene" id="scene-earth" aria-label="Earth now">
     <div class="globe-box" id="globeBox">
     <canvas id="earth" width="1920" height="1080" aria-hidden="true"></canvas>
@@ -182,11 +182,13 @@
       <button type="button" id="allNews" aria-pressed="true">World news</button>
       <button type="button" id="conflictToggle" aria-pressed="false">Conflict monitor</button>
       <button type="button" id="signalsToggle" aria-pressed="false">Signals</button>
+      <button type="button" id="riskToggle" aria-pressed="false">Risk map</button>
       <span id="monitorCount"></span>
       <a id="monitorTV" href="?tv=1&amp;monitor=conflict" hidden>TV preview ↗</a>
     </div>
     <div id="monitorFeed" hidden>
       <div id="monitorFilters" role="group" aria-label="Filter reports"></div>
+      <div id="riskOverview" role="group" aria-label="Regional overview · NASA Blue Marble" hidden></div>
       <div id="monitorList" aria-label="Regional reports"></div>
       <div id="signalCoverage" hidden></div>
       <p id="conflictNote">Reports from the past three UTC dates. Circles show broad regions. Gaps in reporting do not indicate safety.</p>
@@ -202,6 +204,7 @@
       <div id="focusLinks"></div>
       <div id="focusCredit"></div>
       <p id="monitorContext" hidden></p>
+      <div id="riskDetail" hidden></div>
       <div id="storyEvidence" hidden></div>
       <a id="localRead" hidden target="_blank" rel="noopener noreferrer"></a>
       <div id="deskNow" hidden></div>
@@ -219,7 +222,7 @@
         <h2>Nordl news desk</h2>
         <p id="deliveryScore" class="brief-note"></p>
         <p id="screenDelay" class="brief-note">Post to screen · Waiting for a complete report in this tab</p>
-        <details id="proofs"><summary>On-screen timing and sources</summary><p>First visible headline with its explanation since opening this tab, measured from the earliest cited newsroom post. Includes verification and any time spent away. Source publication may lag events.</p><ol id="proofList"></ol></details>
+        <details id="proofs"><summary>On-screen timing and sources</summary><p>First visible headline with its explanation since opening this tab, measured from the earliest cited newsroom post. Includes verification and any time spent away. Source publication may lag events.</p><ol id="proofList"></ol><p>First visible regional map with a matching headline and explanation. Measured from the first cited direct post in this tab. The inset identifies a broad region. Only corroborated news can interrupt the programme.</p><ol id="mapProof"></ol></details>
         <div id="deskPulse"></div>
         <p class="brief-note">Open on X · <a target="_blank" rel="noopener noreferrer" href="https://x.com/Reuters">Reuters ↗</a> · <a target="_blank" rel="noopener noreferrer" href="https://x.com/AP">AP ↗</a> · <a target="_blank" rel="noopener noreferrer" href="https://x.com/SpaceX">SpaceX ↗</a> · <a target="_blank" rel="noopener noreferrer" href="https://x.com/NASA">NASA ↗</a></p>
         <h2>World reports</h2>
@@ -297,7 +300,7 @@
 <script src="articulation.js?v=3z"></script>
 <script src="studio.js?v=4b"></script>
 <script src="brief.js?v=4b"></script>
-<script src="reports.js?v=4b"></script>
+<script src="reports.js?v=4c3"></script>
   <dialog id="channels" aria-labelledby="videoTitle">
     <header><h2 id="videoTitle">Watch coverage</h2><button type="button" id="closeVideo">Close ×</button></header>
     <p>Choose a channel to load its YouTube player. YouTube will receive your connection details. Availability varies by region and programme.</p>
@@ -317,7 +320,8 @@
 <script src="land.js?v=4b"></script>
 <script src="conflict.js?v=4c1"></script>
 <script src="signals.js?v=4c2"></script>
-<script src="world.js?v=4c2"></script>
+<script src="risk.js?v=4c3"></script>
+<script src="world.js?v=4c3"></script>
 <script src="north.js?v=3h"></script>
 <script src="map-reference.js?v=3m"></script>
 <script src="harbours.js?v=3o"></script>
@@ -327,6 +331,6 @@
 <script src="desk-views.js?v=3z"></script>
 <script src="industry.js?v=3w"></script>
 <script src="production.js?v=4b"></script>
-<script src="b01.js?v=4c2"></script>
+<script src="b01.js?v=4c3"></script>
 </body>
 </html>

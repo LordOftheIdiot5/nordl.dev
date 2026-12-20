@@ -1227,7 +1227,7 @@
         bulletin.topic==="Trade"?"On trade, from "+who+". ":bulletin.topic==="Legislation"?"From "+who+", in Parliament. ":
         bulletin.topic==="Court review"?"A court update from "+who+". ":"According to "+who+", ";
       voice=intro+line+(/[.!?]$/.test(line)?" ":". ")+explanation;
-      NordlReports.measure($("tvLine"),bulletin);
+
     }else if(!front&&id==="world"){
       meta.briefing=worldWhy!==undefined;
       voice=meta.briefing?line+(worldWhy?" "+worldWhy:""):"";
@@ -1332,6 +1332,8 @@
         if(explanation)detail.animate?.([{opacity:.55},{opacity:1}],{duration:480,easing:"ease-out"});
       }
     }
+    NordlReports.locate($("newsLocator"),bulletin,$("tvLine"),$("tvWhy"));
+    if(bulletin)NordlReports.measure($("tvLine"),bulletin);
     band.dataset.script=voice;
     window.NordlVoice?.cue(voice,paused,meta);
     $("tvBand").classList.toggle("voiced",$("narrate").getAttribute("aria-pressed")==="true");
@@ -1602,7 +1604,7 @@
     }
     requestAnimationFrame(frame);
   }
-  window.NordlLive = {data, meta, status, show, finView, storyEvidence, scenes: SCENES, quality: () => tier && tier.name, earthKind: () => earth ? earth.kind : "none",
+  window.NordlLive = {data, meta, status, show, finView, market, storyEvidence, scenes: SCENES, quality: () => tier && tier.name, earthKind: () => earth ? earth.kind : "none",
     layout: () => document.body.dataset.layout, get scale() { return scale; }};
   show(idx);
   refresh();
