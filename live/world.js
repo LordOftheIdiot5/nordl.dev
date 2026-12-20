@@ -315,43 +315,89 @@
     for(const r of picks)link(host,r.topic+" · "+r.area+" · "+r.publisher+(direct(r)?" · Posted ":" · Indexed ")+r.indexed.slice(11,16)+" UTC ↗",r.url);
   }
   let selected, lastLead="", mode=false, cursor=0, saved, lastKey, start, pagePaused;
-  const monitorRequest=new URLSearchParams(location.search).get("monitor")==="conflict";
-  let monitor=web&&monitorRequest,filter="all",railKey="",pin,points=[];
+  const query=new URLSearchParams(location.search);
+  let signals=web&&query.get("monitor")==="signals"&&query.get("tv")!=="1";
+  let monitor=web&&(query.get("monitor")==="conflict"||signals),filter="all",railKey="",pin,points=[];
   const tv=()=>document.body.classList.contains("studio");
   const themes=window.NordlConflict?.themes;
-  function switchView(active){
+  function switchView(active,watch=false){
+    signals=watch;
     pagePaused?.();
     monitor=active;mode=false;filter="all";pin=null;selected=null;lastKey=null;
     const url=new URL(location.href);
-    if(active)url.searchParams.set("monitor","conflict");
+    if(active)url.searchParams.set("monitor",watch?"signals":"conflict");
     else url.searchParams.delete("monitor");
     history.replaceState(null,"",url);
     display();
   }
   $("conflictToggle").onclick=()=>switchView(true);
   $("allNews").onclick=()=>switchView(false);
-  function paintRail(items,r){
+  function signalCard(r){
+    $("focusTopic").textContent="Signal watch · "+r.monitor.subject;
+    $("focusRegion").textContent=r.place||r.issuer||"Energy markets";
+    $("focusDate").textContent=(r.issuer?r.issuer+" · ":"")+r.when;
+    $("focusCopy").textContent=r.title;
+    $("focusKey").textContent=r.at?"Regional context · "+r.place:"Global context";
+    $("monitorContext").hidden=false;
+    $("monitorContext").textContent=r.why;
+    const host=$("signalChart");
+    if(r.bars){
+      const max=r.unit==="%"?100:Math.max(...r.bars.map(x=>x[1]),1);
+      for(const [label,value] of r.bars){
+        const line=document.createElement("div"),name=document.createElement("span"),track=document.createElement("i");
+        name.textContent=label;
+        track.style.setProperty("--fill",100*value/max+"%");
+        const val=document.createElement("strong");
+        val.textContent=value.toLocaleString("en-GB",{maximumFractionDigits:r.unit===" MW"?0:2})+r.unit;
+        line.append(name,track,val);
+        host.append(line);
+      }
+      host.hidden=false;
+    }
+    for(const [name,url] of r.sources){
+      if(url.startsWith("./?")){
+        const a=document.createElement("a");
+        a.href=url;a.textContent=name+" →";$("focusLinks").append(a);
+      }else link($("focusLinks"),name,url);
+    }
+    if(r.deskEvidence)deskCredit($("focusCredit"),r.deskEvidence.citations);
+    if(r.monitor.theme==="reports")$("focusCredit").textContent="Nordl · Direct publisher posts on Bluesky";
+    if(r.issuer==="European Commission")link($("focusCredit"),"© European Union · CC BY 4.0","https://creativecommons.org/licenses/by/4.0/");
+    if(r.issuer==="UK FCDO")link($("focusCredit"),"UK public sector information · Open Government Licence v3.0","https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/");
+  }
+  $("signalsToggle").onclick=()=>switchView(true,true);
+  function paintRail(items,r,watch){
     const reader=web&&!tv();
     $("monitorSwitch").hidden=!reader;
-    $("monitorFeed").hidden=$("monitorTV").hidden=!(reader&&monitor);
+    $("monitorFeed").hidden=!(reader&&monitor);
+    $("monitorTV").hidden=!reader||!monitor||signals;
+    $("signalCoverage").hidden=!signals;
+    $("conflictNote").hidden=signals;
+    $("signalsToggle").setAttribute("aria-pressed",String(signals));
+    if(watch){
+      const text=watch.status+" · "+(watch.coverage.length?"Checked "+watch.coverage.join(", "):"Energy comparisons unavailable")+
+        ". Signals flag changes for review. They do not predict attacks or establish a cause.";
+      if($("signalCoverage").textContent!==text)$("signalCoverage").textContent=text;
+    }
     $("scene-world").classList.toggle("monitor",monitor);
-    if(web&&$("stage").dataset.scene==="world")$("sceneTitle").textContent=monitor&&(!tv()||items.length)?"Conflict monitor":"World in focus";
+    if(web&&$("stage").dataset.scene==="world")$("sceneTitle").textContent=signals?"Early warnings":monitor&&(!tv()||items.length)?"Conflict monitor":"World in focus";
     $("allNews").setAttribute("aria-pressed",String(!monitor));
-    $("conflictToggle").setAttribute("aria-pressed",String(monitor));
+    $("conflictToggle").setAttribute("aria-pressed",String(monitor&&!signals));
     if(!reader||!monitor){
       railKey="";
       $("monitorCount").textContent="";
       return;
     }
-    const key=JSON.stringify([items.map(x=>[x.key,x.title,x.old,x.status]),filter]);
+    const key=JSON.stringify([items.map(x=>[x.key,x.title,x.old,x.status,x.when]),filter,signals]);
     if(key!==railKey){
       railKey=key;
       const controls=$("monitorFilters"),rail=$("monitorList");
       const active=document.activeElement;
       const target=active?.dataset?.filter,was=active?.dataset?.item;
       controls.replaceChildren();rail.replaceChildren();
-      $("monitorCount").textContent=items.length+" report"+(items.length===1?"":"s")+" · Past 3 days";
-      for(const [id,[label]] of Object.entries({all:["All"],...themes})){
+      $("monitorCount").textContent=signals?items.length+" to review":items.length+" report"+(items.length===1?"":"s")+" · Past 3 days";
+      const categories=signals?Object.fromEntries(Object.entries(NordlSignals.labels).map(([k,v])=>[k,[v]])):themes;
+      for(const [id,[label]] of Object.entries({all:["All"],...categories})){
         const count=items.filter(x=>id==="all"||x.monitor.tags.includes(id)).length;
         if(!count&&id!=="all"&&id!==filter)continue;
         const b=document.createElement("button");
@@ -365,8 +411,9 @@
         if(filter!=="all"&&!item.monitor.tags.includes(filter))continue;
         const b=document.createElement("button"),label=document.createElement("strong"),date=document.createElement("small"),title=document.createElement("span");
         b.type="button";b.dataset.item=item.key;b.dataset.kind=item.monitor.theme;
-        label.textContent=item.place||item.monitor.subject;
-        date.textContent=(item.old?"Retained · ":"")+(item.desk?item.indexed.slice(11,16)+" UTC":
+        label.textContent=item.place||item.issuer||item.monitor.subject;
+        if(signals&&!item.place&&!item.issuer)label.textContent="Fuel prices";
+        date.textContent=signals?(item.issuer?new Date(item.time).toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"}):item.monitor.subject):(item.old?"Retained · ":"")+(item.desk?item.indexed.slice(11,16)+" UTC":
           new Date(item.day).toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"}));
         title.textContent=item.title;
         b.append(label,date,title);
@@ -381,8 +428,9 @@
   }
   function display(step=0,advance=false,follow=false){
     if(web)coverage();
-    const news=[...newsroom(),...reports()], storms=tracks();
-    const items=monitor?NordlConflict.prepare(news,regions):[];
+    const desk=newsroom(),news=[...desk,...reports()], storms=tracks();
+    const watch=signals?NordlSignals.build(window.NordlLive,NordlBrief,desk,direct,family,regions):null;
+    const items=watch?watch.items:monitor?NordlConflict.prepare(news,regions):[];
     const subset=items.filter(x=>filter==="all"||x.monitor.tags.includes(filter));
     const active=monitor&&(!tv()||subset.length>0);
     const storm=!active&&!!storms.length&&(mode||!news.length);
@@ -401,7 +449,7 @@
     const index=newLead&&(advance||follow&&!step)?(cursor=1,0):((advance?cursor++:Math.max(0,i))+step+list.length)%(list.length||1);
     selected=list[index];
     const r=selected, links=$("focusLinks"), credit=$("focusCredit");
-    paintRail(items,r);
+    paintRail(items,r,watch);
     $("weatherStory").hidden=monitor||!news.length||!storms.length;
     $("weatherStory").textContent=storm?"World reports":"Storm tracks";
     $("weatherStory").setAttribute("aria-pressed",String(storm));
@@ -413,7 +461,9 @@
     if(key===lastKey) return;
     lastKey=key; start=performance.now();
     links.replaceChildren();credit.replaceChildren();
-    const card=$("localRead"),related=web&&regional(r);
+    $("signalChart").hidden=true;
+    $("signalChart").replaceChildren();
+    const card=$("localRead"),related=web&&!signals&&regional(r);
     card.hidden=!related;
     if(related){
       card.href=related[2];
@@ -428,16 +478,17 @@
     $("monitorContext").hidden=!m||tv()||(!m.unlinked&&r.desk);
     $("monitorContext").textContent=m?(m.unlinked?"Context only · No link to conflict established. ":"")+
       (m.military?"Delayed policy report. No current positions are shown. ":r.desk?"":m.caution):"";
+    if(signals&&r)return signalCard(r);
     if(m){
       $("focusTopic").textContent=m.theme==="conflict"?"Conflict monitor":m.unlinked?"Context · "+m.subject:"Conflict monitor · "+m.subject;
       $("focusRegion").textContent=r.place||(m.military?"Policy decision":"Regional briefing");
       if(!r.at)$("focusKey").textContent="No location assigned";
     }
     if(!r&&active){
-      $("focusTopic").textContent="Conflict monitor";
+      $("focusTopic").textContent=signals?"Signal watch":"Conflict monitor";
       $("focusRegion").textContent="No matching reports";
       $("focusDate").textContent=filter==="all"?"Waiting for eligible reports":"Choose All to see other categories";
-      $("focusCopy").textContent="Coverage depends on the sources available. An empty view does not mean an area is safe.";
+      $("focusCopy").textContent=signals?"No eligible change is available in this view. The coverage list shows which comparisons could be checked.":"Coverage depends on the sources available. An empty view does not mean an area is safe.";
       $("focusKey").textContent="Global view";
       return;
     }
@@ -662,7 +713,7 @@
     return [t,""];
   }
   function story(){
-    if(!selected||selected.path||selected.old)return null;
+    if(!selected||selected.path||selected.old||selected.signal)return null;
     if(selected.desk)return [selected.status+"  /  "+selected.citations[0].publisher,selected.title,selected];
     if(selected.monitor?.military)return ["Policy briefing  /  "+selected.day,selected.title,null,"This is a policy decision. Implementation needs separate confirmation."];
     if(selected.monitor&&!selected.desk){
