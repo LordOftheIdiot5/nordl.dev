@@ -162,7 +162,10 @@
     canvas.addEventListener("webglcontextlost",()=>{ready=false;box.remove();});
     atlas.src="studio-cast.png?v=3y";
   }
-  let cut=0,anchor=false;
+  let cut=0,anchor=false,angle=0;
+  // Ease the camera through a short shoulder move. A late speech start
+  // keeps the wider framing until the reader has delivered the first line.
+  const ease=t=>t*t*(3-2*t);
   function mount(){
     if(!ready)return;
     const scene=document.getElementById("stage").dataset.scene;
@@ -170,7 +173,7 @@
     if(!visible){box.remove();return;}
     const role=scene==="world"||anchor?0:1;
     if(role!==actor||box.dataset.set!==scene||!box.isConnected){
-      cut=performance.now();opening=0;purse=0;hand=0;
+      cut=performance.now();opening=0;purse=0;hand=0;angle=role&&!anchor?1:0;
       if(!reduced())canvas.animate?.([{opacity:.78},{opacity:1}],{duration:280,easing:"ease-out"});
     }
     actor=role;
@@ -196,14 +199,16 @@
     if(!visible||document.hidden||t-last<32)return;
     const dt=Math.min(.09,(t-last)/1000);last=t;
     if(t>nextBlink+155)nextBlink=t+2600+1900*Math.random();
-    const blink=Math.max(0,1-Math.abs(t-nextBlink-78)/77);
+    const blinkTime=t-nextBlink;
+    const blink=blinkTime<0||blinkTime>=155?0:ease(blinkTime<55?blinkTime/55:(155-blinkTime)/100);
     const [target,round]=playing?NordlArticulation.pose(spans,(t-stamp)*rate*tempo,locked):[0,0];
     opening+=(target-opening)*(1-Math.exp(-dt*39));
     purse+=(round-purse)*(1-Math.exp(-dt*27));
     const s=reduced()?0:t/1000;
     const emphasis=playing&&!reduced()?Math.exp(-Math.max(0,t-pulse)/360):0;
-    const yaw=.037*Math.sin(s*.82)+.021*Math.sin(s*1.65);
-    const pitch=.013*Math.sin(s*1.31)+.032*emphasis+.011*opening;
+    const nod=playing&&!reduced()?Math.sin(Math.min(1,(t-pulse)/620)*Math.PI*2)*emphasis:0;
+    const yaw=.022*Math.sin(s*.82)+.014*Math.sin(s*1.65)+(actor?-1:1)*.025*hand;
+    const pitch=.013*Math.sin(s*1.31)+.029*nod+.008*opening;
     const beat=(t-pulse)/810;
     const lift=playing&&!reduced()&&beat>0&&beat<1?Math.sin(beat*Math.PI)**2:0;
     hand+=(lift-hand)*(1-Math.exp(-dt*17));
@@ -212,7 +217,9 @@
     const shot=close?"tight":"wide";
     if(box.dataset.shot!==shot)box.dataset.shot=shot;
     const dolly=reduced()?0:Math.min(1,age/12000);
-    gl.uniform3f(uniform("camera"),reduced()?0:(actor?1:-1)*(close?.073:-.018*dolly),close?1.32+.045*dolly:1,close?1:0);
+    angle=reduced()?0:angle+((close?1:0)-angle)*(1-Math.exp(-dt*4.6));
+    gl.uniform3f(uniform("camera"),reduced()?0:(actor?1:-1)*(.064*angle-.018*dolly),
+      1+angle*(.26+.034*dolly),angle);
     gl.uniform1f(uniform("gesture"),hand);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.uniform4f(uniform("rig"),yaw,pitch,.012*Math.sin(s*.9),s);
@@ -230,7 +237,7 @@
       if(anchor===on)return;
       anchor=on;mount();
     },
-    speak(u){playing=true;stamp=pulse=performance.now();rate=u.rate||1;words=u.text;cursor=0;spans=NordlArticulation.score(words);locked=false;tempo=1;if(box)box.dataset.speaking="true";},
+    speak(u){cut=performance.now();playing=true;stamp=pulse=performance.now();rate=u.rate||1;words=u.text;cursor=0;spans=NordlArticulation.score(words);locked=false;tempo=1;if(box)box.dataset.speaking="true";},
     word(i,name){if(name==="sentence"||!playing||!Number.isInteger(i)||i<cursor)return;
       const now=performance.now(),next=spans.findIndex(s=>s.i>=i);
       if(next<0||spans[next].i!==i)return;
@@ -239,7 +246,7 @@
         tempo=.66*tempo+.34*Math.min(1.7,Math.max(.4,expected/((now-stamp)*rate)));
       }
       spans=spans.slice(next);locked=true;cursor=i;stamp=now;
-      if(stamp-pulse>1250&&(/[,.:!?] $/.test(words.slice(0,i))||i%4===0))pulse=stamp;
+      if(stamp-pulse>1350&&(/[,.:!?]\s+$/.test(words.slice(0,i))||/^\d/.test(words.slice(i))||stamp-pulse>3600))pulse=stamp;
     },
     stop(){playing=false;this.handover(false);if(box)box.dataset.speaking="false";}
   };

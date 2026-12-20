@@ -61,6 +61,38 @@
   // Measure only a rendered, visible headline carrying an original post time.
   // Never substitute discovery/index time. Samples stay in this tab.
   const timings=new Map(),pending=new WeakMap();
+  // Count each eligible direct report once, including unseen reports.
+  // Never start the publication clock at index time or at confirmation.
+  const cohort=new Map();
+  function trackDelivery(item,seen){
+    const stamp=item.postedAt||item.citations?.filter(c=>NordlWorld.direct(c)).map(c=>c.indexed).sort()[0];
+    const start=Date.parse(stamp);
+    if(!(start>=performance.timeOrigin&&start<=Date.now())||item.notice||!(item.why||item.meaning))return;
+    const key=JSON.stringify([item.place,item.topic,item.title]);
+    const entry=cohort.get(key)||{start};
+    entry.start=Math.min(entry.start,start);
+    if(seen&&!entry.seen)entry.seen=seen;
+    if((item.corroborated||["Corroborated","Breaking"].includes(item.status))&&!entry.matched)entry.matched=Date.now();
+    cohort.set(key,entry);
+    if(cohort.size>100)cohort.delete(cohort.keys().next().value);
+  }
+  function updateScore(){
+    const node=$("deliveryScore");
+    if(!node||!cohort.size)return;
+    const latest=Array.from(cohort.values()).sort((a,b)=>b.start-a.start).slice(0,20);
+    const seconds=latest.filter(r=>r.seen).map(r=>Math.ceil((r.seen-r.start)/1000)).sort((a,b)=>a-b);
+    const missed=latest.filter(r=>!r.seen&&Date.now()-r.start>120000).length;
+    const pending=latest.length-seconds.length-missed;
+    const quantile=q=>seconds[Math.ceil(q*seconds.length)-1];
+    const matches=latest.filter(r=>r.matched);
+    node.textContent="This tab · "+latest.length+" eligible reports · "+seconds.filter(t=>t<=120).length+" visible within 2 min · "+
+      missed+" unseen after 2 min · "+pending+" pending · "+matches.length+" corroborated"+
+      (seconds.length?" · Median "+quantile(.5)+" s"+(seconds.length>=10?" · 90th percentile "+quantile(.9)+" s":""):"");
+  }
+  window.addEventListener("nordl-desk-ready",()=>{
+    for(const story of NordlWorld.newsroom())trackDelivery(story);
+    updateScore();
+  });
   function measure(element,item){
     const why=item.meaning||item.why;
     const detail=element.id==="tvLine"?$("tvWhy"):element.id==="dispatchTitle"?$("dispatchWhy"):
@@ -99,6 +131,7 @@
       $("screenDelay").textContent=values.length?"Post to screen · Fact + context within 2 min · "+["Reported","Breaking","Corroborated"].map(stats).join(" · "):
         "Already posted when this tab opened · "+seconds+" s old at first display";
       if(!inSession)return;
+      trackDelivery(item,seen);updateScore();
       const arrival=window.NordlBrief?.arrival?.(url);
       const measured=arrival?.posted===start&&arrival.received<=seen;
       const check=measured?arrival.check:Date.parse(item.checked);

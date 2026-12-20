@@ -10,7 +10,7 @@
     "Oman":[21,57],"Haiti":[19,-72],"Yemen":[15,48],"European Union":[50.85,4.35],
     "Hong Kong":[22.32,114.17],"United Arab Emirates":[24,54],"Singapore":[1.35,103.82],
     "Belarus":[53,28],"Ukraine":[49,32],"Russia":[56,54],"Sudan":[15,30],"South Sudan":[7,30],
-    "Bangladesh":[24,90],"China":[35,104],"Zambia":[-14,28],"Botswana":[-22,24],"Israel":[31,35],
+    "Nepal":[28,84],"Bangladesh":[24,90],"China":[35,104],"Zambia":[-14,28],"Botswana":[-22,24],"Israel":[31,35],
     "Philippines":[12,122],"India":[22,79],"Malawi":[-13,34],"Peru":[-10,-76],"United States":[39,-98],
     "Canada":[55,-103],"Japan":[37,139],"Taiwan":[24,121],"South Korea":[36,128],"North Korea":[40,127],
     "United Kingdom":[54,-2],"England":[52,-1],"Scotland":[56,-4],"France":[47,2],"Germany":[51,10],
@@ -57,6 +57,7 @@
     "english.nv.ua":"NV",
     "themoscowtimes.com":"The Moscow Times",
     "irishtimes.com":"The Irish Times",
+    "en.france24.com":"France 24 English","lavanguardia.com":"La Vanguardia","publico.es":"Diario Público",
 
     "theverge.com":"The Verge",
     "techcrunch.com":"TechCrunch",
@@ -111,6 +112,7 @@
 
     "Product announcement":"Dates and prices vary by market.",
     "Civilian impact":"Check regional updates for local conditions.",
+    "Demonstrations":"Local authorities and operators can confirm whether travel is disrupted.",
     "Spaceflight":"Payload deployment needs separate confirmation.",
 
     "Court review":"The court accepted the case for review. Its decision is still pending.",
@@ -153,7 +155,7 @@
   const desksTogether=[
     ["POLITICO","POLITICO Europe","Business Insider"],
     ["The Wall Street Journal","MarketWatch","The Times"],
-    ["France 24","RFI"],["NBC News","NBC Washington"]
+    ["France 24","France 24 English","RFI"],["NBC News","NBC Washington"]
   ];
   const family=p=>desksTogether.find(group=>group.includes(p))?.[0]||p;
   function newsroom(){
@@ -349,6 +351,7 @@
     $("focusTopic").textContent=!r?"Earth":storm?"Storm track":(r.recent?"New report · ":"")+r.topic;
     $("focusRegion").textContent=!r?"Earth right now":storm?r.title:r.place||"World report";
     $("focusKey").textContent=!r?"Day and night · UTC":storm?"Observed path · NASA EONET":r.at?"Regional view · "+r.place:"Global view";
+    $("focusKey").title=web&&r?.at&&!storm?"Generalized Natural Earth boundaries. The circle indicates a region only.":"";
     if(!r){
       $("focusDate").textContent="Daylight and nightfall";
       $("focusCopy").textContent="The illuminated side of Earth faces the Sun. Reports are unavailable right now.";
@@ -400,6 +403,50 @@
   }
   const trail=document.createElement("canvas");
   trail.id="worldTrail";trail.setAttribute("aria-hidden","true");
+  // Give the viewer bearings without implying a location for an incident.
+  // Cache the projected geometry at rest. Use the same camera as the globe.
+  let cartography;
+  const labels=Object.entries(regions).filter(([name])=>!["European Union","England","Scotland","Gaza","Hong Kong","Strait of Hormuz","Strait of Malacca","Suez Canal","Panama Canal"].includes(name));
+  function regionalMap(ctx,earth,place,center,k){
+    if(!web||!window.NordlLand||earth.opts.scale<.62)return;
+    const {width:w,height:h}=ctx.canvas;
+    const signature=[place,w,h,k,earth.lat.toFixed(2),earth.lon.toFixed(2),earth.radius.toFixed(1)].join("|");
+    if(cartography?.signature!==signature){
+      const path=new Path2D(),boxes=[],names=[];
+      for(const line of NordlLand){
+        let joined=false;
+        for(const [lat,lon] of line){
+          const p=earth.project(lat,lon);
+          if(!p||p.z<.51){joined=false;continue;}
+          if(joined)path.lineTo(p.x,p.y);else path.moveTo(p.x,p.y);
+          joined=true;
+        }
+      }
+      const font="600 "+(13*k)+"px system-ui";
+      ctx.save();ctx.font=font;
+      const candidates=labels.map(([name,pt])=>({name,p:earth.project(...pt)}))
+        .filter(({name,p})=>p&&name!==place&&p.z>.64&&p.y>34*k&&p.y<h-55*k)
+        .sort((a,b)=>b.p.z-a.p.z);
+      for(const {name,p} of candidates){
+        const half=ctx.measureText(name).width/2+10*k;
+        if(p.x-half<14*k||p.x+half>w-14*k||
+          Math.hypot(Math.max(0,Math.abs(p.x-center.x)-half),p.y-center.y)<earth.radius*.16+48*k||
+          boxes.some(b=>Math.abs(p.x-b.x)<half+b.half+20*k&&Math.abs(p.y-b.y)<46*k))continue;
+        boxes.push({...p,half});names.push({name,x:p.x,y:p.y});
+        if(names.length>=(w/k>620?6:3))break;
+      }
+      ctx.restore();
+      cartography={signature,path,names,font};
+    }
+    ctx.save();
+    ctx.globalAlpha=Math.min(1,(earth.opts.scale-.62)*3);
+    ctx.strokeStyle="#04101fa0";ctx.lineWidth=k*2;ctx.stroke(cartography.path);
+    ctx.strokeStyle="#cbeaff99";ctx.lineWidth=k*.85;ctx.stroke(cartography.path);
+    ctx.textAlign="center";ctx.font=cartography.font;ctx.lineJoin="round";
+    ctx.fillStyle="#e0f0fb";ctx.strokeStyle="#031222c9";ctx.lineWidth=4*k;
+    for(const {name,x,y} of cartography.names){ctx.strokeText(name,x,y);ctx.fillText(name,x,y);}
+    ctx.restore();
+  }
   function draw(earth,now,dt,still){
     if(!earth || earth.kind==="none")return;
     const f=still?1:1-Math.exp(-dt/440);
@@ -424,6 +471,7 @@
       const p=earth.project(lat,lon);
       if (!p || p.z<.92) return;
       const k=earth.pxScale||1;
+      regionalMap(ctx,earth,selected.place,p,k);
       // A broad region, never a precise event marker.
       const radius=earth.radius*(.135+(still?0:.014*Math.sin(performance.now()/820)));
       ctx.beginPath();ctx.arc(p.x,p.y,radius,0,Math.PI*2);
@@ -468,9 +516,32 @@
   $("weatherStory").onclick=()=>{pagePaused();mode=!mode;display();};
   // Dated reports stay separate from the timed breaking-news desk. Extract
   // only complete, explicit relationships. Never truncate a quote or a number.
+  // Report only the explicit civilian consequence. An account of clashes or
+  // damage to a site does not establish a service outage, cause or final toll.
+  function impactBrief(text,area){
+    if(!area||!text||text.length>430||/[?"“”]|\b(?:unconfirmed|could|without confirmation|not|never|may|would|old|ago|years?|yesterday|den(?:y|ied|ies)|claim(?:s|ed)?|if|reportedly|allegedly|drill|warning|rumour|according to|previously|retract\w*|correction|false|20\d\d)\b/i.test(text))return;
+    const count="(?:at least |more than |over )?(?:[1-9][0-9,]*|one|two|three|four|five|six|seven|eight|nine|ten|dozens of|hundreds of|several|multiple)";
+    const harm=new RegExp("^"+count+" (?:people|persons|civilians|protesters|residents) (?:are |were |have been )?killed and "+count+" (?:others |people )?(?:are |were |have been )?(?:injured|wounded) in clashes (?:between|in|during|near) ","i");
+    if(harm.test(text)&&text.includes(area)&&new Set(text.match(places)).size===1)return ["Clashes in "+area+" have reportedly left people dead and injured.",
+      "The reported figures are a snapshot. A final toll and the number needing hospital care remain unclear."];
+    if(text.includes(area)&&new Set(text.match(places)).size===1&&/^(?:[A-Z][\p{L}'’-]* ){1,5}(?:attack|attacked|strike|struck) (?:a|one|two|three|several|\d+) (?:power stations?|power plants?|electricity substations?) in /u.test(text))
+      return ["An attack on power infrastructure was reported in "+area+".",
+        "It is unclear whether customers lost electricity. Other parts of the grid may still be supplying power."];
+    if(/^(?:Unidentified drones|Drones|Missiles) (?:hit|attack|strike|struck) (?:a|one|two|three|several|\d+) (?:commercial|merchant|cargo) (?:ships?|vessels?) in the /i.test(text)&&
+       ["Black Sea","Red Sea","Gulf of Aden","Persian Gulf","Arabian Sea","Indian Ocean"].includes(area)&&text.includes("in the "+area))
+      return ["An attack on commercial shipping was reported in the "+area+".",
+        "The report concerns individual vessels. It does not establish a closure of the shipping route."];
+  }
   function briefing(r){
     const t=r.title;
     if(!t||r.old||age(r.day)<0||age(r.day)>48)return null;
+    if(r.citations?.length&&r.place){
+      const summary=impactBrief(t,r.place);
+      if(summary){
+        const date=new Date(r.day).toLocaleDateString("en-GB",{day:"numeric",month:"long",timeZone:"UTC"});
+        return ["From "+date+". "+summary[0],summary[1]];
+      }
+    }
     const vote=t.match(/^The National Assembly of ([^,]{2,36}), [^,]+ region in ([^,]{2,43}), votes \d+[–-]\d+ (?:with [a-z\d]+ absten[ts]ions? )?to elect ([\p{L} .'-]{2,42}) as the new prime minister\b/u);
     if(vote)return [vote[1]+"’s assembly has elected "+vote[3]+" as prime minister.",
       "The vote settles who runs the region. Choosing the national government of "+vote[2]+" is a separate process."];

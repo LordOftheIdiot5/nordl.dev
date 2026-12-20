@@ -496,3 +496,17 @@ The [optional OBS view](https://nordl.dev/live/?obs=1&production=1) uses the exi
 - No external player, web-only newsroom reports, narration, user controls, interactive widgets, position tracks or rolling ticker in this production layer. No streaming destinations are connected. This implementation does not grant downstream rights or authorize transmission.
 
 Design references include [Reuters standards](https://reutersagency.com/about/standards-values/), [AP reporting principles](https://www.ap.org/about/news-values-and-principles/telling-the-story/), [broadcast hierarchy](https://www.newscaststudio.com/2019/07/17/bbc-news-rebrand-broadcast-design-2019/), [EBU R95](https://tech.ebu.ch/publications/r095) and [OBS Browser Source](https://obsproject.com/kb/Browser-Source).
+
+## Part 4B — attributed updates, regional context and optional hourly programme
+
+The existing minute desk checks 63 publisher identities in groups of 28 and 35. France 24 English, La Vanguardia and Diario Público use the existing [public AppView API](https://github.com/bluesky-social/bsky-docs/blob/main/docs/advanced-guides/rate-limits.md) with pinned handles and account IDs. France 24 English, France 24 and RFI count as one editorial family. Treat direct publisher posts as leads. Only narrowly recognised facts and links appear on the website. Attribution, time and uncertainty stay with each report. A second account does not necessarily mean a second source. The new civilian-service templates cannot trigger automatic interruptions. No publication of raw posts, video or live tactical data.
+
+The World view uses generalised [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) v5.1.2 public domain outlines from the Nordl atlas. Borders are for geographic context. A country label locates a report at regional scale and cannot establish the exact site of an incident. The studio camera and presenter gestures follow the spoken segment.
+
+The timing panel follows up to 20 recent eligible reports per tab, including pending and missed displays. Time starts at the direct publisher post. A successful display requires a visible fact and explanation. Network response time, links, archived stories and test fixtures do not establish publication-to-screen performance. Use the tab as a sample only. It cannot count stories the desk never received.
+
+### Private rehearsal
+
+Use the [hourly edition](https://nordl.dev/live/?obs=1&production=1&bulletin=1) at 1920 × 1080. The edition returns to Earth at a natural boundary after the UTC hour changes. Earth can lead with a reviewed USGS event of magnitude 5 or more within 12 hours or a current NOAA solar wind reading within 30 minutes. NASA imagery is historical. A missing or stale report cannot become a fresh bulletin. Other scenes retain the 4A eligibility rules. General website news, third-party media and embeds remain outside this output.
+
+For [optional rehearsal sound](https://nordl.dev/live/?obs=1&production=1&bulletin=1&audio=both), click the picture once in the browser or via OBS Interact and click again to mute. Use audio=voice or audio=music for a single component. Audio uses installed browser voices where available and Nordl’s original music. A browser without an eligible voice can stay silent or play only music. Verify local voice availability, capture routing and transmission rights before any external use. The original fixed and 4A modes remain silent. No encoder, destination, credentials, streaming service or host settings are configured here.

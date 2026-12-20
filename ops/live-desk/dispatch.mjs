@@ -46,6 +46,8 @@ const districts=new Map([
 // Only complete, affirmative sentences. A country identifies the region,
 // never an evacuation perimeter or the location of an individual incident.
 const impactAreas=new Map(Object.entries({
+ Bangladesh:"Bangladesh",Peru:"Peru",China:"China",Nepal:"Nepal",Gaza:"Gaza",Norway:"Norway",Noruega:"Norway",
+ "United States":"United States","United Kingdom":"United Kingdom",
  Spain:"Spain",España:"Spain",Espagne:"Spain",Spanien:"Spain",France:"France",Francia:"France",Frankreich:"France",
  Germany:"Germany",Alemania:"Germany",Allemagne:"Germany",Deutschland:"Germany",Portugal:"Portugal",
  Italy:"Italy",Italia:"Italy",Italie:"Italy",Italien:"Italy",Greece:"Greece",Grecia:"Greece",Grèce:"Greece",
@@ -67,8 +69,34 @@ const impacts=[
  [/^(?:Rail services? suspended in|Suspendido el tráfico ferroviario en|Trafic ferroviaire suspendu en|Zugverkehr eingestellt in) (.+)$/i,
  "Transport disruption","Rail services have been suspended","The affected routes and when trains will run again need confirmation from local operators."]
 ];
+// An incident is not an evacuation order. Require the exact action,
+// a named area and no extra clause changing its scope.
+const services=[
+  [/^(?:Thousands (?:take to the streets|march|rally|protest) in|Protests (?:erupt|break out) in|Des milliers de personnes manifestent en|Miles de personas se manifiestan en|Tausende demonstrieren in) (.+)$/i,
+   "Demonstrations","Demonstrations were reported in ","The report does not establish whether roads or transit services have closed."],
+  [/^(?:Flights (?:resume|have resumed) in|Se reanudan los vuelos en|Les vols reprennent en|Flugbetrieb wieder aufgenommen in) (.+)$/i,
+   "Air travel","Flights have started to resume in ","A restart can be gradual. Some cancelled flights may still need to be rebooked."],
+  [/^(?:Power (?:is |has been )?restored to parts of|Vuelve la luz a varias zonas de|Le courant revient dans plusieurs régions de|Stromversorgung teilweise wiederhergestellt in) (.+)$/i,
+   "Power outages","Electricity has returned to parts of ","Restoration is partial. There is no confirmation yet that every household has power."],
+  [/^(?:Schools (?:closed|close) due to flooding in|Cierran escuelas por inundaciones en|Fermeture des écoles pour cause d'inondations en|Schulen wegen Hochwasser geschlossen in) (.+)$/i,
+   "Flooding","Floods have closed schools in ","Local education authorities determine when affected schools can reopen."],
+  [/^(?:Authorities (?:order|ordered) residents to evacuate parts of|Residents ordered to evacuate parts of|Des évacuations sont ordonnées en|Ordenan evacuaciones en|Evakuierungen angeordnet in) (.+)$/i,
+   "Public safety","Evacuations have been ordered in ","The order concerns affected areas. The map shows regional context only."],
+  [/^(?:Aid (?:convoy|trucks) (?:enters?|entered)|Un convoi humanitaire entre en|Un convoy de ayuda entra en) (.+)$/i,
+   "Civilian impact","An aid shipment has reached ","Arrival does not confirm delivery to families or hospitals."],
+  [/^(?:Hospitals (?:suspend|halt) non-emergency care in|Des hôpitaux suspendent les soins non urgents en|Hospitales suspenden la atención no urgente en) (.+)$/i,
+   "Civilian impact","Hospitals have suspended non-emergency care in ","Routine appointments may be delayed. The report does not describe emergency services."]
+];
 function civilianNotice(text){
  const lead=text.replace(/[.!]$/,"").replaceAll("’","'");
+  const security=lead.match(/^Heavy police presence (?:squeezes? |at |during |for |as )?(Spain|France|Germany|Italy|Mexico|Chile|India|Bangladesh|Pakistan|Kenya|Nigeria|Brazil|Argentina|Greece|Portugal|Indonesia)(?:['’]s)? (?:pre-Christmas |anti-government |nationwide |student |labour |farmers['’]? )?protests?$/i);
+  if(security&&impactAreas.has(security[1]))return decision(impactAreas.get(security[1]),"Demonstrations",
+    "A heavy police presence was reported at protests in "+impactAreas.get(security[1]),
+    "The report does not establish how many people took part or whether transport was disrupted.");
+ for(const [pattern,topic,fact,why] of services){
+   const area=impactAreas.get(pattern.exec(lead)?.[1]);
+   if(area)return decision(area,topic,fact+area,why);
+  }
  for(const [pattern,topic,fact,why] of impacts){
    const area=impactAreas.get(pattern.exec(lead)?.[1]);
    if(area)return decision(area,topic,fact+" in "+area,why);

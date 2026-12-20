@@ -1332,3 +1332,12 @@ html[data-layout=fluid] #scene-forecast.on{display:flex;align-items:center}
  #wideRegion div:before{content:"";position:absolute;left:var(--region-x);top:var(--region-y);width:12%;aspect-ratio:1;border:2px solid #86ffe7;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 600px #000b1d73}
 }
 #scene-report.news-report .globe-box.locked::after{border:2px solid #ffbc87;box-shadow:0 0 0 12px #ff9a4422,0 0 0 24px #ff9a4411}
+
+#pgEdition,#pgAudio{position:absolute;top:125px;font:650 22px var(--font);letter-spacing:.12em;text-transform:uppercase}
+#pgEdition{left:110px;color:#7de9d9}
+#pgAudio{right:110px;color:#b9d1e8}
+#onAir4[data-shot=earth] #pgStory p{overflow-wrap:anywhere}
+#deliveryScore:empty{display:none}
+
+#onAir4:has(#pgEdition)::before{content:"";position:absolute;inset:0 0 auto;height:220px;z-index:-1;background:linear-gradient(#010b18e8,transparent)}
+#onAir4[data-shot=earth].atEpicentre::after{content:"";position:absolute;left:28.3%;top:51%;transform:translate(-50%,-50%);width:14px;height:14px;background:#ffe2b7;border-radius:50%;box-shadow:0 0 0 7px #fc883aa1,0 0 0 23px #ffae525c,0 0 0 25px #ffb264}
