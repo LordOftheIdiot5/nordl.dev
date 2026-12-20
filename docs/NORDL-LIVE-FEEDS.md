@@ -292,3 +292,36 @@ that interval into desk check, delivery to the tab, and presentation delay.
 Keep up to 256 arrival records in memory for 30 minutes. A publisher link
 alone does not qualify. Civil transport and outage explanations in the
 dated briefing cannot trigger a breaking interruption.
+
+## 3W.1 and 3W.2 · Feed recovery and industry
+
+For identical FCDO sets the collector preserves the previously observed
+seconds if the first entry is rounded back to its own minute. A missing
+entry, changed title or different minute still fails the regression check.
+NASA's ten-item RSS window can consist entirely of other content. When that
+happens the same collector checks the official release index and the first
+release's canonical URL, title and publication time. It never uses an edit
+time or a relative date. No article bodies or media are stored.
+
+The web player reconciles the five EIA series from the Energy and Stockwatch
+public exports by source identifier, observation date and unit. Price and
+history move together. The original fixed preset keeps its existing inputs.
+Use Energy → Industry, ?scene=industry or the TV rehearsal for benchmark
+context. Wait for a complete price pair and matching history. Company links
+require an exact ID, name, model, sector segment and unit across the two
+public registries. A link makes no claim about exposure size or earnings.
+
+Scope is public web use. The initial allowlist covers EIA refining and jet
+fuel, plus attributed World Bank Pink Sheet models for production, fertiliser
+and metals. Display dates and distinguish estimates. Do not infer price
+rights from the open licence for Danish production data. Day-ahead and
+Elspot prices have separate conditions. No fixed output or external relay.
+
+- [EIA reuse](https://www.eia.gov/about/copyrights_reuse.php)
+- [World Bank data licences](https://datacatalog.worldbank.org/public-licenses)
+- [Energinet exclusions](https://energidataservice.dk/terms-and-conditions)
+- [NASA release index](https://www.nasa.gov/news-release/)
+
+Run python -m unittest discover -s scripts, node --test scripts/live_industry.test.mjs
+and the existing opt-in browser checks. Inspect the records' observedAt,
+retrievedAt and source on the next due collection.

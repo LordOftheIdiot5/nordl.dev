@@ -1102,3 +1102,44 @@ html[data-layout=fluid] #launchCard{scroll-margin-top:155px}
  .studio #scene-grid #gbBars>div{padding-block:5px}
  .studio #scene-grid .netPanel p{margin-block:8px}
 }
+
+/* Industrial economics, in the existing web and rehearsal stage. */
+html[data-layout=fluid] #scene-industry.on{display:flex;align-items:center}
+#industryBoard{width:100%;margin:auto;min-width:0;display:grid;grid-template-columns:minmax(0,1.8fr) minmax(330px,1fr);gap:clamp(14px,1.5vw,36px);font-size:clamp(15px,1.15vw,24px);color:#e5f2ff}
+#industryBoard :is(.indMain,aside){padding:clamp(18px,1.7vw,34px);border:1px solid #6395c955;border-radius:14px;min-width:0;background:linear-gradient(137deg,#102c4aef,#07172eef)}
+#industryBoard aside{background:#07192fee}
+.indTag{color:#7eead9;font-size:.81em;text-transform:uppercase;letter-spacing:.11em;font-weight:750}
+.indMain h2{color:#e7f2ff;margin:.5em 0 .2em;font-size:clamp(24px,2.1vw,50px);letter-spacing:-.02em}
+.indPrice{font-size:clamp(42px,4vw,86px);font-weight:770;letter-spacing:-.045em;font-variant-numeric:tabular-nums;line-height:1.13}
+.indPrice span{display:inline-block;font-size:clamp(15px,1.2vw,24px);letter-spacing:0;font-weight:500;color:#b8d5ef}
+.indDelta{margin:.45em 0 .7em;color:#bed3e8}
+.indDelta b{color:#7ae7ff}
+.indPlot{height:clamp(126px,19vh,310px);background:repeating-linear-gradient(0deg,#67829c38 0 1px,transparent 1px 25%);overflow:hidden}
+.indPlot svg{width:100%;height:100%}
+.indScale,.indSource{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.83em;color:#aec3dc;line-height:1.45}
+.indScale{margin-top:7px}
+.indSource{grid-column:1/-1}
+.indRead{margin-top:1em;border-left:3px solid #46cfcd;padding-left:.9em;line-height:1.35}
+.indRead p{margin:.3em 0 0;color:#c0d7ef}
+.indPick{display:grid;gap:.45em;margin-top:.7em}
+.indPick button{background:#112e4f80;color:inherit;font:inherit;width:100%;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:.4em;min-height:56px;padding:.65em;border:1px solid #56779f55;border-radius:8px;cursor:pointer}
+.indPick button[aria-pressed=true]{background:#114256;border-color:#50dcd3;color:white}
+.indPick button:hover,.indPick button:focus-visible{border-color:white}
+.indPick small{display:block;color:#b1ccdf;font-size:.78em;margin-top:.28em}
+.indPick b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.indPeers{margin-top:1em}
+.indPeers a{display:inline-block;margin:.4em .8em 0 0}
+#industryBoard a{color:#85dfff}
+@media(min-width:1200px){
+ .studio #industryBoard{font-size:clamp(16px,min(1.2vw,2.05vh),25px)}
+ .studio #industryBoard .indRead{display:none}
+ .studio #industryBoard .indPlot{height:22vh}
+ .studio #industryBoard :is(.indMain,aside){padding:2vh 1.65vw}
+ .studio #industryBoard button{padding:.52em .72em}
+}
+@media(max-width:900px){
+ #industryBoard{grid-template-columns:minmax(0,1fr)}
+ #industryBoard :is(.indMain,aside){padding:15px}
+ .indScale span:nth-child(2){order:3;flex-basis:100%}
+ .indPick button{padding:10px}
+}
