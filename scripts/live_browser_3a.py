@@ -344,6 +344,25 @@ def test_browser(docs, shots):
         assert "Waiting for a verified update" in page.locator("#onAir4").inner_text()
         page.close()
         print("OBS 4A allowlist, margins and unavailable fallback passed",flush=True)
+        page=browser.new_page(viewport={"width":1920,"height":1080})
+        page.route("**/*",route)
+        page.on("pageerror",lambda e: errors.append(str(e)))
+        page.goto(ORIGIN+"live/?obs=1&production=1&bulletin=1&motion=0")
+        page.wait_for_selector("#pgEdition")
+        assert page.evaluate("""()=>{
+          const day=new Date().toISOString().slice(0,10);
+          const r={day,place:"Bangladesh",citations:[{publisher:"Source"}],title:"Several people are killed and at least 20 others are injured in clashes between groups in Bangladesh."};
+          const summary=NordlWorld.briefing(r);
+          if(!summary?.[0].includes("Clashes")||summary[0].includes("20 others")||NordlWorld.briefing({...r,old:true}))return false;
+          const now=Date.now;
+          const t=now();
+          Date.now=()=>t+3600000;
+          const due=NordlProgramme.due();
+          Date.now=now;
+          return due&&!NordlProgramme.due()&&!NordlVoice.active&&!document.querySelector("#pgAudio").textContent;
+        }""")
+        assert page.evaluate("!Object.keys(NordlBrief.meta).length && !document.querySelector('iframe')")
+        page.close()
         page=browser.new_page(viewport={"width":1360,"height":860})
         page.route("**/*",route)
         page.on("pageerror",lambda error:errors.append(str(error)))
@@ -527,11 +546,11 @@ def test_browser(docs, shots):
         pulse=dict(second,decision="",reportOnly=True,summary="A vessel ran aground in Japan",topic="Maritime",
                    publisher="The Independent",url="https://bsky.app/profile/the-independent.com/post/3klavmfcrpt26",
                    why="The port authority has yet to confirm any disruption.")
-        inputs[endpoint]=json.dumps(dict(snap,at=now+350,pressAt=now+550,pulse=dict(count=1,total=60,items=[pulse]))).encode()
+        inputs[endpoint]=json.dumps(dict(snap,at=now+350,pressAt=now+550,pulse=dict(count=1,total=63,items=[pulse]))).encode()
         page.evaluate("updateFromDesk()")
         page.wait_for_function("document.querySelector('#tvLine').textContent.includes('ran aground')",timeout=5500)
         assert page.evaluate("!NordlWorld.nextBulletin()")
-        assert page.evaluate("NordlBrief.feeds['news-desk'].press==='1/60' && NordlWorld.newsroom()[0].meaning.includes('port authority')")
+        assert page.evaluate("NordlBrief.feeds['news-desk'].press==='1/63' && NordlWorld.newsroom()[0].meaning.includes('port authority')")
         assert page.locator("#tvFlag").inner_text().lower()=="reported"
         assert page.evaluate("url=>NordlBrief.arrival(url)?.check>0",pulse["url"])
         assert page.locator("#narrate").is_visible()

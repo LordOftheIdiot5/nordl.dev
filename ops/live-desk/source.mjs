@@ -154,9 +154,13 @@ export const desks=[
   ["theinformation.com","The Information","2zrav4rcsqjxswz6yxo45uiw"],
   ["english.nv.ua","NV","z7lsdlhrbqynzzhkkam7yr7d"],
   ["themoscowtimes.com","The Moscow Times","dfbxu43srqkd2xplm2qborth"],
-  ["irishtimes.com","The Irish Times","465tbrqfeduj3lhludc6nbog"]
+  ["irishtimes.com","The Irish Times","465tbrqfeduj3lhludc6nbog"],
+  ["en.france24.com","France 24 English","6wtfzpgtmc6h6rgsnhkeaope"],
+  ["lavanguardia.com","La Vanguardia","ma7n4u3bhcyc5bznvk7fsgkh"],
+  ["publico.es","Diario Público","obruk6nipsroeivgkqwpowgt"]
 ];
 const subjectsExtra=[
+ ["World affairs",/\b(?:protestas?|manifestaciones|manifestantes|desplazados|alto el fuego|refugiados|evacuaciones|inundaciones|terremoto|apagón)\b/i],
  ["Spaceflight",/\b(?:SpaceX|Starlink|NASA|ESA|Ariane|Falcon 9|Rocket Lab|orbit|satellite|spacecraft)\b/i],
  ["Technology",/\b(?:OpenAI|Apple|Nvidia|Samsung|Nintendo|Microsoft|Google|GPT-\d|AI companies)\b/i],
  ["Diplomacy",/\b(diplomat|foreign minister|embassy|summit|hostages?|cease-fire|negotiators?|peace agreement)\b/i],

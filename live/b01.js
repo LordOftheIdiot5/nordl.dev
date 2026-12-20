@@ -338,8 +338,18 @@
       const t=Math.max(0,Math.min(1,(performance.now()-started)/7200));
       earth.opts.scale=.35+.10*t*t*(3-2*t);
     }
-    if (!STILL) earth.lon += dt * 0.004;   // 4° per second
+    const region=window.NordlProgramme?.focus();
+    if(region){
+      const blend=STILL?1:1-Math.exp(-dt/620);
+      earth.lon+=(((region.lon-earth.lon)%360+540)%360-180)*blend;
+      earth.lat+=(region.lat-earth.lat)*blend;
+    }else if (!STILL) earth.lon += dt * 0.004;   // 4° per second
     earth.draw(now);
+    if(window.NordlProgramme){
+      const lock=region&&earth.ready&&earth.project(region.lat,region.lon);
+      $("onAir4").classList.toggle("atEpicentre",!!lock&&lock.z>.99998);
+      return;
+    }
     const k = earth.pxScale || 1;
     if (window.NordlLayers) { try { NordlLayers.draw(earth, now); } catch (e) { console.error(e); } }
     if(grouped)NordlNetworks.overview(earth,now);
@@ -1335,6 +1345,7 @@
     cueLine(id);
   }
   function following(){
+    if(window.NordlProgramme?.due()&&SCENES.some(s=>s.id==="earth"))return sceneIndex("earth");
     if(TV)return sceneIndex(tvOrder[(tvPos+1)%tvOrder.length]);
     if(grouped&&SCENES[idx].id!=="brief")return sceneIndex(rundown[(rundown.indexOf(SCENES[idx].id)+1)%rundown.length]);
     let next=(idx+1)%SCENES.length;
@@ -1474,7 +1485,7 @@
     if (Math.abs(dx) > 70 && Math.abs(dx) > 1.6 * Math.abs(dy)) manual(idx + (dx < 0 ? 1 : -1));
   }, {passive: true});
   function productionFrame(){
-    if(OBS)window.NordlProgramme?.(SCENES[idx].id,data,meta,market,finView);
+    if(OBS)window.NordlProgramme?.(SCENES[idx].id,started,paused,DWELL-performance.now()+started,data,meta,market,finView);
   }
   function show(i) {
     returnToScene();
@@ -1571,7 +1582,7 @@
       if(!FIXED&&!report&&SCENES[idx].id==="forecast")NordlSky.tick(TV,paused,STILL);
       productionFrame();
       lastSec = sec; if (reports) updateProgramme(t); if(!report)renderDesk(); if (network(SCENES[idx].id)) NordlNetworks.refresh(); if (SCENES[idx].id==="world" && !report) NordlWorld.display(0,false,!paused); if(TV)cueLine($("stage").dataset.scene); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth"){sunText(now);overview();} }
-    if (!paused && !report) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !(TV&&window.NordlVoice?.active) && !document.querySelector("dialog[open]")) show(following()); }
+    if (!paused && !report) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !((TV||window.NordlProgramme)&&window.NordlVoice?.active) && !document.querySelector("dialog[open]")) show(following()); }
     const launch = SCENES[idx].id === "launches";
     if (launch && sec !== lastLaunchCheck) {
       lastLaunchCheck = sec;

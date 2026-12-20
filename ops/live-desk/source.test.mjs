@@ -211,8 +211,8 @@ test("Only anonymous locations from the last completed hour reach the world laye
   assert.ok(!JSON.stringify(report).includes("PRIVATE"));
 });
 test("New international desks require exact account identity and local events remain report-only",()=>{
-  assert.equal(desks.length,60);
-  assert.equal(new Set(desks.map(d=>d[2])).size,60);
+  assert.equal(desks.length,63);
+  assert.equal(new Set(desks.map(d=>d[2])).size,63);
   const stamp=new Date(now).toISOString();
   for(const d of desks.slice(22)){
     const did="did:plc:"+d[2];
@@ -485,4 +485,29 @@ test("4A service impacts require a complete assertion and stay attributed",()=>{
  }
  assert.ok(!read("Japan closes airspace","https://www.cnn.com/article").reportOnly);
  assert.ok(news(feed(item("Japan closes airspace - AFP")),now).items[0].reportOnly);
+});
+
+test("4B international service updates never imply full restoration or independent confirmation",()=>{
+ const [domain,,key]=desks[0],did="did:plc:"+key;
+ const read=text=>posts({feed:[{post:{author:{handle:domain,did},
+  record:{$type:"app.bsky.feed.post",createdAt:date,text},indexedAt:date,
+  uri:"at://"+did+"/app.bsky.feed.post/3klavmfcrpt26"}}]},desks[0],now)[0];
+ for(const [text,area,topic] of [
+   ["Urgente: Vuelve la luz a varias zonas de Chile.","Chile","Power outages"],
+   ["Les vols reprennent en France","France","Air travel"],
+   ["Tausende demonstrieren in Deutschland","Germany","Demonstrations"],
+   ["Heavy police presence at Italy student protests","Italy","Demonstrations"],
+   ["Schools close due to flooding in Bangladesh","Bangladesh","Flooding"],
+   ["Un convoy de ayuda entra en Gaza","Gaza","Civilian impact"],
+   ["Authorities order residents to evacuate parts of Japan","Japan","Public safety"],
+   ["Hospitals suspend non-emergency care in Italy","Italy","Civilian impact"]]){
+   const row=read(text);
+   assert.equal(row?.area,area,text);
+   assert.equal(row?.topic,topic,text);
+   assert.ok(row.reportOnly&&row.why&&row.decision,text);
+ }
+ for(const text of ["Aid trucks might enter Gaza","Les vols reprennent en France demain",
+    "Tausende demonstrieren in Deutschland?","Power restored to parts of Chile last week",
+    "Schools close due to flooding in Bangladesh and India","Correction: Protests erupt in Italy"])
+   assert.ok(!read(text)?.decision,text);
 });
