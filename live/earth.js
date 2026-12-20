@@ -17,7 +17,7 @@
   const FS = [
     "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif",
     "varying vec2 v;",
-    "uniform sampler2D day,night;uniform vec2 res;uniform float lon0,lat0,radius,hasNight;uniform vec3 sun;uniform vec2 off;",
+    "uniform sampler2D day,night;uniform vec2 res;uniform float lon0,lat0,radius,hasNight,atmosphere;uniform vec3 sun;uniform vec2 off;",
     "const float PI=3.14159265;",
     "vec3 rotY(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}",
     "vec3 rotX(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z);}",
@@ -25,6 +25,13 @@
     " vec2 q=(gl_FragCoord.xy-res*0.5-off)/radius;",
     " float r2=dot(q,q);",
     " if(r2>1.0){float d=sqrt(r2)-1.0;float g=exp(-d*9.0)*0.85;",
+    "  if(atmosphere>0.5){",
+    "   vec3 tangent=rotY(rotX(vec3(normalize(q),0.),-lat0),lon0);",
+    "   float light=dot(tangent,sun);float dawn=exp(-light*light*48.);",
+    "   float air=exp(-d*15.)*(0.30+0.57*smoothstep(-.45,.65,light));",
+    "   float line=exp(-d*120.);vec3 haze=mix(vec3(.09,.36,1.),vec3(.32,.85,1.),line);",
+    "   haze=mix(haze,vec3(1.,.61,.32),dawn*line);",
+    "   float a=min(1.,air+line*.46);gl_FragColor=vec4(haze*a,a);return;}",
     "  gl_FragColor=vec4(vec3(0.22,0.52,1.0)*g,g);return;}",
     " vec3 n=vec3(q,sqrt(1.0-r2));",
     " vec3 w=rotY(rotX(n,-lat0),lon0);",            // view -> world; (lon0, lat0) is the centre of the view
@@ -37,8 +44,18 @@
     " vec3 nightCol=hasNight>0.5?nt*vec3(1.25,1.05,0.75)+d*0.035:d*0.06;",
     " vec3 dayCol=d*(0.35+0.85*max(l,0.0));",
     " vec3 c=mix(nightCol,dayCol,dayMix);",
-    " float twilight=exp(-pow(l*7.0,2.0));c+=vec3(1.0,0.45,0.18)*twilight*0.10;",
+    " float twilight=atmosphere>0.5?exp(-49.*l*l):exp(-pow(l*7.0,2.0));c+=vec3(1.0,0.45,0.18)*twilight*0.10;",
     " float rim=pow(1.0-n.z,3.0);c+=vec3(0.25,0.55,1.0)*rim*(0.25+0.6*dayMix);",
+    " if(atmosphere>0.5){",
+    "   c+=((d*vec3(.11,.18,.27))+(hasNight>0.5?sqrt(nt)*vec3(.58,.42,.25):vec3(0.)))*(1.-dayMix);",
+    "   vec3 eye=rotY(rotX(vec3(0.,0.,1.),-lat0),lon0);",
+    "   float glint=max(0.,dot(reflect(-sun,w),eye));",
+    "   c+=vec3(.78,.93,1.)*pow(glint,26.)*smoothstep(.015,.09,d.b-d.r)*dayMix*.48;",
+    "   float dusk=exp(-l*l*270.);float horizon=1.-n.z;",
+    "   c+=vec3(.06,.17,.28)*horizon*horizon*(.28+dayMix);",
+    "   c+=vec3(1.,.44,.14)*dusk*(.045+.32*rim);",
+    "   c+=vec3(.25,.5,.5)*pow(horizon,12.)*(.55+dayMix);",
+    " }",
     " float edge=smoothstep(1.0,0.992,sqrt(r2));",
     " gl_FragColor=vec4(c*edge,edge);}"
   ].join("\n");
@@ -135,6 +152,7 @@
       const cache = {}; U = n => cache[n] || (cache[n] = gl.getUniformLocation(prog, n));
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+      gl.uniform1f(U("atmosphere"),state.opts.atmosphere?1:0);
       gl.uniform1i(U("day"), 0); gl.uniform1i(U("night"), 1); gl.uniform1f(U("hasNight"), 0); hasNightUniform = 0;
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       if (state.dayImg) texture(0, state.dayImg);

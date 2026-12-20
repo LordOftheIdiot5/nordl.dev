@@ -116,6 +116,7 @@
     }
     tick();
   }
+  const twCredit=`<p><a href="https://data.gov.tw/en/datasets/11549" target="_blank" rel="noopener">Stock daily transaction information · 11549</a> · Securities and Futures Bureau, FSC / TWSE, 2026 · Normalized by Nordl · <a href="https://data.gov.tw/en/license" target="_blank" rel="noopener">Open Government Data License v1.0</a></p>`;
   function mount(pause){
     const panel=document.createElement("div");
     panel.className="glMarkets";
@@ -133,7 +134,7 @@
       <p>Local clocks · Select a city for the exchange website. Trading hours and holidays vary.</p>
       <div id="cityGrid"></div>
       <div id="twDaily" hidden><h2></h2><div></div>
-        <p><a href="https://data.gov.tw/en/datasets/11549" target="_blank" rel="noopener">Stock daily transaction information · 11549</a> · Securities and Futures Bureau, FSC / TWSE, 2026 · Normalized by Nordl · <a href="https://data.gov.tw/en/license" target="_blank" rel="noopener">Open Government Data License v1.0</a></p></div>
+        ${twCredit}</div>
       <h2>Europe · Cboe end of day</h2>`;
     $("scene-markets").prepend(panel);
     for(const m of centres){
@@ -203,5 +204,5 @@
     box.hidden=false;
     return true;
   }
-  window.NordlGlobal={mount,marks,update};
+  window.NordlGlobal={twCredit,mount,marks,update};
 })();

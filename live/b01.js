@@ -30,6 +30,8 @@
     }
     LIBRARY.find(s=>s.id==="launches").feeds.push("launch-schedule","launch-plans");
     LIBRARY.push({id:"industry",kicker:"INDUSTRY",title:"Industry benchmarks",feeds:["industry","segments"],cards:["industryBoard"]});
+    LIBRARY.push({id:"leaders",kicker:"MARKETS",title:"Companies to watch",feeds:["cboe","listings"],cards:["leadersBoard"]});
+    LIBRARY.push({id:"weather",kicker:"WEATHER",title:"US weather watch",feeds:["us-weather"],cards:["weatherBoard"]});
     LIBRARY.push({id:"brief", kicker:"WORLD", title:"World brief",
       feeds:webBrief.names.filter(n=>!n.startsWith("launch-") && !["oslo-flights","baltic-ships"].includes(n)),
       cards:["worldWire","worldFx","worldInflation","worldWeather","worldVolume"]});
@@ -237,7 +239,7 @@
   let earth = null, exchangeMarks = [];
   try {
     earth = window.NordlEarth && NordlEarth.create($("earth"), Object.assign({day: "day.webp", night: "night.webp", tier, lon: 8, lat: 24, force2d: P.get("globe") === "2d"},
-      FIXED ? {scale: 0.43, x: 0.38, y: 0.54} : {scale: 0.45, x: 0.5, y: 0.5}));
+      FIXED ? {scale: 0.43, x: 0.38, y: 0.54} : {scale: 0.45, x: 0.5, y: 0.5, atmosphere:true}));
   } catch (e) { console.error(e); earth = null; }   // the scene still shows its panels without a globe
   if (window.NordlLayers && NordlLayers.setQuality) NordlLayers.setQuality(tier);
   const globeBox = $("globeBox");
@@ -725,6 +727,7 @@
         m.companies.filter(c => c.changePct > 0).length + " of " + m.companies.length +
         " comparable listings rose · Cboe Europe · " + m.date;
     }
+    if (name==="leaders"||name==="weather") lead=NordlDeskViews.story()?.line||"Waiting for a dated snapshot";
     if (name === "industry") lead=NordlIndustry.story()?.line||"Industry benchmarks · Nordl Energy";
     if (name === "commodities") {
       const s = data.econ?.series?.find(x => x.key === COMMOD[0][0]);
@@ -796,12 +799,38 @@
     const p=project(view.lat,view.lon,view.alt);
     if(p.behind)return;
     ctx.setLineDash([]);dot(p,17,"#6ae7ff3a");dot(p,9,"#092446");dot(p,5,"#f1ffff");
-    ctx.save();ctx.translate(p.x,p.y);ctx.rotate(-.27);
+    // The projected velocity sets the orientation of the schematic, not spacecraft attitude.
+    const ahead=project(view.pts[46].lat,view.pts[46].lon,view.pts[46].alt);
+    const below=project(view.lat,view.lon,0);
+    ctx.save();
+    if(below.front){
+      ctx.beginPath();ctx.setLineDash([2,4]);ctx.moveTo(p.x,p.y);ctx.lineTo(below.x,below.y);
+      ctx.strokeStyle="#b6f3ff";ctx.lineWidth=1;ctx.stroke();ctx.setLineDash([]);
+      dot(below,3,"#b6f3ff");
+    }
+    ctx.translate(p.x,p.y);ctx.rotate(Math.atan2(ahead.y-p.y,ahead.x-p.x)+Math.PI/2);
+    ctx.shadowColor="#63e6ff";ctx.shadowBlur=10;
+    ctx.fillStyle="#d2edff";ctx.fillRect(-18,-1,36,3);ctx.fillRect(-4,-12,8,24);
+    ctx.shadowBlur=0;
     for(const x of [-39,14]){
       ctx.fillStyle="#237dd6";ctx.fillRect(x,-7,25,14);ctx.strokeStyle="#bceaff";ctx.lineWidth=1;
       for(let j=0;j<5;j++)ctx.strokeRect(x+j*5,-7,5,14);
     }
     ctx.restore();
+    // Inset using geographic samples at one-minute intervals around the selected instant.
+    if(h>300&&w>300){
+      const size=Math.min(265,w*.53),x=16,y=16;
+      ctx.save();ctx.translate(x,y);
+      ctx.fillStyle="#031327df";ctx.fillRect(0,0,size,75);
+      ctx.fillStyle="#83ecff";ctx.fillRect(0,0,3,75);
+      ctx.font="bold "+(size<220?12:15)+"px system-ui";
+      ctx.fillText(orbitNames[orbitIndex].toUpperCase()+"  /  CALCULATED",12,20);
+      ctx.fillStyle="#fff";ctx.font="bold "+(size<220?16:21)+"px system-ui";
+      ctx.fillText(Math.round(view.alt)+" km above Earth",12,45,size-22);
+      ctx.fillStyle="#b8dafa";ctx.font="12px system-ui";
+      ctx.fillText("Ground track  ·  ±45 min",12,64,size-20);
+      ctx.restore();
+    }
   }
   function orbitView(now){
     if(TV&&!orbitChoice&&!paused&&!window.NordlVoice?.active&&performance.now()-orbitEntry>9300&&!orbitIndex)setOrbit(1+orbitCycle%3);
@@ -944,7 +973,7 @@
   let idx = PIN >= 0 ? PIN : defaultWorld ? SCENES.findIndex(s=>s.id==="world") : 0, paused = PIN >= 0, started = performance.now(), pausedAt = 0;
   const dots = $("dots");
   // Keep the existing scene IDs, deep links, keyboard controls and custom playlists.
-  const groups=[["World","earth","world","air","sea","brief"],["Markets","markets"],["Energy","energy","grid","commodities","industry"],["Space","launches"]];
+  const groups=[["World","earth","world","air","sea","weather","brief"],["Markets","markets","leaders"],["Energy","energy","grid","commodities","industry"],["Space","launches"]];
   const TV=webBrief && P.get("tv")==="1"&&!P.has("program")&&!P.has("scene");
   const grouped=webBrief&&!P.has("program")&&!TV;
   const sceneIndex=id=>SCENES.findIndex(s=>s.id===id);
@@ -1016,9 +1045,19 @@
     $("shipCount").onclick=()=>manual(sceneIndex("sea"));
     for(const b of $("glance").querySelectorAll("button"))b.onclick=()=>manual(sceneIndex(b.dataset.to));
   }
-  const rundown=["world","earth","markets","grid","sea","launches","energy","air","commodities","industry"];
-  const tvOrder=["world","earth","grid","markets","sea","world","launches","air","industry"];
+  const rundown=["world","earth","markets","leaders","grid","sea","launches","energy","air","weather","commodities","industry"];
+  const tvOrder=["world","earth","grid","markets","leaders","sea","world","launches","air","weather","industry"];
   let tvPos=0, deferredIndustry=false;
+  function renderDesk(enter=false){
+    const id=$("stage").dataset.scene;
+    if(id!=="leaders"&&id!=="weather")return;
+    if(!enter&&TV&&window.NordlVoice?.active)return;
+    const before=NordlDeskViews.story();
+    NordlDeskViews.paint({id,market:id==="leaders"?market():null,tw:webBrief.taiwan(),
+      s:webBrief.feeds["us-weather"],meta:webBrief.meta["us-weather"],esc,
+      advance:enter&&id==="leaders"&&!paused,pause:()=>{if(!paused)$("pause").click();},refresh:()=>renderDesk()});
+    if(before!==NordlDeskViews.story())headline();
+  }
   function renderIndustry(advance=false){
     if(TV&&$("stage").dataset.scene==="industry"&&window.NordlVoice?.active){
       deferredIndustry=true;
@@ -1079,7 +1118,7 @@
     }
     if(id==="launches"&&orbitSample){
       label="Calculated orbit  /  CelesTrak";
-      line=orbitNames[orbitIndex]+" is about "+Math.round(orbitSample.alt/5)*5+" km above Earth.";
+      line=orbitNames[orbitIndex]+" is about "+Math.round(orbitSample.alt)+" km above Earth.";
     }
     const front=id!=="report"&&!paused&&NordlReports.priority(webBrief.news(),paused);
     let bulletin=id==="report"&&report?.q.desk?report.q.item:worldLead;
@@ -1115,6 +1154,12 @@
     }else if(!front&&id==="world"){
       meta.briefing=worldWhy!==undefined;
       voice=meta.briefing?line+(worldWhy?" "+worldWhy:""):"";
+    }else if(!front&&(id==="leaders"||id==="weather")){
+      const story=NordlDeskViews.story();
+      voice=story?.voice||"";
+      line=story?.line||"Waiting for a dated snapshot";
+      explanation=story?.why||"";
+      meta.key=story?.key;
     }else if(!front&&id==="industry"){
       if(deferredIndustry)renderIndustry();
       const story=NordlIndustry.story();
@@ -1225,7 +1270,7 @@
     if (SCENES.length>1 && SCENES[next].id==="brief") next=(next+1)%SCENES.length;
     return next;
   }
-  const labels = {industry:"Industry",grid:"Grid",air:"Air",sea:"Ships",world:"News",earth:"Earth", energy:"Power", markets:"Stocks", commodities:"Fuels", launches:"Space", brief:"Brief"};
+  const labels = {weather:"Weather",leaders:"Companies",industry:"Industry",grid:"Grid",air:"Air",sea:"Ships",world:"News",earth:"Earth", energy:"Power", markets:"Stocks", commodities:"Fuels", launches:"Space", brief:"Brief"};
   dots.innerHTML = SCENES.map((s, k) => '<li title="' + s.title + '" data-k="' + k + '"><i></i>' + (FIXED ? "" : '<button type="button" aria-label="' + s.title + '">' + labels[s.id] + '</button>') + '</li>').join("");
   // Ordinary pages: a tap on a scene bar, a swipe or the controls changes scene and pauses the rotation, so a
   // reader is not moved on mid-scroll. OBS output has no controls and keeps rotating.
@@ -1393,6 +1438,7 @@
       sizeGlobe();
     }
     if(s.id==="industry")renderIndustry(TV);
+    renderDesk(true);
     tvCue(s.id);
     renderCrawl();
     if (s.id === "markets") run([renderMarkets]);
@@ -1403,6 +1449,7 @@
     const hold = () => { if (!paused) $("pause").click(); };
     $("calendarButton").addEventListener("click",hold);
     $("scene-brief").addEventListener("focusin",hold);
+    for(const id of ["leaders","weather"])$("scene-"+id).addEventListener("focusin",hold);
     $("scene-industry").addEventListener("focusin",hold);
     $("scene-world").addEventListener("focusin",hold);
     document.querySelector(".network").addEventListener("focusin",hold);
@@ -1442,7 +1489,7 @@
       hour = Math.floor(sec / 3600);
       if (data.energy) { run([renderEnergy]); crawlSoon(); }
     }
-    if (sec !== lastSec) { lastSec = sec; if (reports) updateProgramme(t); if (network(SCENES[idx].id)) NordlNetworks.refresh(); if (SCENES[idx].id==="world" && !report) NordlWorld.display(0,false,!paused); if(TV)cueLine($("stage").dataset.scene); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth"){sunText(now);overview();} }
+    if (sec !== lastSec) { lastSec = sec; if (reports) updateProgramme(t); if(!report)renderDesk(); if (network(SCENES[idx].id)) NordlNetworks.refresh(); if (SCENES[idx].id==="world" && !report) NordlWorld.display(0,false,!paused); if(TV)cueLine($("stage").dataset.scene); $("clock").textContent = now.toISOString().slice(11, 19); if (SCENES[idx].id === "earth"){sunText(now);overview();} }
     if (!paused && !report) { const f = (t - started) / DWELL; dots.children[idx].firstChild.style.width = Math.min(100, f * 100) + "%"; if (f >= 1 && !(TV&&window.NordlVoice?.active) && !document.querySelector("dialog[open]")) show(following()); }
     const launch = SCENES[idx].id === "launches";
     if (launch && sec !== lastLaunchCheck) {

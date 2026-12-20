@@ -87,6 +87,17 @@ def test_browser(docs, shots):
                 page.locator(".indPick button").nth(1).click()
                 assert page.locator(".indPick button").nth(1).get_attribute("aria-pressed")=="true"
                 assert page.evaluate("NordlLive.data.econ.series.some(s=>s.key==='eia:RBRTE')")
+                page.locator("#sections [data-group=Markets]").click()
+                page.locator("#dots button[aria-label='Companies to watch']").click()
+                for group in range(4):
+                    page.locator("#leadersBoard nav button").nth(group).click()
+                    assert page.locator(".watchRows article").count()==6
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+                assert "Toyota" in page.locator("#leadersBoard").inner_text()
+                page.locator("#sections [data-group=World]").click()
+                page.locator("#dots button[aria-label='US weather watch']").click()
+                assert page.locator("#weatherBoard").is_visible()
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
                 page.evaluate("scrollTo(0,0)")
                 page.locator("#sections [data-group=World]").click()
                 page.locator("#dots button").last.click()
