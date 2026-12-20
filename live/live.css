@@ -1408,3 +1408,36 @@ body:not(.studio) .monitor #focusCopy{font-size:clamp(17px,1.33vw,25px);line-hei
  #monitorTV{font-size:12px}
  #signalChart>div{grid-template-columns:84px minmax(25px,1fr) minmax(75px,auto);gap:8px;font-size:13px}
 }
+
+/* World desk · cross-sector review and regional locator */
+#riskOverview:not([hidden]){position:relative;aspect-ratio:2;background:linear-gradient(#00132b40,#02122485),url(day.webp) center/100% 100%;border:1px solid #264664;border-radius:12px;margin:12px auto;max-width:520px;overflow:hidden}
+#riskOverview button{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;border:0;border-radius:50%;background:none;cursor:pointer}
+#riskOverview button::before,.risk #monitorFilters button[style]::before{display:inline-block;content:"";width:9px;height:9px;background:var(--dot);border-radius:50%;box-shadow:0 0 0 2px #091932}
+.risk #monitorFilters button[style]::before{margin-right:7px}
+#riskOverview button[aria-pressed=true]{border:2px solid white;z-index:1}
+#riskOverview button:hover,#riskOverview button:focus-visible{background:#ffffff33;z-index:2}
+#riskDetail{margin:14px 0 0;border-top:1px solid #29415d;color:#cee2f5;font:500 15px/1.45 var(--font);overflow-wrap:anywhere}
+#riskDetail strong,#riskDetail>a{display:block;color:#81ebd9;margin:14px 0 5px;font-weight:700}
+#riskDetail p{margin:5px 0 10px}
+#riskDetail section{border-left:2px solid #42c8bb;margin:9px 0;padding-left:12px}
+#riskDetail section a{color:#c8e8ff}
+#riskDetail small{display:block;color:#acc4dc;margin:5px 0;font-size:13px}
+#riskDetail div{font-variant-numeric:tabular-nums;margin:4px 0}
+#monitorSwitch{flex-wrap:wrap}
+@media(min-width:1350px){
+ .risk #monitorList{max-height:clamp(258px,calc(100dvh - 706px),550px)}
+}
+.regionalInset:not([hidden]){display:block;position:relative;isolation:isolate;border:1px solid #6f9db7;border-radius:8px;overflow:hidden;width:clamp(112px,11vw,224px);aspect-ratio:2;flex-shrink:0;background:#081729}
+.regionalInset img{display:block;width:100%;height:100%;object-fit:fill}
+.regionalInset:after{content:"";position:absolute;left:var(--x);top:var(--y);width:11%;aspect-ratio:1;border:2px solid #93ffef;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 350px #020e2655;background:#0cc9bf3d}
+#webLocator{float:left;margin:1px 14px 4px 0}
+#webLocator:not([hidden]){width:128px}
+#mapProof{max-height:210px;overflow:auto;padding-left:22px}
+@media(max-width:1050px){
+ #newsLocator:not([hidden]){width:115px}
+ #webLocator:not([hidden]){width:94px}
+}
+@media(max-width:740px){
+ #newsLocator:not([hidden]){position:absolute;right:10px;top:6px;width:78px}
+ #tvBand:has(#newsLocator:not([hidden])) #tvFlag{min-height:40px}
+}

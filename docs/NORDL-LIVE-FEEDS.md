@@ -537,3 +537,13 @@ In [World → News → Signals](https://nordl.dev/live/?scene=world&monitor=sign
 - Missing, stale, unsupported or withdrawn data cannot generate a new signal. Existing flight and ship samples have variable receiver coverage, so counts do not establish rerouting, diversions or closures. No tracking history is accumulated.
 
 Test with scripts/live_signals.test.cjs and scripts/live_browser_3a.py. For production verification, compare the public assets, inspect source dates, switch the filters on desktop and phone, and confirm the web list stays outside both TV and OBS.
+
+## Live 4C.3 · Global risk map and delivery evidence
+
+The [risk map](https://nordl.dev/live/?scene=world&monitor=risk) combines the current conflict, official statement, disruption and energy views. Each colour marks a subject. A region can contain several subjects and a report can appear under multiple filters. Counts describe published entries. Missing coverage cannot establish safety. No precise incident location is inferred.
+
+The timeline groups entries only by region and subject and preserves cited post, index, report date and statement update labels. Similar coverage does not establish a shared incident. The map uses general regional centres. Industry examples are a curated set matched by Stockwatch listing ID, name and sector with current accepted Cboe Europe session pairs. Suppress stale or retained prices. A company in that sector may have no connection to the event. Supply chain commentary describes what to verify.
+
+The [TV rehearsal](https://nordl.dev/live/?tv=1&monitor=risk) uses the existing filtered reporting and reviewed scripts. A single-source item can carry a regional locator without interrupting playback. Only the existing corroboration path can trigger a full news map interruption. Signals, unverified company impacts and official release titles stay out of narration.
+
+The Brief timing panel separately records the first simultaneous visible regional inset, headline and explanation for each eligible status since opening the tab. Timing starts at the earliest cited direct newsroom post. Allow two animation frames, require a loaded map image and reject hidden, covered or clipped elements. Links, source alerts, indexed-only stories and older posts cannot demonstrate the two-minute target. Evidence stays in the tab. Verify full automatic takeovers separately. Run scripts/live_risk.test.cjs and scripts/live_browser_3a.py with the existing Live regression tests before release.
