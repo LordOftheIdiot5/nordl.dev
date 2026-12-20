@@ -451,3 +451,33 @@ only after selection. Remove the offer two hours after the planned start.
 Availability and playback remain under the provider's control. Never forward
 the player to OBS. The ten-minute markers use the existing propagated orbit
 samples and expire with the parent orbit.
+
+## 3Z · PC rehearsal and regional news
+
+The existing minute desk recognises narrow explosion and passenger disruption
+reports from its approved original newsroom posts. Only the regional label,
+an original short summary, uncertainty, publisher, time and source link reach
+the normal single-report path. These rows carry `reportOnly` and cannot promote
+one another to automatic map interruptions. A regional marker is an area of
+interest. It gives no precise site, causality, military movements or damage
+assessment. Reject ambiguous places, old footage, quotes, drills and denials.
+The workflow adds no X or Telegram access and republishes no social video.
+
+TV rehearsal uses two WebGL camera framings on the current studio mesh.
+The first eligible weather cue in a twelve-minute interval can hand over
+from the news presenter to the weather presenter. Both voices must be local
+and distinct, with the automatic voice preference and a visible presenter.
+The same cue owns the scene until the final speech end and the existing tail
+expire. Corrections, user actions and error recovery retain priority.
+
+Storm detail fits the observed track in a regional view, keeping a global
+frame at the date line. Spoken direction uses only a recent track with
+ordered endpoints. The launch badge steps through the selected mission,
+vehicle and objective. These are editorial graphics. They do not establish
+a liftoff or provide telemetry.
+
+Use `node --test scripts/live_studio.test.mjs ops/live-desk/source.test.mjs`
+for isolated checks. Verify with a real local voice and measure speech end
+before changing scenes. Browser callback latency, encoded A/V timing and
+physical speaker output are different measurements. This release adds no
+external broadcast permission, encoder service or change to the fixed preset.

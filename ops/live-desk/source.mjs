@@ -1,5 +1,5 @@
 // One public index, using the same publishers and event vocabulary as live_shared.py.
-import {dispatch} from "./dispatch.mjs";
+import {dispatch,regionalNotice} from "./dispatch.mjs";
 import {development} from "./developments.mjs";
 import {extractor} from "./facts.mjs";
 import policy from "./rules.json" with {type:"json"};
@@ -194,7 +194,7 @@ export function posts(feed,[domain,publisher,key],now,lookback=1800000){
       .replace(/https?:\/\/\S+/g,"").trim();
     const extra=subjectsExtra.find(([,rx])=>rx.test(clean));
     const court=courtNotice(clean,publisher);
-    const data=court||development(clean,publisher)||dispatch(clean)||describe(clean);
+    const data=court||regionalNotice(clean)||development(clean,publisher)||dispatch(clean)||describe(clean);
     if(!data&&!extra&&!urgent)continue;
     const countries=new Set(clean.match(location));
     const area=countries.size===1?[...countries][0]:"Global";

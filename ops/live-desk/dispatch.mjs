@@ -32,6 +32,39 @@ const subject=new RegExp("^(?:The |La |El |Les |Die )?("+territory+") (?:has |ha
 const destination=new RegExp("^(?:the )?("+territory+")(?=[,. !]|$)");
 const official=new RegExp("^(?:The )?(?:president|prime minister|foreign minister) of (?:the )?("+territory+") (?:has )?(resigned|resigns|stepped down|steps down)(?:[.!]|$)","i");
 const disruption=new RegExp("^(?:A |An )?(?:[Mm]ajor |[Ww]idespread |[Nn]ationwide )?(?:[Pp]ower outages?|[Bb]lackouts?) (?:hit|hits|reported in|affect|affects|disrupt|disrupts) (?:parts of |the )?("+territory+")(?=[,. !]|$)");
+// An observation alone never establishes a strike, its cause or a closure.
+// Use regional centres already in the player. Keep all of these report-only.
+const districts=new Map([
+  ["Ukraine",["Ukraine","Kyiv","Kharkiv","Odesa","Odessa","Lviv","Dnipro"]],
+  ["Black Sea",["Black Sea","Crimea","Kerch","Crimean Bridge","Kerch Bridge","Kerch Strait"]],
+  ["Russia",["Russia","Moscow"]],["Israel",["Israel","Tel Aviv","Haifa"]],
+  ["Gaza",["Gaza","Gaza City"]],["Lebanon",["Lebanon","Beirut"]],
+  ["Syria",["Syria","Damascus"]],["Iran",["Iran","Tehran"]],
+  ["Yemen",["Yemen","Sanaa"]],["Sudan",["Sudan","Khartoum"]],
+  ["Pakistan",["Pakistan","Islamabad"]],["Iraq",["Iraq","Baghdad"]]
+]);
+export function regionalNotice(text){
+  if(text.length>420)return;
+  const lead=text.replace(/\ba short time ago\b/i,"").replace(/\s+/g," ").trim();
+  if(hazard.test(lead)||/\b(?:hours?|minutes?|days?|weeks?|months?|202\d|old|footage from|past|previous|disputed|unrelated|suspected|tomorrow|soon|debunk\w*|film|movie|test|fireworks|earlier|archive|fears?|risk|potential|possible|warning|avoided|prevented|after|if|replay|anniversary|denial|scheduled|planned|memory)\b/i.test(lead))return;
+  const blast=/^(?:reports of |witnesses report )?(?:(?:multiple|several|a series of|a|an|two|three|four|large|loud|powerful|strong|major) )*(?:explosions?|blasts?) (?:have been |were |are |has been |was |is )?(?:(?:reported|heard|felt|rock|rocks|rocked) )?(?:(?:in|across|near|over|around|outside|at|hit) (?:the )?|during (?:tonight['’]s )?[^.!?]{1,70} (?:on|near) (?:the )?)([^.,!;:]+)/i;
+  const disruption=/^(?:public transport|passenger trains?|passenger flights?|ferry services?) (?:are |were |have been |is |has been )?(?:halted|suspended|disrupted|cancelled) (?:across|in|around) (?:the )?([^.,!;:]+)/i;
+  const match=blast.exec(lead)||disruption.exec(lead);
+  if(!match)return;
+  const areas=[];
+  let region;
+  for(const [area,names] of districts){
+    if(names.some(n=>new RegExp("\\b"+n+"\\b","i").test(lead)))areas.push(area);
+    if(names.some(n=>new RegExp("^"+n+"(?:$| tonight$| this morning$| this evening$)","i").test(match[1].trim())))region=area;
+  }
+  if(!region||areas.length!==1)return;
+  const place=region==="Black Sea"?"the Black Sea region":region;
+  return disruption.test(lead)?
+    decision(region,"Transport disruption","Passenger transport disruption reported in "+place,
+      "The affected routes and restart times need confirmation from local operators."):
+    decision(region,"Civilian impact","Explosions reported in "+place,
+      "The cause and impact on residents are still unclear. The map shows the wider region.");
+}
 export function dispatch(text){
   const lead=text.replace(/^(?:LIVE|EXCLUSIVE|UPDATE|FLASH|ALERT|ÚLTIMA HORA|URGENTE|EN DIRECT|EIL|BREAKING NEWS)\s*[:|–—-]\s*/i,"").trim();
   if(!lead||hazard.test(lead.replace(/\bopen-source\b/gi,"open"))||/\b(?:in|since|from|on|during) (?:19|20)\d\d\b|\b(?:fiction|theory|warning of|risks?|to be|appears?|seems?|asks?|op-ed|potential|prevented|attempted|denial)\b/i.test(lead))return;

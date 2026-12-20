@@ -11,6 +11,7 @@
   attribute vec3 uv;
   uniform vec4 rig;
   uniform float gesture;
+  uniform vec3 camera;
   uniform vec4 face;
   uniform vec3 mouth;
   varying vec3 tex;
@@ -53,7 +54,12 @@
     p.xy=rotate(rig.z*head)*p.xy;
     p+=pivot;
     shade=1.+.22*rig.x*x/150.-.11*jaw*fold*(1.-lip);
-    gl_Position=vec4((p.x-443.5)/443.5,1.-p.y/443.5,-p.z/400.,1.);
+    // Two dolly positions and a shallow turn around the presenter's head.
+    // The tight shot crops the hands below the desk edge.
+    vec3 cam=p-vec3(443.5,90.,81.);
+    cam.xz=rotate(camera.x)*cam.xz;
+    float lens=camera.y/(1.-camera.z*cam.z/3800.);
+    gl_Position=vec4(cam.x*lens/443.5,1.-(90.+cam.y*lens)/443.5,-cam.z/400.,1.);
     tex=uv;
   }`;
   const fs=`
@@ -156,12 +162,19 @@
     canvas.addEventListener("webglcontextlost",()=>{ready=false;box.remove();});
     atlas.src="studio-cast.png?v=3y";
   }
+  let cut=0,anchor=false;
   function mount(){
     if(!ready)return;
     const scene=document.getElementById("stage").dataset.scene;
     visible=["world","weather","forecast"].includes(scene)&&!document.getElementById("hideHost")?.checked;
     if(!visible){box.remove();return;}
-    actor=scene==="world"?0:1;
+    const role=scene==="world"||anchor?0:1;
+    if(role!==actor||box.dataset.set!==scene||!box.isConnected){
+      cut=performance.now();opening=0;purse=0;hand=0;
+      if(!reduced())canvas.animate?.([{opacity:.78},{opacity:1}],{duration:280,easing:"ease-out"});
+    }
+    actor=role;
+    box.dataset.anchor=String(anchor);
     document.getElementById("scene-"+scene).append(box);
     box.querySelector("strong").textContent=actor?"Elias  /  Weather":"Ingrid  /  World";
     box.dataset.set=scene;box.hidden=false;
@@ -194,6 +207,12 @@
     const beat=(t-pulse)/810;
     const lift=playing&&!reduced()&&beat>0&&beat<1?Math.sin(beat*Math.PI)**2:0;
     hand+=(lift-hand)*(1-Math.exp(-dt*17));
+    const age=Math.max(0,t-cut);
+    const close=!reduced()&&!anchor&&(actor===0?age>5200:age<4300);
+    const shot=close?"tight":"wide";
+    if(box.dataset.shot!==shot)box.dataset.shot=shot;
+    const dolly=reduced()?0:Math.min(1,age/12000);
+    gl.uniform3f(uniform("camera"),reduced()?0:(actor?1:-1)*(close?.073:-.018*dolly),close?1.32+.045*dolly:1,close?1:0);
     gl.uniform1f(uniform("gesture"),hand);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.uniform4f(uniform("rig"),yaw,pitch,.012*Math.sin(s*.9),s);
@@ -207,17 +226,21 @@
       document.getElementById("hideHost").onchange=mount;
     },
     mount,
+    handover(on){
+      if(anchor===on)return;
+      anchor=on;mount();
+    },
     speak(u){playing=true;stamp=pulse=performance.now();rate=u.rate||1;words=u.text;cursor=0;spans=NordlArticulation.score(words);locked=false;tempo=1;if(box)box.dataset.speaking="true";},
     word(i,name){if(name==="sentence"||!playing||!Number.isInteger(i)||i<cursor)return;
       const now=performance.now(),next=spans.findIndex(s=>s.i>=i);
       if(next<0||spans[next].i!==i)return;
       if(locked&&next>0&&now>stamp+70){
         const expected=spans.slice(0,next).reduce((n,s)=>n+s.duration,0);
-        tempo=.66*tempo+.34*Math.min(1.7,Math.max(.55,expected/((now-stamp)*rate)));
+        tempo=.66*tempo+.34*Math.min(1.7,Math.max(.4,expected/((now-stamp)*rate)));
       }
       spans=spans.slice(next);locked=true;cursor=i;stamp=now;
       if(stamp-pulse>1250&&(/[,.:!?] $/.test(words.slice(0,i))||i%4===0))pulse=stamp;
     },
-    stop(){playing=false;if(box)box.dataset.speaking="false";}
+    stop(){playing=false;this.handover(false);if(box)box.dataset.speaking="false";}
   };
 })();

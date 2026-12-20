@@ -761,6 +761,43 @@
     }
     setOrbit(orbitIndex);
   }
+  // Three editorial frames, never a simulation of launch status.
+  function missionSlate(ctx,w,h,m){
+    if(w<298||h<185)return;
+    const compact=w<650||h<360;
+    const k=compact?Math.min(.83,(w-14)/338):Math.min(1.14,w/860);
+    const t=Math.max(0,performance.now()-orbitEntry);
+    const dynamic=TV&&!STILL&&!paused;
+    const beat=dynamic?Math.min(2,Math.floor(t/3700)):0;
+    const chapter=[m.launched?"FLIGHT ARCHIVE":m.scheduled?"TARGET TIME":"MISSION PLAN","LAUNCH VEHICLE","MISSION OBJECTIVE"][beat];
+    const line=[m.name,m.vehicle,m.summary][beat];
+    ctx.save();ctx.translate(compact?6:20,compact?6:20);ctx.scale(k,k);
+    const panel=ctx.createLinearGradient(0,0,320,0);
+    panel.addColorStop(0,"#031222f5");panel.addColorStop(1,"#081e34df");
+    ctx.fillStyle=panel;ctx.beginPath();ctx.roundRect(0,0,332,compact?61:104,10);ctx.fill();
+    ctx.fillStyle="#60ecda";ctx.fillRect(0,8,3,compact?44:86);
+    ctx.font="750 12px system-ui";ctx.fillText("0"+(beat+1)+"   /   "+chapter,18,22);
+    ctx.font="bold "+(line.length>24?16:21)+"px system-ui";
+    ctx.fillStyle="#f1f8ff";ctx.fillText(line,18,49,compact?290:227);
+    if(!compact){
+      ctx.font="600 13px system-ui";ctx.fillStyle="#bed1ea";
+      ctx.fillText(beat===1?m.provider:m.region,18,73,218);
+      // Original mission insignia. The arc is a badge, not a trajectory.
+      ctx.save();ctx.translate(284,47);ctx.rotate(.55);
+      ctx.beginPath();ctx.arc(0,0,34,0,2*Math.PI);ctx.fillStyle="#123e5b";ctx.fill();
+      ctx.strokeStyle="#58bfdb";ctx.lineWidth=1.5;ctx.stroke();
+      ctx.beginPath();ctx.ellipse(0,0,41,12,-.98,0,Math.PI*2);ctx.strokeStyle="#e5ba64";ctx.stroke();
+      ctx.beginPath();ctx.moveTo(-6,13);ctx.quadraticCurveTo(-9,-12,0,-23);ctx.quadraticCurveTo(9,-12,6,13);
+      ctx.lineTo(11,21);ctx.lineTo(0,17);ctx.lineTo(-11,21);ctx.closePath();
+      ctx.fillStyle="#effbff";ctx.fill();
+      ctx.beginPath();ctx.arc(0,-6,3,0,2*Math.PI);ctx.fillStyle="#117cba";ctx.fill();
+      ctx.restore();
+      for(let j=0;j<3;j++){
+        ctx.fillStyle=j<=beat?"#71e6dc":"#35526b";ctx.fillRect(18+70*j,89,64,3);
+      }
+    }
+    ctx.restore();
+  }
   function drawOrbit(now,view){
     const c=$("orbitCanvas"),w=globeBox.clientWidth,h=globeBox.clientHeight;
     if(!w||!h)return;
@@ -786,6 +823,7 @@
           ctx.fillText(site.region.split(",")[0],p.x+9,p.y+5);
         }
       }
+      missionSlate(ctx,w,h,NordlLaunches.mission);
       return;
     }
     for(const ground of [true,false]){
@@ -1181,7 +1219,7 @@
       meta.briefing=worldWhy!==undefined;
       voice=meta.briefing?line+(worldWhy?" "+worldWhy:""):"";
     }else if(!front&&(id==="leaders"||id==="weather"||id==="forecast")){
-      const story=id==="forecast"?NordlForecast.story():NordlDeskViews.story();
+      const story=id==="forecast"?(NordlSky.stormStory()||NordlForecast.story()):NordlDeskViews.story();
       voice=story?.voice||"";
       line=story?.line||"Waiting for a dated snapshot";
       explanation=story?.why||"";
@@ -1471,6 +1509,7 @@
     }
     if(s.id==="industry")renderIndustry(TV);
     renderDesk(true);
+    if(s.id==="forecast")NordlSky.tick(TV,paused,STILL);
     tvCue(s.id);
     renderCrawl();
     if (s.id === "markets") run([renderMarkets]);
