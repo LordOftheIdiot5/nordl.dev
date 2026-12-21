@@ -127,3 +127,30 @@ test("Crypto ping follows the 01:00 UTC collector gate, even across year boundar
   assert.equal(lastSlot(crons, at("2027-01-01T00:35:00Z")).toISOString(), "2026-12-31T01:30:00.000Z");
   assert.equal(lastSlot(crons, at("2027-01-01T01:35:00Z")).toISOString(), "2027-01-01T01:30:00.000Z");
 });
+
+import { pick, alerts, FEEDS } from "./worker.mjs";
+test("feed list is well formed and covers Nordl One's feeds", () => {
+  assert.ok(FEEDS.length >= 30);
+  const names = new Set();
+  for (const f of FEEDS) {
+    assert.match(f.url, /^https:\/\/(energy\.|stocks\.)?nordl\.dev\/data\/[\w/.-]+\.json$/);
+    assert.ok(f.field && f.maxHours > 0 && !names.has(f.name)); names.add(f.name);
+  }
+});
+test("paths with negative indexes and numeric stamps", async () => {
+  assert.equal(pick({ rows: [{ t: "a" }, { t: "b" }] }, "rows.-1.t"), "b");
+  assert.equal(pick({ meta: { generated: "x" } }, "meta.generated"), "x");
+  const now = at("2026-12-21T12:00:00Z");
+  const out = await freshness(now, async () => Response.json({ rows: [{ s: "2026-12-21T10:00:00Z" }], ms: Date.parse("2026-12-20T00:00:00Z") }),
+    [{ name: "rows", url: "https://a", field: "rows.-1.s", maxHours: 3 }, { name: "ms", url: "https://b", field: "ms", maxHours: 24 }]);
+  assert.deepEqual(out.map((f) => [f.name, f.hours, f.stale]), [["rows", 2, false], ["ms", 36, true]]);
+});
+test("alerts once per late episode and reports recovery", () => {
+  const alerted = {}, now = at("2026-12-21T12:00:00Z");
+  const late = [{ name: "a", stale: true, hours: 40, maxHours: 36 }, { name: "b", stale: true, error: "http 404" }, { name: "c", stale: false }];
+  const first = alerts(late, alerted, now);
+  assert.equal(first.late.length, 2); assert.match(first.late[0], /a: 40 h old, limit 36 h/);
+  assert.equal(alerts(late, alerted, now).late.length, 0);
+  const back = alerts([{ name: "a", stale: false }, { name: "b", stale: true }], alerted, now);
+  assert.deepEqual(back, { late: [], recovered: ["a"] });
+});
