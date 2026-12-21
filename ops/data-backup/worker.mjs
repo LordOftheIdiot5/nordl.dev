@@ -145,7 +145,10 @@ export async function runAll(env, opts) {
 }
 
 export default {
-  async scheduled(_event, env, ctx) { ctx.waitUntil(runAll(env)); },
+  // Awaited, not waitUntil: work handed to waitUntil is cancelled ~30 s after the handler returns,
+  // while an awaited cron handler may run up to 15 minutes. Blobs are content-addressed, so a rerun
+  // after an interruption only adds what is missing.
+  async scheduled(_event, env) { await runAll(env); },
   // Read-only status: last run per repository (no file contents).
   async fetch(req, env) {
     const u = new URL(req.url);
