@@ -184,5 +184,11 @@
   "url": "https://energy.nordl.dev/data/economic-reference-v1.json",
   "field": "generated",
   "maxHours": 36
+ },
+ {
+  "name": "entsoePower",
+  "url": "https://stocks.nordl.dev/data/entsoe-power-v1.json",
+  "field": "generated",
+  "maxHours": 7
  }
 ]
