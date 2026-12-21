@@ -154,3 +154,16 @@ test("alerts once per late episode and reports recovery", () => {
   const back = alerts([{ name: "a", stale: false }, { name: "b", stale: true }], alerted, now);
   assert.deepEqual(back, { late: [], recovered: ["a"] });
 });
+
+import { telegram, RELAY } from "./worker.mjs";
+test("alerts: direct with bot secrets, else relayed through the Stockwatch workflow", async () => {
+  const calls = [];
+  const fetcher = async (url, init) => { calls.push([url, JSON.parse(init.body)]); return new Response(null, { status: url.includes("api.github.com") ? 204 : 200 }); };
+  assert.equal(await telegram({ TELEGRAM_BOT_TOKEN: "b", TELEGRAM_CHAT_ID: "1" }, "hi", fetcher), "direct");
+  assert.match(calls[0][0], /^https:\/\/api\.telegram\.org\/botb\/sendMessage$/);
+  calls.length = 0;
+  assert.equal(await telegram({ GITHUB_DISPATCH_TOKEN: "g" }, "x".repeat(5000), fetcher), "relay");
+  assert.equal(calls[0][0], `https://api.github.com/repos/LordOftheIdiot5/${RELAY.repo}/actions/workflows/${RELAY.workflow}/dispatches`);
+  assert.equal(calls[0][1].ref, "main"); assert.equal(calls[0][1].inputs.text.length, 3500);
+  assert.equal(await telegram({}, "x", fetcher), "none");
+});
