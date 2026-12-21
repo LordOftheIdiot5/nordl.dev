@@ -12,6 +12,8 @@ works out each job's latest scheduled slot from the same cron lines the workflow
 - waits for dependencies: stockwatch briefing → nordl.dev deploy → nordl.dev archive (at most 90 min);
 - retries a failed run once, and reports a job that still has no successful run an hour after its slot;
 - checks that each site's data is fresh (Stockwatch scan and news, Energy, Crypto daily prices);
+- once an hour, checks every feed Nordl One reads (`feeds.json`, 30 files) against a limit set from its
+  collector's cadence, and alerts once per late episode with a note when it recovers;
 - sends alerts to Telegram when `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are set;
 - serves a read-only `GET /status` (job states and freshness, no secrets).
 

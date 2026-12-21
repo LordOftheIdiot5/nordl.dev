@@ -11,6 +11,7 @@
 // Secrets (set with `wrangler secret put`, never in source): GITHUB_DISPATCH_TOKEN (fine-grained,
 // Actions: read and write on the listed repositories); optional TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.
 import JOBS from "./jobs.json" with { type: "json" };
+import FEEDS from "./feeds.json" with { type: "json" };
 
 export const OWNER = "LordOftheIdiot5";
 const GRACE_MIN = 3;          // let an on-time GitHub firing start first
@@ -144,6 +145,18 @@ export const CHECKS = [
   { name: "nordl-live-feeds", url: "https://nordl.dev/data/live/index.json", field: "generatedAt", maxHours: 2 },
   { name: "crypto-daily", url: "https://crypto.nordl.dev/api/daily-prices", field: "generatedAt", maxHours: 30 },
 ];
+// Every published feed Nordl One reads, with a limit set from its collector's cadence. Checked hourly
+// (a full pass reads ~20 MB, so every five minutes would waste GitHub Pages bandwidth).
+export { FEEDS };
+// Dotted path with negative array indexes, e.g. "rows.-1.snapshot_generated".
+export function pick(doc, path) {
+  let v = doc;
+  for (const part of path.split(".")) {
+    if (v == null) return undefined;
+    v = Array.isArray(v) && /^-?\d+$/.test(part) ? v.at(Number(part)) : v[part];
+  }
+  return v;
+}
 export async function freshness(now, fetcher = fetch, checks = CHECKS) {
   const out = [];
   const weekday = now.getUTCDay() >= 1 && now.getUTCDay() <= 5;
@@ -151,14 +164,26 @@ export async function freshness(now, fetcher = fetch, checks = CHECKS) {
     try {
       const r = await fetcher(c.url, { headers: { "Cache-Control": "no-cache", "User-Agent": "nordl-scheduler" } });
       const d = await r.json();
-      const t = Date.parse(d[c.field]), hours = (now - t) / 3600000;
+      const raw = pick(d, c.field), t = typeof raw === "number" ? raw : Date.parse(raw), hours = (now - t) / 3600000;
       const stale = !Number.isFinite(t) || (hours > c.maxHours && (!c.weekdaysOnly || (weekday && now.getUTCHours() >= 8 && now.getUTCHours() <= 19)));
-      out.push({ name: c.name, updated: d[c.field] ?? null, hours: Number.isFinite(hours) ? Math.round(hours * 10) / 10 : null, stale });
+      out.push({ name: c.name, updated: Number.isFinite(t) ? new Date(t).toISOString() : null, hours: Number.isFinite(hours) ? Math.round(hours * 10) / 10 : null, maxHours: c.maxHours, stale });
     } catch (e) { out.push({ name: c.name, error: String(e.message || e), stale: true }); }
   }
   return out;
 }
 
+// One alert per late episode; a recovery note when it is fresh again. Mutates alerted.
+export function alerts(results, alerted, now) {
+  const late = [], recovered = [];
+  for (const f of results) {
+    if (f.stale && !alerted[f.name]) {
+      alerted[f.name] = now.toISOString();
+      late.push(`- ${f.name}: ${f.error ? "unreadable (" + f.error.slice(0, 60) + ")" : (f.hours ?? "?") + " h old" + (f.maxHours ? ", limit " + f.maxHours + " h" : "")}`);
+    }
+    if (!f.stale && alerted[f.name]) { delete alerted[f.name]; recovered.push(f.name); }
+  }
+  return { late, recovered };
+}
 async function telegram(env, text, fetcher = fetch) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
   await fetcher(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" },
@@ -176,11 +201,16 @@ export class Scheduler {
       const alerted = (await this.ctx.storage.get("staleAlerted")) || {};
       const result = await tick(this.env, now, state, { alert: (t) => telegram(this.env, t) });
       const fresh = await freshness(now);
-      for (const f of fresh) {
-        if (f.stale && !alerted[f.name]) { alerted[f.name] = now.toISOString(); await telegram(this.env, `Nordl scheduler: ${f.name} data is stale (${f.updated || f.error}).`); }
-        if (!f.stale) delete alerted[f.name];
+      // Feed watchdog: once an hour, in the first tick of the hour; the last result is kept between passes.
+      let feeds = (await this.ctx.storage.get("feeds")) || null;
+      if (!feeds || now.getUTCMinutes() < 5 || now - Date.parse(feeds.at) > 3900000) {
+        feeds = { at: now.toISOString(), results: await freshness(now, fetch, FEEDS) };
+        await this.ctx.storage.put("feeds", feeds);
       }
-      await this.ctx.storage.put({ state: result.state, staleAlerted: alerted, lastTick: { at: now.toISOString(), actions: result.actions, freshness: fresh } });
+      const { late, recovered } = alerts([...fresh, ...feeds.results], alerted, now);
+      if (late.length) await telegram(this.env, "Nordl watchdog: late data\n" + late.join("\n"));
+      if (recovered.length) await telegram(this.env, "Nordl watchdog: back to normal: " + recovered.join(", "));
+      await this.ctx.storage.put({ state: result.state, staleAlerted: alerted, lastTick: { at: now.toISOString(), actions: result.actions, freshness: fresh, feeds } });
       return Response.json({ actions: result.actions });
     }
     // Read-only status: job states and site freshness. No secrets.

@@ -1,0 +1,188 @@
+[
+ {
+  "name": "dk",
+  "url": "https://energy.nordl.dev/data/energinet-v1.json",
+  "field": "generated",
+  "maxHours": 6
+ },
+ {
+  "name": "gb",
+  "url": "https://energy.nordl.dev/data/gb-carbon-intensity-v1.json",
+  "field": "collectedAt",
+  "maxHours": 48
+ },
+ {
+  "name": "water",
+  "url": "https://energy.nordl.dev/data/hydro-v1.json",
+  "field": "rows.-1.snapshot_generated",
+  "maxHours": 240
+ },
+ {
+  "name": "norway",
+  "url": "https://energy.nordl.dev/data/ssb-08307-v1.json",
+  "field": "generated",
+  "maxHours": 1080
+ },
+ {
+  "name": "usGrid",
+  "url": "https://energy.nordl.dev/data/us-grid-v1.json",
+  "field": "retrievedAt",
+  "maxHours": 48
+ },
+ {
+  "name": "usRenewables",
+  "url": "https://energy.nordl.dev/data/eia-state-renewables-v1.json",
+  "field": "collectedAt",
+  "maxHours": 240
+ },
+ {
+  "name": "ember",
+  "url": "https://energy.nordl.dev/data/ember-renewables-v1.json",
+  "field": "collectedAt",
+  "maxHours": 96
+ },
+ {
+  "name": "macro",
+  "url": "https://stocks.nordl.dev/data/open-data.json",
+  "field": "generated",
+  "maxHours": 80,
+  "weekdaysOnly": true
+ },
+ {
+  "name": "industry",
+  "url": "https://stocks.nordl.dev/data/economic-feeds.json",
+  "field": "generated",
+  "maxHours": 80,
+  "weekdaysOnly": true
+ },
+ {
+  "name": "lanes",
+  "url": "https://stocks.nordl.dev/data/shipping-connectivity.json",
+  "field": "generated",
+  "maxHours": 80,
+  "weekdaysOnly": true
+ },
+ {
+  "name": "taiex",
+  "url": "https://stocks.nordl.dev/data/global-indices-v1.json",
+  "field": "lastSuccessAt",
+  "maxHours": 80,
+  "weekdaysOnly": true
+ },
+ {
+  "name": "tpex",
+  "url": "https://stocks.nordl.dev/data/global-index-tpex.json",
+  "field": "lastAttempt",
+  "maxHours": 80,
+  "weekdaysOnly": true
+ },
+ {
+  "name": "formosa",
+  "url": "https://stocks.nordl.dev/data/global-index-formosa.json",
+  "field": "lastAttempt",
+  "maxHours": 80,
+  "weekdaysOnly": true
+ },
+ {
+  "name": "mortgage",
+  "url": "https://stocks.nordl.dev/data/housing-mortgage-h113.json",
+  "field": "retrievedAt",
+  "maxHours": 840
+ },
+ {
+  "name": "homeNOI",
+  "url": "https://stocks.nordl.dev/data/housing-history-h109.json",
+  "field": "retrievedAt",
+  "maxHours": 840
+ },
+ {
+  "name": "homeFII",
+  "url": "https://stocks.nordl.dev/data/housing-finland-h110.json",
+  "field": "retrievedAt",
+  "maxHours": 840
+ },
+ {
+  "name": "homeSE",
+  "url": "https://stocks.nordl.dev/data/housing-sweden-n79.json",
+  "field": "retrievedAt",
+  "maxHours": 840
+ },
+ {
+  "name": "homeUK",
+  "url": "https://stocks.nordl.dev/data/housing-uk-h93-compact.json",
+  "field": "retrievedAt",
+  "maxHours": 840
+ },
+ {
+  "name": "lorry",
+  "url": "https://stocks.nordl.dev/data/ssb-transport-public-v1.json",
+  "field": "asOf",
+  "maxHours": 504
+ },
+ {
+  "name": "jet",
+  "url": "https://stocks.nordl.dev/data/aviation-av01.json",
+  "field": "captured_date",
+  "maxHours": 504
+ },
+ {
+  "name": "mines",
+  "url": "https://stocks.nordl.dev/data/materials-n77.json",
+  "field": "retrievedAt",
+  "maxHours": 840
+ },
+ {
+  "name": "grain",
+  "url": "https://stocks.nordl.dev/data/shipping-usda-ocean-rates-s1.json",
+  "field": "reportedAt",
+  "maxHours": 1080
+ },
+ {
+  "name": "fda",
+  "url": "https://stocks.nordl.dev/data/medicine-public-v1.json",
+  "field": "asOf",
+  "maxHours": 504
+ },
+ {
+  "name": "space",
+  "url": "https://nordl.dev/data/live/space-weather.json",
+  "field": "retrievedAt",
+  "maxHours": 3
+ },
+ {
+  "name": "quakes",
+  "url": "https://nordl.dev/data/live/earthquakes.json",
+  "field": "retrievedAt",
+  "maxHours": 3
+ },
+ {
+  "name": "earth",
+  "url": "https://nordl.dev/data/live/natural-events.json",
+  "field": "retrievedAt",
+  "maxHours": 6
+ },
+ {
+  "name": "economics",
+  "url": "https://energy.nordl.dev/data/economics-v1.json",
+  "field": "generated_at",
+  "maxHours": 36
+ },
+ {
+  "name": "oilFlow",
+  "url": "https://energy.nordl.dev/data/oil-flow-v1.json",
+  "field": "generated",
+  "maxHours": 192
+ },
+ {
+  "name": "fingrid",
+  "url": "https://energy.nordl.dev/data/fingrid-v1.json",
+  "field": "generated",
+  "maxHours": 3
+ },
+ {
+  "name": "economic-reference",
+  "url": "https://energy.nordl.dev/data/economic-reference-v1.json",
+  "field": "generated",
+  "maxHours": 36
+ }
+]
