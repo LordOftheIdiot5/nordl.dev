@@ -385,5 +385,12 @@
   "crons": [
    "30 3 * * 0"
   ]
+ },
+ {
+  "repo": "stockwatch",
+  "workflow": "entsoe-power.yml",
+  "crons": [
+   "25 */3 * * *"
+  ]
  }
 ]
