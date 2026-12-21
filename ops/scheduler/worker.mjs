@@ -184,10 +184,22 @@ export function alerts(results, alerted, now) {
   }
   return { late, recovered };
 }
-async function telegram(env, text, fetcher = fetch) {
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
-  await fetcher(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text, disable_web_page_preview: true }) }).catch(() => {});
+// Alerts go straight to Telegram when this Worker has the bot secrets; otherwise through the Stockwatch
+// workflow "Nordl alert relay", which holds the same secrets, so they are never copied between systems.
+export const RELAY = { repo: "stockwatch", workflow: "nordl-alert.yml" };
+export async function telegram(env, text, fetcher = fetch) {
+  text = String(text).slice(0, 3500);
+  if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
+    await fetcher(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text, disable_web_page_preview: true }) }).catch(() => {});
+    return "direct";
+  }
+  if (!env.GITHUB_DISPATCH_TOKEN) return "none";
+  try {
+    const r = await gh(env, `/repos/${OWNER}/${RELAY.repo}/actions/workflows/${RELAY.workflow}/dispatches`,
+      { method: "POST", body: JSON.stringify({ ref: "main", inputs: { text } }) }, fetcher);
+    return r.status === 204 ? "relay" : "relay-failed " + r.status;
+  } catch { return "relay-failed"; }
 }
 
 /* ---------- Durable Object keeps the per-job state between ticks ---------- */
