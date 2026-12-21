@@ -82,7 +82,8 @@ test("backup stores each blob once and writes a dated manifest", async () => {
 test("a failed or empty archive writes no manifest and does not stop other repos", async () => {
   const env = { BACKUP: bucket() };
   const out = await runAll(env, { fetcher: async (url) => (url.includes("/energy/") ? new Response("no", { status: 502 }) : new Response(tar([["README.md", "x"]]))) });
-  assert.deepEqual(out.map((r) => [r.repo, r.ok]), REPOS.map((r) => [r, false]));
+  assert.deepEqual(out.map((r) => [r.repo, r.ok]), REPOS.map((r) => [r.name, false]));
+  assert.match(out.find((r) => r.repo === "nordl-crypto").error, /no GITHUB_READ_TOKEN/);
   assert.ok(![...env.BACKUP.m.keys()].some((k) => k.includes("/manifests/")));
   assert.ok(env.BACKUP.m.has("status.json"));
 });
@@ -92,4 +93,21 @@ test("status is read-only and nothing else is served", async () => {
   assert.equal((await worker.fetch(new Request("https://x/status"), env)).status, 200);
   assert.equal((await worker.fetch(new Request("https://x/blobs/abc"), env)).status, 404);
   assert.equal((await worker.fetch(new Request("https://x/status", { method: "POST" }), env)).status, 404);
+});
+
+test("private repository: token only to the API, archive from the codeload link, own folders", async () => {
+  const env = { BACKUP: bucket(), GITHUB_READ_TOKEN: "t0ken" }, seen = [];
+  const archive = tar([["archive/2026/x.json", "{}"], ["public/index.html", "<p>"], ["data/no.json", "skip"], ["scripts/a.py", "skip"]]);
+  const fetcher = async (url, init) => {
+    seen.push([url, init.headers.Authorization || null]);
+    if (url.startsWith("https://api.github.com/")) return new Response(null, { status: 302, headers: { location: "https://codeload.github.com/x/nordl-crypto/legacy.tar.gz/refs/heads/main?token=short" } });
+    return new Response(archive);
+  };
+  const r = await backupRepo(REPOS.find((x) => x.name === "nordl-crypto"), env, { fetcher, now: new Date("2026-12-21T02:40:00Z") });
+  assert.equal(r.files, 2);
+  assert.deepEqual(seen.map(([u, a]) => [u.split("?")[0], a]), [
+    ["https://api.github.com/repos/LordOftheIdiot5/nordl-crypto/tarball/main", "Bearer t0ken"],
+    ["https://codeload.github.com/x/nordl-crypto/legacy.tar.gz/refs/heads/main", null]]);
+  const bad = async () => new Response(null, { status: 302, headers: { location: "https://evil.example/x" } });
+  await assert.rejects(backupRepo(REPOS.find((x) => x.name === "nordl-crypto"), env, { fetcher: bad }), /archive link/);
 });

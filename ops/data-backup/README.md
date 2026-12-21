@@ -2,8 +2,8 @@
 
 A second copy of the public data repositories' `data/` folders, outside GitHub, in Cloudflare R2.
 
-Every night at 02:40 UTC this Worker downloads the current files of `energy` and `stockwatch` from
-GitHub as one archive (public repositories: no token, no API calls), keeps every file under `data/`,
+Every night at 02:40 UTC this Worker downloads the current files of each repository below from
+GitHub as one archive, keeps every file under its listed folders,
 and stores it in the R2 bucket `nordl-data-backup` by its SHA-256. An unchanged file is stored once,
 however many nights it appears in. Each night also gets a manifest listing every file, so any night
 can be restored. The Worker only reads from GitHub and never deletes anything in R2.
@@ -37,7 +37,24 @@ npx wrangler@4 r2 object get nordl-data-backup/repos/energy/manifests/2026-12-21
 npx wrangler@4 r2 object get nordl-data-backup/blobs/<sha256> --remote --file restored.json
 ```
 
-## Adding a repository
+## Repositories
 
-Add its name to `REPOS` in `worker.mjs`. Private repositories (for example `nordl-crypto`) need a
-read-only token and are not covered yet. Sentinel is deliberately not backed up here.
+| Repository | Folders | Access |
+|---|---|---|
+| energy | `data/` | public |
+| stockwatch | `data/` | public |
+| nordl-crypto | `archive/`, `public/` | private: needs `GITHUB_READ_TOKEN` |
+
+Sentinel is deliberately not backed up here.
+
+Private repositories are read with a fine-grained GitHub token (owner creates it): repository access
+**nordl-crypto only**, permission **Contents: Read-only**. The token goes only to `api.github.com`,
+which answers with a short-lived archive link; the archive itself is fetched without it.
+
+```
+cd ops/data-backup
+npx wrangler@4 secret put GITHUB_READ_TOKEN
+```
+
+Until it is set, `/status` shows nordl-crypto as failed with "no GITHUB_READ_TOKEN set"; the other
+repositories are unaffected. To add a repository, add it to `REPOS` in `worker.mjs`.
