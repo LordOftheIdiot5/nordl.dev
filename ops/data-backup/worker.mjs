@@ -1,6 +1,6 @@
 // Nordl data backup: a nightly copy of each public data repository's data/ folder in R2.
 //
-// Each night it streams the repository's current files from GitHub as one archive (no API calls, no
+// Each night it streams each repository's current files from GitHub as one archive (no API calls, no
 // token: the repositories are public), keeps every file under data/ and stores it in R2 by content
 // hash, so an unchanged file is stored once however many nights it appears. A dated manifest lists
 // every file of that night, so any night can be restored. Read-only toward GitHub. It never deletes.
@@ -11,7 +11,12 @@
 //   repos/<repo>/latest.json                the newest manifest summary
 
 export const OWNER = "LordOftheIdiot5";
-export const REPOS = ["energy", "stockwatch"];
+// include: folders copied. Private repositories are read with GITHUB_READ_TOKEN (fine-grained, Contents: read).
+export const REPOS = [
+  { name: "energy", include: ["data/"] },
+  { name: "stockwatch", include: ["data/"] },
+  { name: "nordl-crypto", include: ["archive/", "public/"], private: true },
+];
 const UA = "Nordl data backup (+https://nordl.dev/)";
 const MAX_FILE = 100 * 1024 * 1024; // GitHub blocks files over 100 MB, so nothing legitimate is larger.
 
@@ -104,18 +109,31 @@ export async function readTar(stream, keep, onFile) {
 // ---- backup ----
 
 const hex = (buf) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, "0")).join("");
-export const keepData = (p) => p.startsWith("data/") && !p.includes("/../") && !p.endsWith("/");
+export const keeper = (include) => (p) => include.some((d) => p.startsWith(d)) && !p.includes("/../") && !p.endsWith("/");
+export const keepData = keeper(["data/"]);
 
-export async function backupRepo(repo, env, { fetcher = fetch, now = new Date() } = {}) {
-  const url = `https://codeload.github.com/${OWNER}/${repo}/tar.gz/refs/heads/main`;
-  const res = await fetcher(url, { headers: { "User-Agent": UA }, redirect: "follow" });
+export async function backupRepo(spec, env, { fetcher = fetch, now = new Date() } = {}) {
+  if (typeof spec === "string") spec = { name: spec, include: ["data/"] };
+  const repo = spec.name;
+  let url = `https://codeload.github.com/${OWNER}/${repo}/tar.gz/refs/heads/main`, headers = { "User-Agent": UA };
+  if (spec.private) {
+    if (!env.GITHUB_READ_TOKEN) throw Error(`${repo}: no GITHUB_READ_TOKEN set`);
+    // The API answers with a redirect to a short-lived codeload link; the token is not sent on.
+    url = `https://api.github.com/repos/${OWNER}/${repo}/tarball/main`;
+    headers = { ...headers, Authorization: "Bearer " + env.GITHUB_READ_TOKEN, Accept: "application/vnd.github+json" };
+    const hop = await fetcher(url, { headers, redirect: "manual" });
+    const to = hop.headers.get("location");
+    if (hop.status < 300 || hop.status >= 400 || !to || !to.startsWith("https://codeload.github.com/")) throw Error(`${repo}: archive link HTTP ${hop.status}`);
+    url = to; headers = { "User-Agent": UA };
+  }
+  const res = await fetcher(url, { headers, redirect: "follow" });
   if (res.status !== 200 || !res.body) throw Error(`${repo}: archive HTTP ${res.status}`);
   const files = {}; let added = 0, addedBytes = 0, bytes = 0;
   // Blobs already referenced by the previous manifest need no existence check.
   const known = new Set();
   const prev = await env.BACKUP.get(`repos/${repo}/latest.json`);
   if (prev) { try { const p = await prev.json(); const m = await env.BACKUP.get(p.manifest); if (m) for (const [s] of Object.values((await m.json()).files)) known.add(s); } catch {} }
-  const { commit } = await readTar(res.body.pipeThrough(new DecompressionStream("gzip")), keepData, async (path, body) => {
+  const { commit } = await readTar(res.body.pipeThrough(new DecompressionStream("gzip")), keeper(spec.include), async (path, body) => {
     const sha = hex(await crypto.subtle.digest("SHA-256", body));
     files[path] = [sha, body.length]; bytes += body.length;
     if (known.has(sha)) return;
@@ -126,7 +144,7 @@ export async function backupRepo(repo, env, { fetcher = fetch, now = new Date() 
     known.add(sha);
   });
   const count = Object.keys(files).length;
-  if (!count) throw Error(`${repo}: no data files in the archive`);
+  if (!count) throw Error(`${repo}: no files under ${spec.include.join(", ")} in the archive`);
   const date = now.toISOString().slice(0, 10), manifest = `repos/${repo}/manifests/${date}.json`;
   await env.BACKUP.put(manifest, JSON.stringify({ repo, date, takenAt: now.toISOString(), commit, files }), { httpMetadata: { contentType: "application/json" } });
   const summary = { repo, date, takenAt: now.toISOString(), commit, manifest, files: count, bytes, newBlobs: added, newBytes: addedBytes };
@@ -136,9 +154,9 @@ export async function backupRepo(repo, env, { fetcher = fetch, now = new Date() 
 
 export async function runAll(env, opts) {
   const out = [];
-  for (const repo of REPOS) {
-    try { out.push({ ok: true, ...(await backupRepo(repo, env, opts)) }); }
-    catch (e) { out.push({ ok: false, repo, error: String(e.message || e).slice(0, 200) }); }
+  for (const spec of REPOS) {
+    try { out.push({ ok: true, ...(await backupRepo(spec, env, opts)) }); }
+    catch (e) { out.push({ ok: false, repo: spec.name, error: String(e.message || e).slice(0, 200) }); }
   }
   await env.BACKUP.put("status.json", JSON.stringify({ ranAt: new Date().toISOString(), repos: out }), { httpMetadata: { contentType: "application/json" } });
   return out;
