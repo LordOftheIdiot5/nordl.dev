@@ -7,7 +7,7 @@
 <title>Nordl Live · World news, Earth, energy and space launches</title>
 <meta name="description" content="Watch Nordl Live for international reporting, launch plans and Earth (earthquakes, natural events, space weather, station orbits), energy, markets, commodities and space launches from Nordl's published data, with source, time and freshness on every number.">
 <link rel="stylesheet" href="/kit/v2/nordl-kit.css?v=2.1">
-<link rel="stylesheet" href="live.css?v=4c3a">
+<link rel="stylesheet" href="live.css?v=4c4">
 <!--nordl-menu-css--><link rel="stylesheet" href="/kit/v1/site-menu.css?v=m1"><!--/nordl-menu-css--></head>
 <body>
 <script>(function(){var q=new URLSearchParams(location.search);var m=(q.get("obs")==="1"||q.get("layout")==="fixed")?"fixed":"fluid";document.documentElement.dataset.layout=m;document.body.dataset.layout=m;if(q.get("obs")==="1"){document.body.classList.add("obs");if(q.get("production")==="1")document.body.classList.add("production");}})();</script><!--nordl-menu--><details class="nsm-menu nsm-live"><summary>Menu</summary><div class="nsm-panel"><nav class="nsm-nav" aria-label="Nordl menu"><div class="nk-side-group"><p class="nk-side-title">Overview</p><a href="/#today">Today</a><a href="/#leads">Research leads</a><a href="/intelligence/">Daily intelligence</a><a href="/intelligence/archive/">Briefing archive &amp; PDFs</a><a href="/intelligence-map/">Intelligence map</a></div>
@@ -220,9 +220,10 @@
     <div class="brief-grid">
       <article class="brief-panel brief-wire">
         <h2>Nordl news desk</h2>
-        <p id="deliveryScore" class="brief-note"></p>
+        <p id="deliveryScore" class="brief-note">This tab · No eligible reports yet</p>
         <p id="screenDelay" class="brief-note">Post to screen · Waiting for a complete report in this tab</p>
-        <details id="proofs"><summary>On-screen timing and sources</summary><p>First visible headline with its explanation since opening this tab, measured from the earliest cited newsroom post. Includes verification and any time spent away. Source publication may lag events.</p><ol id="proofList"></ol><p>First visible regional map with a matching headline and explanation. Measured from the first cited direct post in this tab. The inset identifies a broad region. Only corroborated news can interrupt the programme.</p><ol id="mapProof"></ol></details>
+        <p id="mapDelay" class="brief-note">Map + explanation · Waiting for a located report</p>
+        <details id="proofs"><summary>On-screen timing and sources</summary><p>The latest 20 complete reports from direct newsroom posts published and received since this tab opened. The clock starts at the first cited post, including time away from the tab. Links, index times and publisher alerts are excluded. Publication can lag events.</p><ol id="proofList"></ol><p>A visible map, headline and explanation must match. Insets count as regional context. A completed automatic globe zoom is logged separately and requires corroboration.</p><ol id="mapProof"></ol></details>
         <div id="deskPulse"></div>
         <p class="brief-note">Open on X · <a target="_blank" rel="noopener noreferrer" href="https://x.com/Reuters">Reuters ↗</a> · <a target="_blank" rel="noopener noreferrer" href="https://x.com/AP">AP ↗</a> · <a target="_blank" rel="noopener noreferrer" href="https://x.com/SpaceX">SpaceX ↗</a> · <a target="_blank" rel="noopener noreferrer" href="https://x.com/NASA">NASA ↗</a></p>
         <h2>World reports</h2>
@@ -300,7 +301,7 @@
 <script src="articulation.js?v=3z"></script>
 <script src="studio.js?v=4b"></script>
 <script src="brief.js?v=4b"></script>
-<script src="reports.js?v=4c3a"></script>
+<script src="reports.js?v=4c4"></script>
   <dialog id="channels" aria-labelledby="videoTitle">
     <header><h2 id="videoTitle">Watch coverage</h2><button type="button" id="closeVideo">Close ×</button></header>
     <p>Choose a channel to load its YouTube player. YouTube will receive your connection details. Availability varies by region and programme.</p>
@@ -331,6 +332,6 @@
 <script src="desk-views.js?v=3z"></script>
 <script src="industry.js?v=3w"></script>
 <script src="production.js?v=4b"></script>
-<script src="b01.js?v=4c3a"></script>
+<script src="b01.js?v=4c4"></script>
 </body>
 </html>

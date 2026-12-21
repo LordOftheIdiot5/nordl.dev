@@ -204,7 +204,7 @@
     lastRefresh = Date.now();
     const jobs = Object.keys(FEEDS).map(k => load(k).then(() => { run(RENDERS[k]()); crawlSoon(); }));
     if (window.NordlLayers) jobs.push(NordlLayers.refresh(crawlSoon));
-    if (webBrief) jobs.push(webBrief.refresh().then(()=>{ reports?.wire(webBrief,paused); crawlSoon(); }));
+    if (webBrief) jobs.push(webBrief.refresh().then(()=>{ if(!report) reports?.wire(webBrief,paused); crawlSoon(); }));
     pending = Promise.all(jobs).finally(() => { pending = null; });
     return pending;
   }
@@ -396,7 +396,28 @@
     const active=hours.filter(x=>now>=x.from && now<x.to);
     if(active.length!==1)return null;
     const p=active[0], prior=hours.filter(x=>+x.to===+p.from);
-    return {...p,previous:prior.length===1?prior[0].v:null};
+    return {...p,missingPrior:prior.length===0 && p.day===zone.today && +p.from===Date.parse(p.day.hourStartsUtc[0]),
+      previous:prior.length===1?prior[0].v:null};
+  }
+  // Only keep the previous NO1 interval in this tab. The public file
+  // drops yesterday at midnight, including during a running programme.
+  let lastOslo;
+  function osloPrice(zone, now) {
+    const current = priceNow(zone, now);
+    if (!webBrief) return current;
+    if (!current || zone.zone !== "NO1" || zone.currency !== "NOK") { lastOslo = null; return null; }
+    const source = JSON.stringify([zone.zone, zone.currency, zone.displaySource, zone.termsUrl, zone.reuseStatus]);
+    const start = +current.from;
+    if (!lastOslo || lastOslo.source !== source || lastOslo.start !== start) {
+      const prior = lastOslo?.source === source && lastOslo.start === start - 3600e3 ? lastOslo.v : null;
+      lastOslo = {source, start, prior};
+    }
+    lastOslo.v = current.v;
+    if (fin(current.previous)) lastOslo.prior = current.previous;
+    if (current.missingPrior && fin(lastOslo.prior) && zone.displaySource) {
+      return {...current, previous:lastOslo.prior, carried:true};
+    }
+    return current;
   }
   function renderEnergy() {
     const e = data.energy, now = new Date();
@@ -424,14 +445,15 @@
             termsUrl: "https://data.norge.no/nlod/", object: {type: "country", name: "Norway"}, note: "Normal = capacity-weighted median of past years per area (the white tick).",
             lineage: ["Producers report reservoir levels weekly to NVE", "NVE weekly statistic with historical median", ENERGY_PIPE, "This card"]}});
       } else unavailable($("gRes"), "Norway reservoirs");
-      const no1 = (e.zones || []).find(z => z.zone === "NO1"), p = priceNow(no1, now);
+      const no1 = (e.zones || []).find(z => z.zone === "NO1"), p = osloPrice(no1, now);
       if (p) {
         const f = gauge($("gPrice"), {title: "Oslo price now", value: fmt(p.v, 2), unit: "NOK/kWh", unitBelow: true, frac: p.max > p.min ? (p.v - p.min) / (p.max - p.min) : 0.5, color: "var(--amber)",
-          sub: [["Prev hour", fmt(p.previous, 2)], ["Day high", fmt(p.max, 2)]], note: "NO1 · " + hhmm(p.from) + "–" + hhmm(p.to) + " UTC · day-ahead, before grid fees and taxes · " + (no1.displaySource || "")});
+          sub: [["Prev hour", webBrief && !fin(p.previous) ? "n/a" : fmt(p.previous, 2)], ["Day high", fmt(p.max, 2)]], note: "NO1 · " + hhmm(p.from) + "–" + hhmm(p.to) + " UTC · day-ahead, before grid fees and taxes · " + (no1.displaySource || "") +
+            (p.carried ? " · Previous hour from this tab" : webBrief && !fin(p.previous) ? " · Previous hour unavailable" : "")});
         freshness(f, "daily", true, 0, (meta.energy?.ok ? "Day-ahead · " : "Retained · ") + p.day.date);
-        addData($("gPrice"), {label: "Oslo (NO1) power price now", value: p.v, unit: no1.currency + "/kWh", digits: 2, observedAt: p.day.retrievedAt, collectedAt: p.day.retrievedAt,
+        addData($("gPrice"), {label: "Oslo (NO1) power price now", value: p.v, unit: no1.currency + "/kWh", digits: 2, observedAt: webBrief ? p.from.toISOString() : p.day.retrievedAt, collectedAt: p.day.retrievedAt,
           fresh: {freshHours: 2, oldHours: 26}, data: {sourceId: "EN-DA-NO-HKS", source: no1.displaySource || "hvakosterstrommen.no", sourceUrl: p.day.sourceUrl, termsUrl: "https://www.hvakosterstrommen.no/strompris-api",
-            object: {type: "bidding zone", name: "NO1"}, note: "Hour " + hhmm(p.from) + "–" + hhmm(p.to) + " UTC of the day-ahead auction; before grid fees and taxes.",
+            object: {type: "bidding zone", name: "NO1"}, note: "Delivery starts " + p.from.toISOString().slice(0,10) + " at " + hhmm(p.from) + "–" + hhmm(p.to) + " UTC of the day-ahead auction; before grid fees and taxes.",
             lineage: ["Nord Pool day-ahead auction", (no1.displaySource || "hvakosterstrommen.no") + " API", ENERGY_PIPE, "Current hour picked by the clock", "This card"]}});
       } else unavailable($("gPrice"), "Oslo price now");
       renderFlow(g, checked);
@@ -520,8 +542,13 @@
     powerRows($("finRows"), [], "Fingrid data unavailable.");
     if (!rows.length) { svg.innerHTML = '<text x="20" y="40" fill="#8ea3c7" font-size="18">Fingrid data unavailable right now.</text>'; unavailable($("gFin"), "Finland self-supply"); freshness($("finFresh"), "live", null); return; }
     const latest = new Date(Math.max(...rows.map(r => Date.parse(r.time))));
-    const from = latest.getTime() - 24 * 3600e3;
-    const series = [["193", "Consumption", "var(--cyan)"], ["192", "Production", "var(--green)"], ["181", "Wind", "var(--wind)"], ["191", "Hydro", "var(--hydro)"]].concat(v2 ? [["188", "Nuclear", "var(--nuclear)"]] : []).map(([id, name, color]) => ({id, name, color,
+    const plotted = [["193", "Consumption", "var(--cyan)"], ["192", "Production", "var(--green)"], ["181", "Wind", "var(--wind)"], ["191", "Hydro", "var(--hydro)"]].concat(v2 ? [["188", "Nuclear", "var(--nuclear)"]] : []);
+    // Reserve activations and tie-line updates have their own clocks. Only
+    // plotted values can advance the chart, and only a pair can date the ratio.
+    const ids = new Set(plotted.map(([id]) => id));
+    const chartTime = webBrief ? new Date(Math.max(...rows.filter(r => ids.has(r.id)).map(r => Date.parse(r.time)))) : latest;
+    const from = chartTime.getTime() - 24 * 3600e3;
+    const series = plotted.map(([id, name, color]) => ({id, name, color,
       pts: rows.filter(r => r.id === id && fin(r.value) && Date.parse(r.time) >= from).map(r => [Date.parse(r.time), r.value]).sort((a, b) => a[0] - b[0])}));
     powerRows($("finRows"),series.filter(s=>s.pts.length).map(s=>{
       const [time,mw] = s.pts[s.pts.length-1];
@@ -540,7 +567,7 @@
     const lg = el("g", {class: "legend"}, svg);
     const step = Math.min(160, 790 / series.length);
     series.forEach((s, i) => { el("rect", {x: 66 + i * step, y: 12, width: 14, height: 4, rx: 2, fill: s.color}, lg); const t = el("text", {x: 88 + i * step, y: 19}, lg); const last = s.pts[s.pts.length - 1]; t.textContent = s.name + (last ? " " + fmt(last[1] / 1000, 1) + " GW" : ""); });
-    freshness($("finFresh"), "live", latest, 90, null, retained);
+    freshness($("finFresh"), "live", chartTime, 90, null, retained);
     const prod = pair.get("192"), use = pair.get("193"), asOf = new Date(paired);
     // Extra feeds: only a value from the newest slot (never an older value standing in for now).
     const now = id => { const r = rows.filter(x => x.id === id && fin(x.value) && Date.parse(x.time) === latest.getTime()); return r.length ? r[r.length - 1].value : null; };
@@ -554,8 +581,8 @@
     }
     if (fin(prod) && fin(use) && use > 0) {
       const fr = gauge($("gFin"), {title: "Finland self-supply", value: fmt(prod / use * 100, 0), unit: "%", frac: Math.min(1, prod / use), color: "var(--cyan)",
-        sub: [["Production", fmt(prod / 1000, 1) + " GW"], ["Use", fmt(use / 1000, 1) + " GW"]], note: "Fingrid 3-minute observation · " + hhmm(asOf) + " UTC · " + (fin(net) ? "measured net " + (net < 0 ? "import " : "export ") + fmt(Math.abs(net) / 1000, 1) + " GW" : "rest is imported")});
-      freshness(fr, "live", asOf, 90, null, retained || paired < +latest);
+        sub: [["Production", fmt(prod / 1000, 1) + " GW"], ["Use", fmt(use / 1000, 1) + " GW"]], note: "Fingrid 3-minute observation · " + hhmm(asOf) + " UTC · " + (fin(net) ? "measured net " + (net < 0 ? "import " : "export ") + fmt(Math.abs(net) / 1000, 1) + " GW" : webBrief ? "net flow unavailable" : "rest is imported")});
+      freshness(fr, "live", asOf, 90, null, retained || (!webBrief && paired < +latest));
       addData($("gFin"), {label: "Finland self-supply", value: prod / use * 100, unit: "%", digits: 0, observedAt: asOf.toISOString(), collectedAt: collected,
         fresh: {freshHours: 1.5, oldHours: 6}, data: {sourceId: "EN-FINGRID", source: "Fingrid open data (production 192, consumption 193)", sourceUrl: "https://data.fingrid.fi/en/datasets/192",
           termsUrl: "https://data.fingrid.fi/en/instructions", object: {type: "country grid", name: "Finland"}, note: "Production divided by consumption at the same 3-minute observation.",
@@ -574,18 +601,20 @@
     const cs = mk.companies;
     const date = mk.date || "unknown", gen = mk.generated ? new Date(mk.generated) : null;
     $("mHero").innerHTML = '<h2>Average move <span class="fresh daily">' + (mk.retained ? 'Retained' : Date.now()-Date.parse(date)>48*36e5 ? 'Last available' : 'End of day') + ' · ' + esc(date) + '</span></h2><div class="big ' + cls(mk.mean) + '">' + sign(mk.mean) + '%</div><div class="lbl">' + cs.length + " of " + mk.total + " Cboe closes have a comparable previous close.</div>";
+    // The export gives a trading day, not the timestamp of a closing trade.
+    // Avoid assigning a file timestamp (or an invented midnight) to prices.
     const mkt = {sourceId: "SW-CBOE-EOD", source: "Cboe Europe end-of-day closes (CEUX order book)", sourceUrl: "https://www.cboe.com/markets/eu/equities/transparency-data/",
       termsUrl: "https://cdn.cboe.com/resources/participant_resources/Cboe_Europe_Data_Policy_August_2026.pdf", object: {type: "company set", name: cs.length + " tracked European companies"},
-      note: "Cboe's close for each listing, not the primary exchange's official close. Not a live quote.",
+      note: "Cboe venue closes for the " + date + " session. " + (mk.prevDate==="prior dates vary" ? "Previous dates vary by listing" : "Compared with " + mk.prevDate) + ". The file gives no exact trade time. These are end-of-day venue prices, which can differ from official primary exchange closes.",
       lineage: ["Cboe Europe end-of-day file for the previous completed session", "Stockwatch Cboe collector (cboe-eod-closes-v1.json)", "Names, venues and sectors from the Stockwatch listing registry", "This card"]};
-    addData($("mHero"), {label: "Average move, European companies", value: mk.mean, unit: "%", digits: 2, observedAt: mk.generated, collectedAt: mk.checkedAt, fresh: {freshHours: 26, oldHours: 80},
-      data: Object.assign({note: "Mean close-to-close change to the session of " + date + "."}, mkt)});
+    addData($("mHero"), {label: "Average move, European companies", value: mk.mean, unit: "%", digits: 2, observedAt: webBrief ? undefined : mk.generated, collectedAt: mk.checkedAt,
+      data: mkt});
     const up = cs.filter(c => c.changePct > 0).length, down = cs.filter(c => c.changePct < 0).length, flat = cs.length - up - down;
     $("mBreadth").innerHTML = "<h2>Breadth</h2>" + '<div class="breadth-bar"><i style="width:' + (up / cs.length * 100) + '%;background:var(--green)"></i><i style="width:' + (flat / cs.length * 100) + '%;background:#ffffff33"></i><i style="width:' + (down / cs.length * 100) + '%;background:var(--red)"></i></div>' +
       '<div class="breadth"><div><b class="up">' + up + '</b><span>rising</span></div><div><b class="muted">' + flat + '</b><span>flat</span></div><div><b class="down">' + down + "</b><span>falling</span></div></div>" +
       '<p class="src">Compared with prior Cboe closes · ' + esc(date) + ".</p>";
-    addData($("mBreadth"), {label: "Breadth: rising vs falling", value: up, unit: "rising of " + cs.length, digits: 0, observedAt: mk.generated, collectedAt: mk.checkedAt, fresh: {freshHours: 26, oldHours: 80},
-      data: Object.assign({note: up + " rising, " + flat + " flat, " + down + " falling to the session of " + date + "."}, mkt)});
+    addData($("mBreadth"), {label: "Breadth: rising vs falling", value: up, unit: "rising of " + cs.length, digits: 0, observedAt: webBrief ? undefined : mk.generated, collectedAt: mk.checkedAt,
+      data: mkt});
     const by = Object.create(null);
     for (const c of cs) (by[c.sector] = by[c.sector] || []).push(c.changePct);
     const sec = Object.entries(by).filter(([, v]) => v.length >= 3).map(([s, v]) => [s, v.reduce((a, b) => a + b, 0) / v.length, v.length]).sort((a, b) => b[1] - a[1]);
@@ -1147,7 +1176,8 @@
     // withdrawal invalidates a spoken report immediately, even during a zoom.
     if(!paused&&window.NordlVoice?.active&&band.dataset.scene===id){
       const {headline,title}=band.dataset;
-      if(!headline||NordlWorld.newsroom().some(r=>r.url===headline&&r.title===title&&r.meaning===$("tvWhy").textContent))return;
+      if(!headline||NordlWorld.newsroom().some(r=>
+        r.citations.some(c=>c.url===headline)&&r.title===title&&r.meaning===$("tvWhy").textContent))return;
       window.NordlVoice.stop();
     }
     let worldLead,worldWhy,line=$("sceneTitle").textContent;
@@ -1424,6 +1454,7 @@
     globeBox.classList.toggle("locked",Math.abs(delta*(1-f))+Math.abs(earth.lat-lat)<.1);
   }
   function updateProgramme(t) {
+    reports.updateScore();
     const waiting=TV&&window.NordlVoice?.active;
     const rows=reports.reviewed(), btn=$("mapReview");
     btn.hidden=!rows.length || !earth?.ready;
@@ -1433,6 +1464,7 @@
       if(q.desk) $("nextScene").textContent=waiting&&t-entered>=18000?"Finishing narration":"Resuming in "+Math.max(0,Math.ceil((18000-t+entered)/1000))+"s";
       if(q.desk){
         if(!NordlWorld.nextBulletin(q)||(!waiting&&t-entered>=18000))returnToScene();
+        else if(auto && (STILL || (t-entered>=3150 && Math.abs(earth.opts.scale-1.24)<.025)))reports.zoom(q.item,STILL);
         return;
       }
       const current=rows.find(x=>x.id===q.id);

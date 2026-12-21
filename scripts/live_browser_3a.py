@@ -153,9 +153,21 @@ def test_browser(docs, shots):
                         page.locator("#mHero .lv-data").click()
                         page.locator("dialog[open]").get_by_text("Broadcast", exact=True).first.wait_for(timeout=4000)
                         assert "Cboe Europe" in page.locator("dialog[open]").inner_text()
+                        assert page.evaluate("""()=>{
+                          const dialog = document.querySelector("dialog[open]");
+                          return dialog.innerText.includes(NordlLive.data.cboe.session) &&
+                            [...dialog.querySelectorAll("dt")].some(n=>n.textContent==="Observed" &&
+                              n.nextElementSibling.textContent==="Not supplied");
+                        }""")
                         page.keyboard.press("Escape")
                 if name=="energy":
                     assert "%" in page.locator("#gFin").inner_text()
+                    if not fixed:
+                        assert "Retained" not in page.locator("#gFin .fresh").inner_text()
+                        assert page.evaluate("""()=>{
+                          const pair=NordlLive.finView().paired;
+                          return document.querySelector('#gFin').innerText.includes(new Date(pair).toISOString().slice(11,16));
+                        }""")
             assert "NASA" in page.locator("#crawl").text_content()
             assert "Cboe" not in page.locator("#crawl").text_content()
             assert page.locator("#launchPin").is_visible()
@@ -213,9 +225,13 @@ def test_browser(docs, shots):
                 inputs.update(docs)
                 # Deliberately misalign Fingrid and break a single NOAA section.
                 fg = json.loads(docs[URLS[5]])
-                for feed in fg["feeds"]:
-                    if feed["datasetId"] == 193:
-                        feed["points"] = feed["points"][:-1]
+                # The last slot may already be null. Remove a real paired
+                # reading to exercise the regression guard, even in that case.
+                feeds = {f["datasetId"]: f["points"] for f in fg["feeds"]}
+                production = {p["time"] for p in feeds[192] if p["value"] is not None}
+                pair = max((p for p in feeds[193] if p["time"] in production and
+                            p["value"] is not None and p["value"] > 0), key=lambda p:p["time"])
+                pair["value"] = None
                 inputs[URLS[5]] = json.dumps(fg).encode()
                 inputs[URLS[4]] = b'{}'
                 sw = json.loads(docs[URLS[2]])
@@ -556,12 +572,19 @@ def test_browser(docs, shots):
         assert page.evaluate("r=>NordlWorld.direct(r)",second)
         assert not page.evaluate("r=>NordlWorld.direct({...r,publisher:'AP'})",second)
         assert not page.evaluate("r=>NordlWorld.direct({...r,url:r.url+'?spoof'})",second)
+        # A replay can verify the camera path, never real-world latency.
+        # Publish inside this test tab and leave the indexed article older.
+        page.wait_for_timeout(1100)
+        second["indexed"]=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())
         snap['press']=dict(count=1,total=16,items=[second])
-        snap['at']+=100
+        snap['at']=now=int(time.time()*1000)
         inputs[endpoint]=json.dumps(snap).encode()
         page.evaluate("updateFromDesk()")
         page.wait_for_selector("#scene-report.news-report.on .locked",timeout=9000)
         assert "Japan" in page.locator("#tvLine").inner_text()
+        page.wait_for_selector('#mapProof li[data-kind="Globe zoom"]',state="attached",timeout=12000)
+        assert page.locator('#mapProof li[data-kind="Globe zoom"]').count()==1
+        assert "1/1 within 2 min" in page.locator("#mapDelay").text_content()
         # Run past the automatic map timeout with a deliberately slow voice.
         # Removing the event must still take priority over the speech hold.
         page.evaluate("""()=>{
@@ -643,6 +666,11 @@ def test_browser(docs, shots):
         page.wait_for_selector('#mapProof li[data-place="Japan"][data-status="Reported"]',state="attached",timeout=5500)
         assert page.evaluate("document.documentElement.scrollHeight<=1080")
         assert "ran aground" in page.locator("#mapProof").text_content()
+        assert "2/2 within 2 min" in page.locator("#mapDelay").text_content()
+        assert "2/2 within 2 min" in page.locator("#screenDelay").text_content()
+        assert "Presentation" in page.locator("#mapProof").text_content()
+        assert page.locator('#mapProof [data-kind="Globe zoom"]').count()==1
+        assert not page.locator('#mapProof [data-kind="Globe zoom"][data-status="Reported"]').count()
         # A second item must be visible while speech owns the main caption.
         # It should still be eligible for a full turn after speech completes.
         assert page.evaluate("""()=>{

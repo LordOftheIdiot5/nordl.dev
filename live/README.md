@@ -1,4 +1,29 @@
-# Nordl Live · B01 pilot
+# Nordl Live
+
+## WEB3 · 4C.4 candidate checks
+
+The interactive web player and the TV rehearsal (`/live/?tv=1`) use the same public inputs. The B01 notes below describe the earlier pilot. This candidate leaves the fixed OBS outputs and the desk Worker alone.
+
+### What the clocks measure
+
+Open the Brief in the same tab and expand **On-screen timing and sources**. The counters cover up to 20 recent complete reports with a direct newsroom post published after the tab opened and a matching fast desk receipt. The elapsed time includes waiting for the desk, delivery to this tab, and presentation. It starts at the first cited post. It cannot measure time from the incident itself or prove that nobody reported it sooner.
+
+- A headline alone, an index timestamp or a publisher alert cannot pass. The explanation must be visible with the headline.
+- The map counter additionally requires a matching visible regional map. The log distinguishes insets, larger regional maps, automatic globe zooms and static globe focus with reduced motion. A regional locator does not establish an exact incident location.
+- Confirmation can permit an automatic interruption. It does not restart the publication clock. A site with zero eligible reports has no latency result. The current tab includes time spent paused or away.
+- `python -B scripts/live_browser_3a.py --public-inputs` exercises the browser using replayed inputs and synthetic events. Keep those results separate from a real open-tab observation. `node --test scripts/live_delivery.test.cjs` covers the time boundary, exclusions and hour changes offline.
+
+### Read-only observations on 20 December 2026 UTC
+
+| Check | Observation |
+|---|---|
+| Web player | All 14 scenes opened at 390 and 1440 pixels. Previous, next, pause and resume worked. No empty active scene or horizontal overflow in this pass. |
+| Finland | At the observation time the production and consumption pair was 23:18 UTC. Reserve data reached 23:21. Date the chart from plotted series and self-supply from the actual pair. A failed refresh still marks retained data. |
+| Oslo | The first local hour started at 23:00 UTC. The public file no longer included yesterday. Show the prior value only when available in the file or as a matching adjacent NO1 interval already seen in this tab. A new tab can show n/a. |
+| Stocks | 288 of 312 Cboe Europe closes had comparable previous closes for the 18 December session. The file was generated on 20 December. Display the session and separate collection time without inventing trade timestamps. |
+| Public TV and local rehearsal | 13 successful desk responses in the public run and 21 in a separate candidate run using public feeds. Neither run received a qualifying new report. The live two-minute target remains unverified. |
+
+## B01 pilot history
 
 A 1920×1080 broadcast page (`/live/`) that rotates four data scenes and one editorial space scene. The four data scenes refresh at page load and every five minutes from public JSON on energy.nordl.dev, stocks.nordl.dev and, since the Nordl
 Live feeds (approved 13 Dec 2026), `nordl.dev/data/live/` (USGS, NOAA SWPC, NASA EONET, CelesTrak; no keys;
