@@ -190,5 +190,17 @@
   "url": "https://stocks.nordl.dev/data/entsoe-power-v1.json",
   "field": "generated",
   "maxHours": 7
+ },
+ {
+  "name": "europeGrid",
+  "url": "https://energy.nordl.dev/data/europe-grid-v1.json",
+  "field": "collectedAt",
+  "maxHours": 3
+ },
+ {
+  "name": "entsoeEurope",
+  "url": "https://stocks.nordl.dev/data/entsoe-europe-v1.json",
+  "field": "generated",
+  "maxHours": 7
  }
 ]
