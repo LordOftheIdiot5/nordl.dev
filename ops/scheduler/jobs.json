@@ -224,6 +224,14 @@
  },
  {
   "repo": "energy",
+  "workflow": "daily-briefing.yml",
+  "crons": [
+   "20 6 * * *",
+   "50 12 * * *"
+  ]
+ },
+ {
+  "repo": "energy",
   "workflow": "europe-grid.yml",
   "crons": [
    "22,52 * * * *"
