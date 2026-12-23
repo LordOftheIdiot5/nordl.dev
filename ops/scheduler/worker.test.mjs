@@ -133,7 +133,9 @@ test("feed list is well formed and covers Nordl One's feeds", () => {
   assert.ok(FEEDS.length >= 30);
   const names = new Set();
   for (const f of FEEDS) {
-    assert.match(f.url, /^https:\/\/(energy\.|stocks\.)?nordl\.dev\/data\/[\w/.-]+\.json$/);
+    // the outage file lives on a branch of the energy repo, not on the site; only this one address is allowed besides the sites
+    if (f.url !== "https://raw.githubusercontent.com/LordOftheIdiot5/energy/live-outages/outages-live-v1.json")
+      assert.match(f.url, /^https:\/\/(energy\.|stocks\.)?nordl\.dev\/data\/[\w/.-]+\.json$/);
     assert.ok(f.field && f.maxHours > 0 && !names.has(f.name)); names.add(f.name);
   }
 });

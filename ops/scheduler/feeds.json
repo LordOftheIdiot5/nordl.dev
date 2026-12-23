@@ -208,5 +208,11 @@
   "url": "https://energy.nordl.dev/data/briefings/latest.json",
   "field": "generated",
   "maxHours": 30
+ },
+ {
+  "name": "powerOutages",
+  "url": "https://raw.githubusercontent.com/LordOftheIdiot5/energy/live-outages/outages-live-v1.json",
+  "field": "generatedAt",
+  "maxHours": 1
  }
 ]

@@ -253,6 +253,13 @@
  },
  {
   "repo": "energy",
+  "workflow": "power-outages.yml",
+  "crons": [
+   "2,17,32,47 * * * *"
+  ]
+ },
+ {
+  "repo": "energy",
   "workflow": "osm-grid-archive.yml",
   "crons": [
    "40 4 * * 2"
