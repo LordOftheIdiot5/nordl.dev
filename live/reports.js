@@ -58,53 +58,86 @@
   }
   let turn=0, changed=0;
   let lastLead="";
-  // Measure only a rendered, visible headline carrying an original post time.
-  // Never substitute discovery/index time. Samples stay in this tab.
-  const timings=new Map(),pending=new WeakMap();
-  // Count each eligible direct report once, including unseen reports.
-  // Never start the publication clock at index time or at confirmation.
-  const cohort=new Map();
-  function trackDelivery(item,seen){
-    const stamp=item.postedAt||item.citations?.filter(c=>NordlWorld.direct(c)).map(c=>c.indexed).sort()[0];
-    const start=Date.parse(stamp);
-    if(!(start>=performance.timeOrigin&&start<=Date.now())||item.notice||!(item.why||item.meaning))return;
+  // A direct publication and its actual fast-desk receipt are required.
+  // Never start the clock again at confirmation or count an index/link.
+  const cohort=new Map(),pending=new WeakMap();
+  function trackDelivery(item){
+    if(item.notice||!item.title||!(item.why||item.meaning)||!item.url)return;
+    const first=item.citations?.filter(NordlWorld.direct).sort((a,b)=>Date.parse(a.indexed)-Date.parse(b.indexed))[0];
+    if(!first)return;
+    const start=Date.parse(first.indexed),arrival=window.NordlBrief?.arrival?.(first.url);
+    if(!(start>=performance.timeOrigin&&arrival?.posted===start&&start<=arrival.check&&
+         arrival.check<=arrival.received&&arrival.received<=Date.now()))return;
     const key=JSON.stringify([item.place,item.topic,item.title]);
-    const entry=cohort.get(key)||{start};
-    entry.start=Math.min(entry.start,start);
-    if(seen&&!entry.seen)entry.seen=seen;
-    if((item.corroborated||["Corroborated","Breaking"].includes(item.status))&&!entry.matched)entry.matched=Date.now();
-    cohort.set(key,entry);
-    if(cohort.size>100)cohort.delete(cohort.keys().next().value);
+    let row=cohort.get(key);
+    if(!row){
+      row={start,first,arrival,located:!!NordlWorld.locationFor(item.place)};
+      cohort.set(key,row);
+      if(cohort.size>100)cohort.delete(cohort.keys().next().value);
+    }
+    if(item.corroborated||["Corroborated","Breaking"].includes(item.status))row.matched=true;
+    return row;
   }
+  function score(rows,field){
+    const now=Date.now();
+    const shown=rows.filter(r=>r[field]).map(r=>r[field]-r.start).sort((a,b)=>a-b);
+    const timely=shown.filter(t=>t<=120000).length;
+    const missed=rows.filter(r=>!r[field]&&now-r.start>120000).length;
+    const seconds=q=>Math.ceil(shown[Math.ceil(q*shown.length)-1]/1000);
+    return timely+"/"+rows.length+" within 2 min · "+(shown.length-timely)+" late · "+missed+
+      " unseen after 2 min · "+(rows.length-shown.length-missed)+" pending"+
+      (shown.length?" · Median "+seconds(.5)+" s"+(shown.length>=10?" · 90th percentile "+seconds(.9)+" s":""):"");
+  }
+  // The player calls this every second, even while the desk is offline.
   function updateScore(){
-    const node=$("deliveryScore");
-    if(!node||!cohort.size)return;
+    if(!cohort.size)return;
     const latest=Array.from(cohort.values()).sort((a,b)=>b.start-a.start).slice(0,20);
-    const seconds=latest.filter(r=>r.seen).map(r=>Math.ceil((r.seen-r.start)/1000)).sort((a,b)=>a-b);
-    const missed=latest.filter(r=>!r.seen&&Date.now()-r.start>120000).length;
-    const pending=latest.length-seconds.length-missed;
-    const quantile=q=>seconds[Math.ceil(q*seconds.length)-1];
-    const matches=latest.filter(r=>r.matched);
-    node.textContent="This tab · "+latest.length+" eligible reports · "+seconds.filter(t=>t<=120).length+" visible within 2 min · "+
-      missed+" unseen after 2 min · "+pending+" pending · "+matches.length+" corroborated"+
-      (seconds.length?" · Median "+quantile(.5)+" s"+(seconds.length>=10?" · 90th percentile "+quantile(.9)+" s":""):"");
+    const located=latest.filter(r=>r.located);
+    const write=(id,value)=>{const node=$(id);if(node&&node.textContent!==value)node.textContent=value;};
+    write("deliveryScore","This tab · "+latest.length+(latest.length===1?" eligible report · ":" eligible reports · ")+latest.filter(r=>r.matched).length+" corroborated");
+    write("screenDelay","Post to screen · Explanation · "+score(latest,"seen"));
+    write("mapDelay","Map + explanation · "+(located.length?score(located,"mapped"):"No located reports"));
   }
   window.addEventListener("nordl-desk-ready",()=>{
     for(const story of NordlWorld.newsroom())trackDelivery(story);
     updateScore();
   });
-    const visible=(element,text)=>{
-      const r=element.getBoundingClientRect();
-      if(!r.width||!r.height||r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth||
-        document.hidden||document.querySelector("dialog[open]")||getComputedStyle(element).visibility!=="visible"||
-        (getComputedStyle(element).overflowY!=="visible"&&element.scrollHeight>element.clientHeight+1&&element.clientHeight>0)||
-        !element.textContent.includes(text))return false;
-      const front=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
-      return !!front&&(element.contains(front)||front.contains(element));
-    };
+  function record(row,item,kind,t=Date.now()){
+    const field=kind==="Explanation"?"seen":kind.startsWith("Globe ")?"zoom":"mapped";
+    if(row[field])return;
+    const {start,arrival,first}=row;
+    if(t<arrival.received)return;
+    row[field]=t;
+    if(field==="zoom"&&!row.mapped)row.mapped=t;
+    if(field!=="seen"&&!row.seen)record(row,item,"Explanation",t);
+    const seconds=Math.ceil((t-start)/1000);
+    const entry=document.createElement("li"),link=document.createElement("a");
+    link.href=first.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent=item.title;
+    entry.dataset.posted=first.indexed;entry.dataset.seen=new Date(t).toISOString();
+    entry.dataset.seconds=seconds;entry.dataset.status=item.status;entry.dataset.place=item.place;
+    entry.dataset.kind=kind;
+    const delta=ms=>(ms/1000).toFixed(1)+" s";
+    entry.append(link," · "+item.status+" · "+item.place+" · "+kind+" · "+seconds+
+      " s · Posted "+first.indexed+" · Visible "+entry.dataset.seen+
+      " · Desk "+delta(arrival.check-start)+" · Delivery "+delta(arrival.received-arrival.check)+
+      " · Presentation "+delta(t-arrival.received));
+    const list=$(field==="seen"?"proofList":"mapProof");list.prepend(entry);
+    if(list.children.length>100)list.lastChild.remove();
+    updateScore();
+  }
+  function visible(element,text){
+    const r=element.getBoundingClientRect();
+    if(element.checkVisibility && !element.checkVisibility({opacityProperty:true,visibilityProperty:true}))return false;
+    if(!r.width||!r.height||r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth||
+      document.hidden||document.querySelector("dialog[open]")||getComputedStyle(element).visibility!=="visible"||
+      (getComputedStyle(element).overflowY!=="visible"&&element.scrollHeight>element.clientHeight+1&&element.clientHeight>0)||
+      (getComputedStyle(element).overflowX!=="visible"&&element.scrollWidth>element.clientWidth+1&&element.clientWidth>0)||
+       !element.textContent.includes(text))return false;
+    const front=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+    return !!front&&(element.contains(front)||front.contains(element));
+  }
   // A small context map accompanies a sourced bulletin without moving
   // the main camera. Track this independently of the text-only result.
-  const mapped=new Map();
   function locate(box,item,title,detail){
     const why=item?.meaning||item?.why;
     const at=item?.desk||item?.priority?NordlWorld.locationFor(item.place):null;
@@ -128,74 +161,42 @@
       box.setAttribute("aria-label","Regional context · "+item.place+" · NASA Blue Marble");
       box.title=box.getAttribute("aria-label");
     }
-    const first=item.citations.filter(NordlWorld.direct).sort((a,b)=>a.indexed.localeCompare(b.indexed))[0];
-    const start=Date.parse(first?.indexed);
-    if(!(start>=performance.timeOrigin&&start<=Date.now()))return;
-    const key=JSON.stringify([item.place,item.topic,item.title,item.status]);
-    if(mapped.has(key))return;
-    const record=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    const row=trackDelivery(item);
+    if(!row||row.mapped)return;
+    const recordMap=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
       const large=box.id==="newsLocator"&&$("focusRegion").textContent===item.place&&
         document.querySelector("#scene-world.on #worldFocus.locator #wideRegion div");
       const map=large&&large.offsetWidth?large:box;
-      if(mapped.has(key)||box.hidden||box.dataset.source!==item.url||box.dataset.place!==item.place||
+      if(box.hidden||box.dataset.source!==item.url||box.dataset.place!==item.place||
          !image.complete||!image.naturalWidth||!visible(map,"")||!visible(title,item.title)||!visible(detail,why))return;
-      const t=Date.now(),seconds=Math.ceil((t-start)/1000);
-      if(seconds<0)return;
-      const entry=document.createElement("li"),link=document.createElement("a");
-      link.href=first.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent=item.title;
-      entry.dataset.posted=first.indexed;entry.dataset.seen=new Date(t).toISOString();
-      entry.dataset.seconds=seconds;entry.dataset.status=item.status;entry.dataset.place=item.place;
-      entry.append(link," · "+item.status+" · "+item.place+" · Map + explanation · "+seconds+
-        " s · Posted "+first.indexed+" · Visible "+entry.dataset.seen);
-      mapped.set(key,t);
-      const list=$("mapProof");list.prepend(entry);
-      if(mapped.size>100){mapped.delete(mapped.keys().next().value);list.lastChild.remove();}
+      record(row,item,map===box?"Regional inset":"Regional map");
     }));
-    if(image.complete)record();
-    else image.onload=record;
+    if(image.complete)recordMap();
+    else image.onload=recordMap;
+  }
+  // An inset is not proof of an automatic camera move. Wait for the
+  // actual globe to settle, then recheck the same report after paint.
+  function zoom(item,still){
+    const row=trackDelivery(item),box=$("globeBox");
+    if(!row||row.zoom||!box.classList.contains("locked"))return;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(!document.querySelector("#scene-report.on.news-report #globeBox.locked")||
+         !visible(box,"")||!visible($("reportPlace"),item.title)||!visible($("reportContext"),item.meaning))return;
+      record(row,item,still?"Globe focus":"Globe zoom");
+    }));
   }
   function measure(element,item){
+    const row=trackDelivery(item);
+    if(!row||row.seen||pending.get(element)===row)return;
     const why=item.meaning||item.why;
     const detail=element.id==="tvLine"?$("tvWhy"):element.id==="dispatchTitle"?$("dispatchWhy"):
       element.id==="reportPlace"?$("reportContext"):element.parentElement?.querySelector("span");
-    if(!why||!detail)return;
-    if(item.notice)return;
-    const refs=item.citations?.filter(c=>NordlWorld.direct(c)).sort((a,b)=>a.indexed.localeCompare(b.indexed));
-    const stamp=refs?.[0]?.indexed||item.postedAt;
-    const status=item.status||"Reported",key=status+"|"+item.place+"|"+item.title;
-    const start=Date.parse(stamp);
-    if(!Number.isFinite(start)||timings.has(key)||!item.url||pending.has(element))return;
-    const url=refs?.[0]?.url||item.url,title=item.title;
-    pending.set(element,url);
+    if(!detail)return;
+    pending.set(element,row);
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(pending.get(element)!==row)return;
       pending.delete(element);
-      if(timings.has(key)||!visible(element,title)||!visible(detail,why))return;
-      const seen=Date.now(),seconds=Math.ceil((seen-start)/1000);
-      if(seconds<0)return;
-      const inSession=start>=performance.timeOrigin;
-      timings.set(key,{seconds,inSession,stamp,seen,status});
-      if(timings.size>100)timings.delete(timings.keys().next().value);
-      const values=[...timings.values()].filter(r=>r.inSession);
-      const stats=kind=>{
-        const rows=values.filter(r=>r.status===kind);
-        return kind+" "+(rows.length?rows.filter(r=>r.seconds<=120).length+"/"+rows.length:"—");
-      };
-      $("screenDelay").textContent=values.length?"Post to screen · Fact + context within 2 min · "+["Reported","Breaking","Corroborated"].map(stats).join(" · "):
-        "Already posted when this tab opened · "+seconds+" s old at first display";
-      if(!inSession)return;
-      trackDelivery(item,seen);updateScore();
-      const arrival=window.NordlBrief?.arrival?.(url);
-      const measured=arrival?.posted===start&&arrival.received<=seen;
-      const check=measured?arrival.check:Date.parse(item.checked);
-      const split=measured?" · Desk "+Math.round((check-start)/1000)+" s · Delivery "+
-        Math.round((arrival.received-check)/1000)+" s · Presentation "+Math.round((seen-arrival.received)/1000)+" s":"";
-      const li=document.createElement("li"),a=document.createElement("a");
-      a.href=url;a.textContent=title;a.target="_blank";a.rel="noopener noreferrer";
-      const clock=t=>new Date(t).toISOString().slice(11,19);
-      li.append(a,document.createElement("br"),status+" · "+seconds+" s · Post "+clock(stamp)+
-        (Number.isFinite(check)?" · Check "+clock(check):"")+" · Screen "+clock(seen)+" UTC"+split);
-      const list=$("proofList");list.prepend(li);
-      if(list.children.length>100)list.lastChild.remove();
+      if(visible(element,item.title)&&visible(detail,why))record(row,item,"Explanation");
     }));
   }
   let flash,expires=0;
@@ -267,5 +268,5 @@
     $("dispatchSource").textContent="World  /  "+item.source+" ↗";
     link.title=item.title;
   }
-  window.NordlReports={locate,priority,measure,reviewed,pick,render,wire};
+  window.NordlReports={locate,updateScore,zoom,priority,measure,reviewed,pick,render,wire};
 })();
