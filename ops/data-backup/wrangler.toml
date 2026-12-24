@@ -14,3 +14,8 @@ cpu_ms = 300000             # unpacking ~45 MB of archives and hashing ~270 MB t
 [[r2_buckets]]
 binding = "BACKUP"
 bucket_name = "nordl-data-backup"
+
+[[d1_databases]]              # read only by this Worker: it sends SELECT statements and nothing else
+binding = "CRYPTO_DB"
+database_name = "nordl-crypto-research"
+database_id = "d3378229-21e0-4c06-8cc0-22a9ea3ff0b0"

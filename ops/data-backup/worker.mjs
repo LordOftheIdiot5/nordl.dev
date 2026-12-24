@@ -9,6 +9,9 @@
 //   blobs/<sha256>                         file contents
 //   repos/<repo>/manifests/<YYYY-MM-DD>.json  {repo, date, commit, files: {path: [sha256, size]}}
 //   repos/<repo>/latest.json                the newest manifest summary
+//   databases/...                           D1 databases, see database.mjs
+
+import { DATABASES, backupDatabase } from "./database.mjs";
 
 export const OWNER = "LordOftheIdiot5";
 // include: folders copied. Private repositories are read with GITHUB_READ_TOKEN (fine-grained, Contents: read).
@@ -153,13 +156,17 @@ export async function backupRepo(spec, env, { fetcher = fetch, now = new Date() 
 }
 
 export async function runAll(env, opts) {
-  const out = [];
+  const out = [], databases = [];
   for (const spec of REPOS) {
     try { out.push({ ok: true, ...(await backupRepo(spec, env, opts)) }); }
     catch (e) { out.push({ ok: false, repo: spec.name, error: String(e.message || e).slice(0, 200) }); }
   }
-  await env.BACKUP.put("status.json", JSON.stringify({ ranAt: new Date().toISOString(), repos: out }), { httpMetadata: { contentType: "application/json" } });
-  return out;
+  for (const spec of DATABASES) {
+    try { databases.push({ ok: true, ...(await backupDatabase(spec, env, opts)) }); }
+    catch (e) { databases.push({ ok: false, database: spec.name, error: String(e.message || e).slice(0, 200) }); }
+  }
+  await env.BACKUP.put("status.json", JSON.stringify({ ranAt: new Date().toISOString(), repos: out, databases }), { httpMetadata: { contentType: "application/json" } });
+  return { repos: out, databases };
 }
 
 export default {
@@ -167,11 +174,11 @@ export default {
   // while an awaited cron handler may run up to 15 minutes. Blobs are content-addressed, so a rerun
   // after an interruption only adds what is missing.
   async scheduled(_event, env) { await runAll(env); },
-  // Read-only status: last run per repository (no file contents).
+  // Read-only status: last run per repository and database (no contents).
   async fetch(req, env) {
     const u = new URL(req.url);
     if (req.method !== "GET" || u.pathname !== "/status") return new Response("Not found", { status: 404 });
     const o = await env.BACKUP.get("status.json");
-    return new Response(o ? o.body : JSON.stringify({ ranAt: null, repos: [] }), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+    return new Response(o ? o.body : JSON.stringify({ ranAt: null, repos: [], databases: [] }), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
   },
 };
