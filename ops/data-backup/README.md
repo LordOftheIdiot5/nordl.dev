@@ -68,8 +68,12 @@ parameters. D1's own Time Travel is quicker for a recent mistake.
 | energy | `data/` | public |
 | stockwatch | `data/` | public |
 | nordl-crypto | `archive/`, `public/` | private: needs `GITHUB_READ_TOKEN` |
+| nordl-sentinel | five named files, see below | its public website, no token |
 
-Sentinel is deliberately not backed up here, neither files nor database.
+Of Sentinel, only `atlas.json`, `atlas-geo.json`, `atlas-context.json`, `national-statistics.json` and
+`source-monitor.json` are copied, read from sentinel.nordl.dev like any visitor would. This Worker cannot open
+Sentinel's private repository or its database. Left out on purpose: investigations, `sanctions-lists.json`
+(names of listed people) and `data.json`. Their night has `commit: null`.
 
 Private repositories are read with a fine-grained GitHub token (owner creates it): repository access
 **nordl-crypto only**, permission **Contents: Read-only**. The token goes only to `api.github.com`,
