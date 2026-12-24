@@ -1,3 +1,4 @@
+import {runScheduledHealth} from './health-dispatch.mjs';
 // Nordl scheduler: starts every platform's scheduled GitHub workflows on time.
 //
 // GitHub's own cron is best effort: firings run hours late or are dropped. This Worker runs every five
@@ -233,7 +234,7 @@ export class Scheduler {
 
 const stub = (env) => env.SCHEDULER.get(env.SCHEDULER.idFromName("nordl"));
 export default {
-  async scheduled(controller, env, ctx) { ctx.waitUntil(stub(env).fetch("https://scheduler/tick")); },
+  async scheduled(controller, env, ctx) { ctx.waitUntil(stub(env).fetch("https://scheduler/tick")); ctx.waitUntil(runScheduledHealth(env,controller.scheduledTime)); },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method !== "GET" || url.pathname !== "/status") return new Response("Not found", { status: 404 });
