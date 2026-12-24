@@ -398,6 +398,9 @@
     const p=active[0], prior=hours.filter(x=>+x.to===+p.from);
     return {...p,previous:prior.length===1?prior[0].v:null};
   }
+  // Denmark's generation and use come from Energinet, every other country's from Statnett (energy.json, grid.denmark).
+  // Cross-border flows are Statnett's alone.
+  const gridCredit = (g, long) => (long ? "Statnett driftsdata" : "Statnett") + (g?.denmark && g.byCountry?.DK ? long ? ", Denmark from Energinet" : " + Energinet" : "");
   function renderEnergy() {
     const e = data.energy, now = new Date();
     if (!e) { ["gRenew", "gRes", "gPrice"].forEach(id => unavailable($(id), "Unavailable")); }
@@ -405,12 +408,12 @@
       const g = e.grid || {}, mix = g.mix || {}, checked = g.checkedAt ? new Date(g.checkedAt) : null;
       if (fin(g.renewableShare)) {
         const f = gauge($("gRenew"), {title: "Renewable share", value: fmt(g.renewableShare, 1), unit: "%", frac: g.renewableShare / 100, color: "var(--green)",
-          sub: [["Generation", fmt(g.generation / 1000, 1) + " GW"], ["Use", fmt(mix.consumption / 1000, 1) + " GW"]], note: "Nordic and Baltic · Statnett driftsdata · " + (checked ? hhmm(checked) + " UTC" : "time unknown")});
+          sub: [["Generation", fmt(g.generation / 1000, 1) + " GW"], ["Use", fmt(mix.consumption / 1000, 1) + " GW"]], note: "Nordic and Baltic · " + gridCredit(g, true) + " · " + (checked ? hhmm(checked) + " UTC" : "time unknown")});
         freshness(f, "live", checked, 90, null, !meta.energy?.ok);
         addData($("gRenew"), {label: "Renewable share (Nordic and Baltic)", value: g.renewableShare, unit: "%", digits: 1, observedAt: g.checkedAt, collectedAt: e.generated,
-          fresh: {freshHours: 1.5, oldHours: 6}, data: {sourceId: "EN-STATNETT", source: "Statnett driftsdata", sourceUrl: "https://www.statnett.no/en/for-stakeholders-in-the-power-industry/data-from-the-power-system/",
-            object: {type: "power system", name: "Nordic and Baltic"}, note: "Share of current generation from hydro, wind and other renewables, computed by Nordl from Statnett's generation mix.",
-            lineage: ["Statnett driftsdata: generation by type per country", ENERGY_PIPE, "Renewable share computed from the mix", "This card"]}});
+          fresh: {freshHours: 1.5, oldHours: 6}, data: {sourceId: "EN-STATNETT", source: gridCredit(g, true), sourceUrl: "https://www.statnett.no/en/for-stakeholders-in-the-power-industry/data-from-the-power-system/",
+            object: {type: "power system", name: "Nordic and Baltic"}, note: "Share of current generation from hydro, wind and other renewables, computed by Nordl from the generation mix." + (g.denmark ? " Denmark: Energinet, Energi Data Service (PowerSystemRightNow), energidataservice.dk." : ""),
+            lineage: ["Statnett driftsdata: generation by type per country", ...(g.denmark ? ["Energinet: generation and use in Denmark"] : []), ENERGY_PIPE, "Renewable share computed from the mix", "This card"]}});
       } else unavailable($("gRenew"), "Renewable share");
       const res = e.reservoirs || {}, zs = Object.values(res.zones || {}).filter(z => fin(z.normal) && fin(z.capacityTwh));
       const normal = zs.length ? zs.reduce((a, z) => a + z.normal * z.capacityTwh, 0) / zs.reduce((a, z) => a + z.capacityTwh, 0) : null;
@@ -480,7 +483,7 @@
     const net = g.generation - mix.consumption;
     node(640, 300, 210, net < 0 ? "Net import" : "Net export", fmt(Math.abs(net) / 1000, 1) + " GW", net < 0 ? "var(--amber)" : "var(--green)");
     const n = el("text", {x: 640, y: 400, fill: "#5d7092", "font-size": "12"}, svg); n.textContent = "Generation minus consumption, 7 countries";
-    $("flowSrc").textContent = "Statnett driftsdata (Nordic and Baltic system overview) · " + (checked ? "checked " + hhmm(checked) + " UTC" : "time unknown") + " · line width ∝ MW.";
+    $("flowSrc").textContent = gridCredit(g, true) + " · " + (checked ? "checked " + hhmm(checked) + " UTC" : "time unknown") + " · line width ∝ MW.";
     freshness($("flowFresh"), "live", checked, 90, null, !meta.energy?.ok);
   }
   /* C09: the eight-feed projection (fingrid-v2.json, public since 14 Dec 2026); fingrid-v1.json is the fallback. */
@@ -686,7 +689,7 @@
     if(fuel){fuelCard(host,"eia:RBRTE");return;}
     let label,caption,parts;
     if(g){
-      label=(stale?"Last valid · ":"")+"Statnett · "+new Date(g.checkedAt).toISOString().slice(0,10)+" "+new Date(g.checkedAt).toISOString().slice(11,16)+" UTC";
+      label=(stale?"Last valid · ":"")+gridCredit(g)+" · "+new Date(g.checkedAt).toISOString().slice(0,10)+" "+new Date(g.checkedAt).toISOString().slice(11,16)+" UTC";
       caption=fmt(g.renewableShare,1)+"% renewable · Nordic & Baltic";
       parts=[g.renewableShare,100-g.renewableShare];
     }else if(m?.companies.length){
@@ -734,7 +737,7 @@
     if (name === "energy" && data.energy) {
       const g = data.energy.grid, t = new Date(g.checkedAt);
       lead = (!meta.energy.ok ? "Retained · " : minutes(t) > 90 ? "Stale · " : "") +
-        fmt(g.renewableShare,1) + "% renewable power · Nordic & Baltic · Statnett " + t.toISOString().slice(0,10) + " " + hhmm(t) + " UTC";
+        fmt(g.renewableShare,1) + "% renewable power · Nordic & Baltic · " + gridCredit(g) + " " + t.toISOString().slice(0,10) + " " + hhmm(t) + " UTC";
     }
     if (name === "markets") {
       const m = market();
@@ -1012,7 +1015,7 @@
     const ec = data.econ;
     for (const [key, name] of COMMOD) { const s = ec && (ec.series || []).find(x => x.key === key); if (s && fin(s.value)) items.push("<span><b>" + esc(name) + "</b>" + fmt(s.value, 2) + " " + esc(String(s.unit).replace("USD/", "$/")) + "<em>" + (!meta.econ?.ok?"Retained · ":Date.now()-Date.parse(s.period)>72*36e5?"Last available · ":"") + "EIA " + esc(s.period) + "</em></span>"); }
     const e = data.energy;
-    if (meta.energy?.ok && e && e.grid && fin(e.grid.renewableShare) && minutes(new Date(e.grid.checkedAt)) <= 90) items.push("<span><b>Nordic renewable share</b>" + fmt(e.grid.renewableShare, 1) + "%<em>Statnett " + hhmm(new Date(e.grid.checkedAt)) + " UTC</em></span>");
+    if (meta.energy?.ok && e && e.grid && fin(e.grid.renewableShare) && minutes(new Date(e.grid.checkedAt)) <= 90) items.push("<span><b>Nordic renewable share</b>" + fmt(e.grid.renewableShare, 1) + "%<em>" + gridCredit(e.grid) + " " + hhmm(new Date(e.grid.checkedAt)) + " UTC</em></span>");
     if (meta.energy?.ok && fin(e?.reservoirs?.national?.fill)) items.push("<span><b>Norway reservoirs</b>" + fmt(e.reservoirs.national.fill * 100, 1) + "%<em>NVE W" + e.reservoirs.week + "</em></span>");
     for (const z of (meta.energy?.ok && e?.zones) || []) { const p = priceNow(z, new Date()); if (p) items.push("<span><b>" + esc(z.zone) + " price now</b>" + fmt(p.v, 2) + " " + esc(z.currency) + "/kWh<em>day-ahead</em></span>"); }
     const mk = market();
