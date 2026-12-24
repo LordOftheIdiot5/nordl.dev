@@ -13,7 +13,9 @@ can be restored. The Worker only reads from GitHub and never deletes anything in
 | `blobs/<sha256>` | file contents |
 | `repos/<repo>/manifests/<YYYY-MM-DD>.json` | `{repo, date, takenAt, commit, files: {path: [sha256, bytes]}}` |
 | `repos/<repo>/latest.json` | newest night: files, bytes, new blobs, commit |
-| `status.json` | last run, per repository (also served at `GET /status`) |
+| `databases/<name>/manifests/<YYYY-MM-DD>.json` | one night of a database: row count per table and its parts in order |
+| `databases/<name>/latest.json` | newest night: tables, rows, bytes, new blobs |
+| `status.json` | last run, per repository and database (also served at `GET /status`) |
 
 Measured on 21 Dec 2026 (local run against GitHub): first night 406 files, 272 MB, 6.5 s; a night
 with no changes writes 5 small objects. Growth is the size of the files that change each day.
@@ -26,7 +28,7 @@ cd ops/data-backup
 npx wrangler@4 deploy
 ```
 
-No secrets. `/status` is the only path served.
+`/status` is the only path served.
 
 ## Restore a file
 
@@ -37,6 +39,28 @@ npx wrangler@4 r2 object get nordl-data-backup/repos/energy/manifests/2026-12-21
 npx wrangler@4 r2 object get nordl-data-backup/blobs/<sha256> --remote --file restored.json
 ```
 
+## Databases
+
+| D1 database | Binding |
+|---|---|
+| nordl-crypto-research | `CRYPTO_DB` |
+
+The same nightly run copies each database as SQL text (`database.mjs`), in parts stored by hash, so
+unchanged parts are stored once. Row counts are compared before and after the copy; if rows were added
+or removed meanwhile, it tries once more and then reports a failure. A row edited in place during the
+copy is not noticed.
+
+Restore a night to a new local SQLite file (Node 22.13 or newer). Every part is checked against its hash, and the row
+counts must match:
+
+```
+node ops/data-backup/restore-database.mjs nordl-crypto-research 2026-12-25 restored.sqlite
+```
+
+It changes nothing in Cloudflare. Some documents are 1.4 MB, over D1's 100 KB limit for one SQL
+statement, so they cannot be put back into D1 with `wrangler d1 execute --file`; send them with bound
+parameters. D1's own Time Travel is quicker for a recent mistake.
+
 ## Repositories
 
 | Repository | Folders | Access |
@@ -45,7 +69,7 @@ npx wrangler@4 r2 object get nordl-data-backup/blobs/<sha256> --remote --file re
 | stockwatch | `data/` | public |
 | nordl-crypto | `archive/`, `public/` | private: needs `GITHUB_READ_TOKEN` |
 
-Sentinel is deliberately not backed up here.
+Sentinel is deliberately not backed up here, neither files nor database.
 
 Private repositories are read with a fine-grained GitHub token (owner creates it): repository access
 **nordl-crypto only**, permission **Contents: Read-only**. The token goes only to `api.github.com`,

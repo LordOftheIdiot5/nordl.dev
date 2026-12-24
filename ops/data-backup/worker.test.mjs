@@ -81,7 +81,7 @@ test("backup stores each blob once and writes a dated manifest", async () => {
 
 test("a failed or empty archive writes no manifest and does not stop other repos", async () => {
   const env = { BACKUP: bucket() };
-  const out = await runAll(env, { fetcher: async (url) => (url.includes("/energy/") ? new Response("no", { status: 502 }) : new Response(tar([["README.md", "x"]]))) });
+  const { repos: out } = await runAll(env, { fetcher: async (url) => (url.includes("/energy/") ? new Response("no", { status: 502 }) : new Response(tar([["README.md", "x"]]))) });
   assert.deepEqual(out.map((r) => [r.repo, r.ok]), REPOS.map((r) => [r.name, false]));
   assert.match(out.find((r) => r.repo === "nordl-crypto").error, /no GITHUB_READ_TOKEN/);
   assert.ok(![...env.BACKUP.m.keys()].some((k) => k.includes("/manifests/")));
