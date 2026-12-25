@@ -111,3 +111,25 @@ test("private repository: token only to the API, archive from the codeload link,
   const bad = async () => new Response(null, { status: 302, headers: { location: "https://evil.example/x" } });
   await assert.rejects(backupRepo(REPOS.find((x) => x.name === "nordl-crypto"), env, { fetcher: bad }), /archive link/);
 });
+
+test("Sentinel: only the five public files, from its website, never its repository", async () => {
+  const spec = REPOS.find((x) => x.name === "nordl-sentinel"), env = { BACKUP: bucket(), GITHUB_READ_TOKEN: "t0ken" }, seen = [];
+  assert.deepEqual([...spec.files].sort(), ["atlas-context.json", "atlas-geo.json", "atlas.json", "national-statistics.json", "source-monitor.json"]);
+  const fetcher = async (url, init) => { seen.push(url); assert.equal(init.headers.Authorization, undefined); return new Response('{"from":"' + url + '"}'); };
+  const r = await backupRepo(spec, env, { fetcher, now: new Date("2026-12-26T02:40:00Z") });
+  assert.equal(r.files, 5); assert.equal(r.commit, null);
+  assert.deepEqual(seen, spec.files.map((f) => "https://sentinel.nordl.dev/" + f));
+  const m = JSON.parse(env.BACKUP.m.get("repos/nordl-sentinel/manifests/2026-12-26.json"));
+  assert.deepEqual(Object.keys(m.files).sort(), [...spec.files].sort());
+  const again = await backupRepo(spec, env, { fetcher, now: new Date("2026-12-27T02:40:00Z") });
+  assert.equal(again.newBlobs, 0);
+});
+
+test("Sentinel: a missing file, a redirect or a web page instead of data writes nothing", async () => {
+  const spec = REPOS.find((x) => x.name === "nordl-sentinel");
+  for (const answer of [() => new Response("", { status: 404 }), () => new Response(null, { status: 302, headers: { location: "https://login.example/" } }), () => new Response("<html>")]) {
+    const env = { BACKUP: bucket() };
+    await assert.rejects(backupRepo(spec, env, { fetcher: async (url) => (url.endsWith("source-monitor.json") ? answer() : new Response("{}")) }), /source-monitor/);
+    assert.equal(env.BACKUP.m.size, 0);
+  }
+});

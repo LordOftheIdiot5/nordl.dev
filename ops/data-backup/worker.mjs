@@ -19,6 +19,10 @@ export const REPOS = [
   { name: "energy", include: ["data/"] },
   { name: "stockwatch", include: ["data/"] },
   { name: "nordl-crypto", include: ["archive/", "public/"], private: true },
+  // Sentinel: these five map and statistics files only, read from its public website. Its repository
+  // and database are never opened. No investigations, no people: sanctions-lists.json (names of listed
+  // people) and data.json are left out on purpose. Do not add a file without the owner's yes.
+  { name: "nordl-sentinel", site: "https://sentinel.nordl.dev/", files: ["atlas.json", "atlas-geo.json", "atlas-context.json", "national-statistics.json", "source-monitor.json"] },
 ];
 const UA = "Nordl data backup (+https://nordl.dev/)";
 const MAX_FILE = 100 * 1024 * 1024; // GitHub blocks files over 100 MB, so nothing legitimate is larger.
@@ -118,6 +122,7 @@ export const keepData = keeper(["data/"]);
 export async function backupRepo(spec, env, { fetcher = fetch, now = new Date() } = {}) {
   if (typeof spec === "string") spec = { name: spec, include: ["data/"] };
   const repo = spec.name;
+  if (spec.site) return backupSite(spec, env, { fetcher, now });
   let url = `https://codeload.github.com/${OWNER}/${repo}/tar.gz/refs/heads/main`, headers = { "User-Agent": UA };
   if (spec.private) {
     if (!env.GITHUB_READ_TOKEN) throw Error(`${repo}: no GITHUB_READ_TOKEN set`);
@@ -131,12 +136,34 @@ export async function backupRepo(spec, env, { fetcher = fetch, now = new Date() 
   }
   const res = await fetcher(url, { headers, redirect: "follow" });
   if (res.status !== 200 || !res.body) throw Error(`${repo}: archive HTTP ${res.status}`);
+  const { add, finish } = await night(repo, env, now);
+  const { commit } = await readTar(res.body.pipeThrough(new DecompressionStream("gzip")), keeper(spec.include), add);
+  return finish(commit, `no files under ${spec.include.join(", ")} in the archive`);
+}
+
+// Named files from a public website. All of them must arrive, or the night is reported as failed.
+async function backupSite(spec, env, { fetcher, now }) {
+  const got = [];
+  for (const path of spec.files) {
+    const res = await fetcher(spec.site + path, { headers: { "User-Agent": UA }, redirect: "manual" });
+    if (res.status !== 200) throw Error(`${spec.name}: ${path} HTTP ${res.status}`);
+    const body = new Uint8Array(await res.arrayBuffer());
+    try { JSON.parse(dec.decode(body)); } catch { throw Error(`${spec.name}: ${path} is not JSON`); }
+    got.push([path, body]);
+  }
+  const { add, finish } = await night(spec.name, env, now);
+  for (const [path, body] of got) await add(path, body);
+  return finish(null, "no files listed");
+}
+
+// One night of one repository: stores new contents by hash, then the dated manifest and the summary.
+async function night(repo, env, now) {
   const files = {}; let added = 0, addedBytes = 0, bytes = 0;
   // Blobs already referenced by the previous manifest need no existence check.
   const known = new Set();
   const prev = await env.BACKUP.get(`repos/${repo}/latest.json`);
   if (prev) { try { const p = await prev.json(); const m = await env.BACKUP.get(p.manifest); if (m) for (const [s] of Object.values((await m.json()).files)) known.add(s); } catch {} }
-  const { commit } = await readTar(res.body.pipeThrough(new DecompressionStream("gzip")), keeper(spec.include), async (path, body) => {
+  async function add(path, body) {
     const sha = hex(await crypto.subtle.digest("SHA-256", body));
     files[path] = [sha, body.length]; bytes += body.length;
     if (known.has(sha)) return;
@@ -145,14 +172,17 @@ export async function backupRepo(spec, env, { fetcher = fetch, now = new Date() 
       added++; addedBytes += body.length;
     }
     known.add(sha);
-  });
-  const count = Object.keys(files).length;
-  if (!count) throw Error(`${repo}: no files under ${spec.include.join(", ")} in the archive`);
-  const date = now.toISOString().slice(0, 10), manifest = `repos/${repo}/manifests/${date}.json`;
-  await env.BACKUP.put(manifest, JSON.stringify({ repo, date, takenAt: now.toISOString(), commit, files }), { httpMetadata: { contentType: "application/json" } });
-  const summary = { repo, date, takenAt: now.toISOString(), commit, manifest, files: count, bytes, newBlobs: added, newBytes: addedBytes };
-  await env.BACKUP.put(`repos/${repo}/latest.json`, JSON.stringify(summary), { httpMetadata: { contentType: "application/json" } });
-  return summary;
+  }
+  async function finish(commit, whenEmpty) {
+    const count = Object.keys(files).length;
+    if (!count) throw Error(`${repo}: ${whenEmpty}`);
+    const date = now.toISOString().slice(0, 10), manifest = `repos/${repo}/manifests/${date}.json`;
+    await env.BACKUP.put(manifest, JSON.stringify({ repo, date, takenAt: now.toISOString(), commit, files }), { httpMetadata: { contentType: "application/json" } });
+    const summary = { repo, date, takenAt: now.toISOString(), commit, manifest, files: count, bytes, newBlobs: added, newBytes: addedBytes };
+    await env.BACKUP.put(`repos/${repo}/latest.json`, JSON.stringify(summary), { httpMetadata: { contentType: "application/json" } });
+    return summary;
+  }
+  return { add, finish };
 }
 
 export async function runAll(env, opts) {
