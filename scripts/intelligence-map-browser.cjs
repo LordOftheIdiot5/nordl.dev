@@ -63,6 +63,14 @@ function watch(page, sink) {
       await m.waitForFunction(() => window.NORDL_MAP_READY === true, null, {timeout: 30000});
       const live = await m.evaluate(() => window.NORDL_REGISTRY_LIVE && window.NORDL_REGISTRY_LIVE.additions.map(a => a.id));
       assert.ok(live && live.length > 0, "registry-live.js not loaded");
+      // A company the scan names by ticker (NVDA) and the map by listing gets its price, with the date beside it.
+      const priced = await m.evaluate(() => {
+        const id = "listing:XNAS:NVDA", p = DATA.prices[id];
+        state.selected = id; renderDetail();
+        return {lost: window.NORDL_UNPLACED, date: p && p.date, text: [...document.querySelectorAll(".price")].map(e => e.parentElement.textContent).join(" ")};
+      });
+      assert.deepEqual(priced.lost, [], "prices that reach no company on the map: " + priced.lost);
+      assert.ok(priced.date && priced.text.includes(priced.date), "NVIDIA has no dated price: " + priced.text.slice(0, 200));
       await m.fill("#search", "Consto");
       await m.waitForSelector("#results:not([hidden])", {timeout: 5000});
       assert.match(await m.locator("#results").innerText(), /Consto AS/);

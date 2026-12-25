@@ -30,6 +30,7 @@ on:
       - 'scripts/test_build_map_registry.py'
       - 'scripts/prepare_intelligence_map.py'
       - 'scripts/intelligence-map-browser.cjs'
+      - 'scripts/map-prices.test.mjs'
       - 'home-pulse.js'
       - 'scripts/home-tiles-browser.cjs'
       - 'scripts/live_feeds.py'
@@ -187,6 +188,11 @@ jobs:
               await page.close();
             }}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
           JS
+      - name: Every price reaches its company on the map
+        # Pull requests also check the prices Stockwatch publishes now; a deploy never waits for that.
+        env:
+          MAP_DATA: ${{ github.event_name == 'pull_request' && 'https://stocks.nordl.dev/data' || '' }}
+        run: node --test scripts/map-prices.test.mjs
       - name: Browser check - globe above every existing homepage section
         if: github.event_name == 'pull_request'
         run: |

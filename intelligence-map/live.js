@@ -1,5 +1,6 @@
-/* Stockwatch Intelligence map: read this site's live data, then start the V13 renderer.
-   - data/signals.json: the hourly scan's dated closes (priceStatus "reported" only).
+/* Intelligence map (the same file on Stockwatch and nordl.dev): read Stockwatch's live data, then start the V13 renderer.
+   - data/signals.json: the hourly scan's dated closes. A company the last scan did not read again
+     ("retained", most of them at night and on weekends) keeps its saved price with its own date.
    - data/onboarding-registry.json: companies admitted through onboarding; new admissions appear after
      the next hourly scan, with no deploy. Placement uses the exchange only; unlisted stay "Unlocated".
    If a file cannot be read or fails its checks, the renderer keeps its snapshot for that part and the
@@ -12,6 +13,34 @@
   var ID = /^(listing:[A-Z0-9]{4}:[A-Z0-9.\-]{1,20}|entity:[A-Z]{2}:[A-Z0-9]{1,40})$/;
   var EXTRA_VENUES = { XHKG: "HKSE" };
   var DAY = /^\d{4}-\d{2}-\d{2}$/;
+  var OLD_DAYS = 5;   // a close this many days older than the compared session is past; fewer can be a long weekend
+
+  // The scan names a listing by its ticker (NVDA, HOT.DE); a company admitted through onboarding is
+  // "listing:<exchange>:<symbol>" on the map (listing:XNAS:NVDA). Ticker ending and currency per exchange:
+  var MARKETS = {
+    XNAS: ["", "USD"], XNYS: ["", "USD"], XOSL: [".OL", "NOK"], XSTO: [".ST", "SEK"], FNSE: [".ST", "SEK"],
+    XNGM: [".ST", "SEK"], XCSE: [".CO", "DKK"], XHEL: [".HE", "EUR"], XETR: [".DE", "EUR"], XPAR: [".PA", "EUR"],
+    XAMS: [".AS", "EUR"], XBRU: [".BR", "EUR"], XMAD: [".MC", "EUR"], XMIL: [".MI", "EUR"], XWBO: [".VI", "EUR"],
+    XLON: [".L", "GBP", "GBp"], XSWX: [".SW", "CHF"], XPRA: [".PR", "CZK"], XWAR: [".WA", "PLN"],
+    XHKG: [".HK", "HKD"], XKRX: [".KS", "KRW"], XTAI: [".TW", "TWD"], XNSE: [".NS", "INR"], XTKS: [".T", "JPY"],
+    XTSE: [".TO", "CAD"], XTSX: [".V", "CAD"], NOTC: [".NOTC", "NOK"]
+  };
+  // One company whose ticker changed after the map's snapshot: the same Oslo listing under its new ticker.
+  var RENAMED = { "CDLR.OL": { id: "CADLR.OL", currency: "NOK" } };
+
+  // The map record a price belongs to, or null. has(id) says whether the map has that record. Exchange, ticker ending and
+  // currency must all agree: the same ticker on another exchange can be another company, so a ticker alone never matches.
+  window.NORDL_PRICE_RECORD = function (ticker, mic, currency, has) {
+    if (has(ticker)) return ticker;
+    var moved = Object.prototype.hasOwnProperty.call(RENAMED, ticker) ? RENAMED[ticker] : null;
+    if (moved) return moved.currency === currency && has(moved.id) ? moved.id : null;
+    var m = Object.prototype.hasOwnProperty.call(MARKETS, mic) ? MARKETS[mic] : null;
+    if (!m || m.indexOf(currency, 1) < 0) return null;
+    var end = ticker.slice(-mic.length - 1) === "." + mic ? "." + mic : m[0], cut = ticker.length - end.length;
+    if (end ? cut < 1 || ticker.slice(cut) !== end : ticker.indexOf(".") >= 0) return null;
+    var id = "listing:" + mic + ":" + ticker.slice(0, cut);
+    return has(id) ? id : null;
+  };
 
   function get(name) {
     return fetch(base + name, { cache: "no-cache" }).then(function (r) {
@@ -20,17 +49,34 @@
     });
   }
 
+  // A saved price that was not read again. A finished close from the session the page compares, or a newer one, keeps its
+  // change. A price from an earlier day, or saved before the session had finished, is a past price without a change.
+  function keep(p, session, complete) {
+    p.kept = true;
+    p.unfinished = complete === false || (p.date > session && complete !== true);
+    if (p.date < session || p.unfinished) { p.past = true; p.change = null; }
+  }
+
+  // Any source: a close well before the compared session is a past price without a change.
+  function age(p, session) {
+    if (DAY.test(session) && (Date.parse(session) - Date.parse(p.date)) / 864e5 >= OLD_DAYS) { p.past = true; p.change = null; }
+  }
+
   function prices(s) {
-    var out = {}, n = 0;
+    var out = {}, n = 0, kept = 0, session = String(s && s.marketComparisonDate || "");
     (s && Array.isArray(s.companies) ? s.companies : []).forEach(function (c) {
-      if (!c || c.priceStatus !== "reported" || typeof c.ticker !== "string") return;
-      if (typeof c.close !== "number" || !isFinite(c.close) || typeof c.changePct !== "number" || !isFinite(c.changePct)) return;
+      if (!c || (c.priceStatus !== "reported" && c.priceStatus !== "retained") || typeof c.ticker !== "string") return;
+      if (typeof c.close !== "number" || !isFinite(c.close) || c.close <= 0) return;
+      var change = typeof c.changePct === "number" && isFinite(c.changePct) ? c.changePct : null;
+      if (change === null && c.priceStatus === "reported") return;
       if (!DAY.test(String(c.date || ""))) return;
-      out[c.ticker] = { close: c.close, change: c.changePct, currency: String(c.currency || ""), date: c.date };
+      out[c.ticker] = { close: c.close, change: change, currency: String(c.currency || ""), date: c.date, mic: String(c.mic || "") };
+      age(out[c.ticker], session);
+      if (c.priceStatus === "retained") { keep(out[c.ticker], session, c.sessionComplete); kept++; }
       n++;
     });
     if (n < 20) throw new Error("too few dated closes");
-    return { generated: String(s.generated || ""), date: String(s.marketComparisonDate || ""), count: n, prices: out, extra: {} };
+    return { generated: String(s.generated || ""), date: session, count: n, kept: kept, prices: out, extra: {} };
   }
 
   // End-of-day closes for listings the hourly scan does not price: Cboe Europe (CEUX order-book close,
@@ -38,14 +84,19 @@
   // weeks). The scan always wins; each close keeps its own date and source.
   function fill(p, doc, src) {
     if (!p || !doc || !Array.isArray(doc.rows)) return;
-    var n = 0;
-    doc.rows.forEach(function (r) {
-      if (!r || typeof r.listingId !== "string" || p.prices[r.listingId]) return;
+    var n = 0, saved = Array.isArray(doc.retained) ? doc.retained : [];
+    doc.rows.concat(saved).forEach(function (r, i) {
+      if (!r || typeof r.listingId !== "string") return;
+      var have = p.prices[r.listingId];
+      if (have && !(have.past && !have.src && String(r.date) > have.date)) return;   // only a newer close replaces a past price
       if (typeof r.close !== "number" || !isFinite(r.close) || r.close <= 0 || !DAY.test(String(r.date || ""))) return;
       var ch = typeof r.changePct === "number" && isFinite(r.changePct) ? r.changePct : null;
       if (ch === null && r.previous && typeof r.previous.close === "number" && r.previous.close > 0 && String(r.previous.date) < r.date)
         ch = Math.round((r.close / r.previous.close - 1) * 10000) / 100;
-      p.prices[r.listingId] = { close: r.close, change: ch, currency: String(r.currency || ""), date: r.date, src: src };
+      p.prices[r.listingId] = { close: r.close, change: ch, currency: String(r.currency || ""), date: r.date, src: src, mic: String(r.mic || "") };
+      age(p.prices[r.listingId], p.date);
+      if (i >= doc.rows.length) keep(p.prices[r.listingId], p.date, true);
+      if (have) { p.kept--; p.count--; }
       n++;
     });
     p.extra[src] = n;
@@ -80,7 +131,8 @@
                                            : " from " + k + " end-of-day closes"));
     });
     el.textContent = (p ? "Live: dated closes for " + p.count + " companies: " + (p.count - extra) + " from the Stockwatch hourly scan of " +
-                          p.generated.slice(0, 16).replace("T", " ") + " UTC" + (more.length ? "; " + more.join("; ") : "") + "."
+                          p.generated.slice(0, 16).replace("T", " ") + " UTC" +
+                          (p.kept ? " (" + p.kept + " of them saved by an earlier scan)" : "") + (more.length ? "; " + more.join("; ") : "") + "."
                         : "Live prices could not be read; quotes below are the snapshot's.") + " " +
                      (r ? "Companies: onboarding registry generation " + r.generation + "."
                         : window.NORDL_REGISTRY_LIVE ? "Companies: registry from the last site build (generation " + window.NORDL_REGISTRY_LIVE.generation + ")."
