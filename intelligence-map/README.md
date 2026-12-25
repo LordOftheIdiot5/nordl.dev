@@ -12,7 +12,7 @@ comment 7666253857, 34/34 unit tests and 14/14 offline browser contexts in the p
 | `map.js` | package file plus the documented "Nordl production hooks" (admitted companies, live dated closes) and three wording fixes (quote dates, "No published price"); same as Stockwatch's |
 | `index.html`, `globe.html` | built from the package by `scripts/prepare_intelligence_map.py` |
 | `registry-live.js` | written at each deploy by `scripts/build_map_registry.py`; the committed copy is the fallback |
-| `live.js` | same file as Stockwatch's: at page load reads `https://stocks.nordl.dev/data/signals.json` (dated closes from the hourly scan) and `onboarding-registry.json`, then starts the renderer; if a read fails, the snapshot / `registry-live.js` stays and the source notes say so |
+| `live.js` | same file as Stockwatch's: at page load reads `https://stocks.nordl.dev/data/signals.json` (dated closes from the hourly scan) and `onboarding-registry.json`, then starts the renderer; `NORDL_PRICE_RECORD` matches a scan ticker (`NVDA`) to its listing (`listing:XNAS:NVDA`) only when exchange, ticker ending and currency agree; if a read fails, the snapshot / `registry-live.js` stays and the source notes say so |
 
 ## How new companies appear
 
@@ -32,5 +32,7 @@ continues.
 
 552 company records, 137 price matches, 34 documented relationships, 275 historical mineral features, 27
 facility records / 24 IDs. These are the review snapshot and are labelled as such in the page's source notes.
-Prices are now read live (Stockwatch hourly scan, reported closes only). Relationships, facilities and
+Prices are now read live (Stockwatch hourly scan, then Cboe Europe and Marketstack closes). Every price shows its
+date; a saved close from an earlier session, or any close five or more days old, reads "Last saved price" and has no
+change. `scripts/map-prices.test.mjs` fails, with the names, when a published price reaches no company. Relationships, facilities and
 briefing activity are still the snapshot; connecting them to the existing authorised interfaces is follow-up work.
