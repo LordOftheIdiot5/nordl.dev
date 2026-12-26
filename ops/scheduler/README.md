@@ -43,3 +43,10 @@ It replaces the VPS timer that starts the hourly Stockwatch scan (`stockwatch/de
 Edit the workflow's own cron line, then regenerate `jobs.json` the same way (repo, workflow file,
 cron lines; `after` for dependencies) and redeploy. `node --test ops/scheduler/worker.test.mjs` checks
 every line parses and every dependency exists.
+
+## Daily readings without GitHub (`visits.json`)
+
+GitHub stops every job in a private repository when the month's included use is spent. Two of Crypto's daily jobs only
+opened an address on crypto.nordl.dev, so the Worker now opens it itself: the daily prices (01:30 UTC) and the stablecoin
+supply (03:17 UTC). It tries every five minutes until the answer says the day is stored, stops at midnight UTC, and sends
+one alert after an hour without success. `/status` lists them under `visits`. The two workflows remain for a check by hand.

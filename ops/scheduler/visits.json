@@ -1,0 +1,23 @@
+[
+ {
+  "name": "crypto-daily-prices",
+  "url": "https://crypto.nordl.dev/api/daily-prices",
+  "crons": [
+   "30 1 * * *"
+  ],
+  "dayField": "assets.bitcoin.latest.day",
+  "dayBefore": true
+ },
+ {
+  "name": "crypto-stablecoin-supply",
+  "url": "https://crypto.nordl.dev/api/stablecoin-daily-check",
+  "crons": [
+   "17 3 * * *"
+  ],
+  "dayField": "day",
+  "okStatus": [
+   "completed",
+   "partial"
+  ]
+ }
+]

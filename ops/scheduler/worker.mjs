@@ -13,6 +13,7 @@ import {runScheduledHealth} from './health-dispatch.mjs';
 // Actions: read and write on the listed repositories); optional TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.
 import JOBS from "./jobs.json" with { type: "json" };
 import FEEDS from "./feeds.json" with { type: "json" };
+import VISITS from "./visits.json" with { type: "json" };
 
 export const OWNER = "LordOftheIdiot5";
 const GRACE_MIN = 3;          // let an on-time GitHub firing start first
@@ -138,6 +139,40 @@ export async function tick(env, now, state, { jobs = JOBS, fetcher = fetch, aler
   return { state, actions };
 }
 
+/* ---------- daily readings that need no GitHub ---------- */
+/**
+ * Opens an address that makes one of our own sites take its daily reading. Works while GitHub is blocked.
+ * The site files the reading under the current UTC day, so a slot is only acted on during its own day.
+ * Tried every five minutes until the answer says the day is stored; the site itself reads its source only once.
+ * `state` maps visit name -> {slot, done, tries, late, at, detail}.
+ */
+export async function visit(now, state, { visits = VISITS, fetcher = fetch, alert = async () => {} } = {}) {
+  const actions = [];
+  for (const v of visits) {
+    const slot = lastSlot(v.crons, now), today = now.toISOString().slice(0, 10);
+    if (!slot || slot.toISOString().slice(0, 10) !== today) continue;
+    const slotIso = slot.toISOString();
+    let s = state[v.name];
+    if (!s || s.slot !== slotIso) s = state[v.name] = { slot: slotIso, done: false, tries: 0, late: false, at: null, detail: null };
+    if (s.done) continue;
+    s.tries++; s.at = now.toISOString();
+    try {
+      const r = await fetcher(v.url, { headers: { "Cache-Control": "no-cache", "User-Agent": "nordl-scheduler" }, signal: AbortSignal.timeout(60000) });
+      if (!r.ok) throw new Error("http " + r.status);
+      const d = await r.json(), got = pick(d, v.dayField);
+      s.detail = [d.status, got].filter(Boolean).join(" ").slice(0, 60) || "no day in the answer";
+      const wanted = v.dayBefore ? new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10) : today;
+      s.done = got === wanted && (!v.okStatus || v.okStatus.includes(d.status));
+    } catch (e) { s.detail = String(e.message || e).slice(0, 60); }
+    actions.push({ job: "visit/" + v.name, action: s.done ? "ok" : "again", detail: s.detail });
+    if (!s.done && !s.late && now - slot >= LATE_MIN * 60000) {
+      s.late = true;
+      await alert(`Nordl scheduler: the daily reading ${v.name} is not stored for ${today} (${s.detail}).`);
+    }
+  }
+  return actions;
+}
+
 /* ---------- freshness of the public sites ---------- */
 export const CHECKS = [
   { name: "stockwatch-scan", url: "https://stocks.nordl.dev/data/signals.json", field: "generated", maxHours: 3, weekdaysOnly: true },
@@ -212,7 +247,11 @@ export class Scheduler {
     if (url.pathname === "/tick") {
       const state = (await this.ctx.storage.get("state")) || {};
       const alerted = (await this.ctx.storage.get("staleAlerted")) || {};
+      const visits = (await this.ctx.storage.get("visits")) || {};
+      const visited = await visit(now, visits, { alert: (t) => telegram(this.env, t) });
+      if (visited.length) await this.ctx.storage.put("visits", visits);
       const result = await tick(this.env, now, state, { alert: (t) => telegram(this.env, t) });
+      result.actions.push(...visited);
       const fresh = await freshness(now);
       // Feed watchdog: once an hour, in the first tick of the hour; the last result is kept between passes.
       let feeds = (await this.ctx.storage.get("feeds")) || null;
@@ -227,8 +266,8 @@ export class Scheduler {
       return Response.json({ actions: result.actions });
     }
     // Read-only status: job states and site freshness. No secrets.
-    const [state, lastTick] = await Promise.all([this.ctx.storage.get("state"), this.ctx.storage.get("lastTick")]);
-    return Response.json({ generated: now.toISOString(), lastTick: lastTick || null, jobs: state || {} }, { headers: { "Cache-Control": "no-store" } });
+    const [state, lastTick, visits] = await Promise.all([this.ctx.storage.get("state"), this.ctx.storage.get("lastTick"), this.ctx.storage.get("visits")]);
+    return Response.json({ generated: now.toISOString(), lastTick: lastTick || null, jobs: state || {}, visits: visits || {} }, { headers: { "Cache-Control": "no-store" } });
   }
 }
 
