@@ -260,6 +260,13 @@
  },
  {
   "repo": "energy",
+  "workflow": "planned-projects.yml",
+  "crons": [
+   "35 5 * * *"
+  ]
+ },
+ {
+  "repo": "energy",
   "workflow": "osm-grid-archive.yml",
   "crons": [
    "40 4 * * 2"
