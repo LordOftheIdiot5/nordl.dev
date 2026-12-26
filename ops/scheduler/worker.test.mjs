@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseCron, lastSlot, tick, freshness, key } from "./worker.mjs";
+import { parseCron, lastSlot, tick, visit, freshness, key } from "./worker.mjs";
 
 const at = (s) => new Date(s);
 const env = { GITHUB_DISPATCH_TOKEN: "test" };
@@ -119,8 +119,8 @@ test("every job in jobs.json has valid cron lines and a known dependency", async
 });
 
 test("Crypto ping follows the 01:00 UTC collector gate, even across year boundaries", async () => {
-  const { default: jobs } = await import("./jobs.json", { with: { type: "json" } });
-  const prices = jobs.filter(j => j.repo === "nordl-crypto" && j.workflow === "daily-prices-ping.yml");
+  const { default: visits } = await import("./visits.json", { with: { type: "json" } });
+  const prices = visits.filter(v => v.name === "crypto-daily-prices");
   assert.equal(prices.length, 1);
   const { crons } = prices[0];
   assert.deepEqual(crons, ["30 1 * * *"]);
@@ -168,4 +168,26 @@ test("alerts: direct with bot secrets, else relayed through the Stockwatch workf
   assert.equal(calls[0][0], `https://api.github.com/repos/LordOftheIdiot5/${RELAY.repo}/actions/workflows/${RELAY.workflow}/dispatches`);
   assert.equal(calls[0][1].ref, "main"); assert.equal(calls[0][1].inputs.text.length, 3500);
   assert.equal(await telegram({}, "x", fetcher), "none");
+});
+
+const SUPPLY = [{ name: "supply", url: "https://crypto.nordl.dev/x", crons: ["17 3 * * *"], dayField: "day", okStatus: ["completed", "partial"] }];
+test("a daily reading is taken once per day, tried again until stored, and never for another day", async () => {
+  const state = {}, answers = [], seen = [];
+  const fetcher = async (url) => { seen.push(url); const a = answers.shift(); if (a instanceof Error) throw a; return typeof a === "number" ? new Response("", { status: a }) : Response.json(a); };
+  const go = (t, alert) => visit(at(t), state, { visits: SUPPLY, fetcher, alert });
+  await go("2026-12-27T00:30:00Z"); await go("2026-12-27T03:15:00Z");          // yesterday's slot: not today's reading
+  assert.equal(seen.length, 0);
+  answers.push(new Error("offline"), 503, { status: "running", day: "2026-12-27" }, { status: "completed", day: "2026-12-26" }, { status: "completed", day: "2026-12-27" });
+  for (const m of ["20", "25", "30", "35"]) { await go(`2026-12-27T03:${m}:00Z`); assert.equal(state.supply.done, false); }
+  await go("2026-12-27T03:40:00Z"); assert.equal(state.supply.done, true); assert.equal(state.supply.tries, 5);
+  await go("2026-12-27T03:45:00Z"); assert.equal(seen.length, 5);               // stored: not opened again
+  const told = []; answers.push({ status: "failed", day: "2026-12-28" }, { status: "failed", day: "2026-12-28" }, { status: "failed", day: "2026-12-28" });
+  for (const x of ["03:20", "04:20", "04:25"]) await go(`2026-12-28T${x}:00Z`, async (t) => told.push(t));
+  assert.equal(state.supply.done, false); assert.equal(told.length, 1);         // one message after an hour, not one per try
+});
+test("a price list is stored when it ends on the day before", async () => {
+  const v = [{ name: "prices", url: "https://crypto.nordl.dev/y", crons: ["30 1 * * *"], dayField: "assets.bitcoin.latest.day", dayBefore: true }], state = {};
+  let day = "2026-12-25"; const fetcher = async () => Response.json({ assets: { bitcoin: { latest: { day } } } });
+  await visit(at("2026-12-27T01:35:00Z"), state, { visits: v, fetcher }); assert.equal(state.prices.done, false);
+  day = "2026-12-26"; await visit(at("2026-12-27T01:40:00Z"), state, { visits: v, fetcher }); assert.equal(state.prices.done, true);
 });

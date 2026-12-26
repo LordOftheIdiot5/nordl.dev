@@ -347,13 +347,6 @@
  },
  {
   "repo": "nordl-crypto",
-  "workflow": "daily-prices-ping.yml",
-  "crons": [
-   "30 1 * * *"
-  ]
- },
- {
-  "repo": "nordl-crypto",
   "workflow": "licensed-history-refresh.yml",
   "crons": [
    "15 4 3 * *"
@@ -378,13 +371,6 @@
   "workflow": "private-recovery-backup.yml",
   "crons": [
    "30 3 * * 0"
-  ]
- },
- {
-  "repo": "nordl-crypto",
-  "workflow": "stablecoin-daily-acceptance.yml",
-  "crons": [
-   "17 3 * * *"
   ]
  },
  {
