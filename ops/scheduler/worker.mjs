@@ -79,7 +79,42 @@ export async function runsSince(env, job, since, fetcher = fetch) {
   const r = await gh(env, q, {}, fetcher);
   if (!r.ok) throw new Error(`runs ${job.repo}/${job.workflow}: http ${r.status}`);
   const d = await r.json();
-  return (d.workflow_runs || []).map((w) => ({ status: w.status, conclusion: w.conclusion, created: w.created_at, url: w.html_url, event: w.event }));
+  return (d.workflow_runs || []).map((w) => {
+    const run = { status: w.status, conclusion: w.conclusion, created: w.created_at, url: w.html_url, event: w.event };
+    if (recoveryJob(job) && w.head_branch === "main" && w.path === ".github/workflows/" + job.workflow &&
+        [w.repository, w.head_repository].every(repo => repo?.full_name?.toLowerCase() === (OWNER + "/" + job.repo).toLowerCase()) &&
+        Number.isSafeInteger(w.id) && w.id > 0 && Number.isSafeInteger(w.run_attempt) && w.run_attempt > 0 &&
+        typeof w.head_sha === "string" && /^[a-f0-9]{40}$/.test(w.head_sha)) {
+      run.receipt = { id: w.id, attempt: w.run_attempt, sha: w.head_sha };
+    }
+    return run;
+  });
+}
+
+// DB04's default dispatch is only a restore test. Even a green scheduled
+// workflow can skip its backup job. Never request remote writes here.
+const recoveryJob = job => job.repo === "nordl-sentinel" && job.workflow === "private-recovery-backup.yml";
+async function recoveryEvidence(env, runs, slot, now, fetcher) {
+  const current = runs.filter(r => Date.parse(r.created) >= +slot && Date.parse(r.created) <= +now);
+  const scheduled = current.filter(r => r.event === "schedule").sort((a,b) => Date.parse(b.created) - Date.parse(a.created));
+  const run = scheduled[0];
+  if (!run) return current.some(r => r.event === "workflow_dispatch") ? "verification only" : "missing schedule";
+  if (!run.receipt || scheduled[1]?.created === run.created) return "unverified";
+  if (run.status !== "completed") return "running";
+  if (run.conclusion !== "success") return run.conclusion === "skipped" ? "skipped" : "unsuccessful";
+  const { id, attempt, sha } = run.receipt;
+  const response = await gh(env, '/repos/' + OWNER + '/nordl-sentinel/actions/runs/' + id + '/attempts/' + attempt + '/jobs?per_page=10', {}, fetcher);
+  if (!response.ok) return "unverified";
+  const { jobs, total_count } = await response.json();
+  if (!Array.isArray(jobs) || jobs.length > 10 || jobs.length !== total_count) return "unverified";
+  const backups = jobs.filter(j => j?.name === "backup");
+  const job = backups[0];
+  if (backups.length !== 1 || job.run_id !== id || job.run_attempt !== attempt || job.head_sha !== sha ||
+      job.head_branch !== "main" || job.status !== "completed") return "unverified";
+  if (job.conclusion === "skipped") return "skipped";
+  const steps = job.steps?.filter(s => s?.name === "Export, restore, archive and verify readback");
+  return job.conclusion === "success" && steps?.length === 1 && steps[0].status === "completed" &&
+    steps[0].conclusion === "success" ? "verified" : "unverified";
 }
 export async function dispatch(env, job, fetcher = fetch) {
   const r = await gh(env, `/repos/${OWNER}/${job.repo}/actions/workflows/${job.workflow}/dispatches`, { method: "POST", body: JSON.stringify({ ref: "main" }) }, fetcher);
@@ -102,9 +137,32 @@ export async function tick(env, now, state, { jobs = JOBS, fetcher = fetch, aler
     const slotIso = slot.toISOString();
     let s = state[k];
     if (!s || s.slot !== slotIso) s = state[k] = { slot: slotIso, done: false, dispatched: null, retried: false, late: false, last: s?.last || null };
-    if (s.done) continue;
+    // Re-evaluate old success flags saved before readback proof was required.
+    const recovery = recoveryJob(job);
+    if (s.done && (!recovery || s.backupEvidence === "verified")) continue;
+    if (recovery) s.done = false;
     const minutes = (now - slot) / 60000;
     if (minutes < GRACE_MIN) continue;
+    if (recovery) {
+      s.backupEvidence = "unverified";
+      try {
+        const runs = await runsSince(env, job, slot, fetcher);
+        const latest = runs[0];
+        s.last = latest ? { status: latest.status, conclusion: latest.conclusion, created: latest.created, event: latest.event } : null;
+        s.backupEvidence = await recoveryEvidence(env, runs, slot, now, fetcher);
+      } catch {
+        // A missing receipt is never proof of a completed backup.
+      }
+      s.done = s.backupEvidence === "verified";
+      if (s.done) s.late = false;
+      actions.push({ job: k, action: s.done ? "ok" : s.backupEvidence === "running" ? "running" : "unverified", detail: s.backupEvidence });
+      if (!s.done && !s.late && minutes >= LATE_MIN) {
+        s.late = true;
+        actions.push({ job: k, action: "late", detail: s.backupEvidence });
+        await alert("Nordl scheduler: " + k + " scheduled backup is unconfirmed (" + s.backupEvidence + ") for " + slotIso);
+      }
+      continue;
+    }
     let runs;
     try { runs = await runsSince(env, job, slot, fetcher); }
     catch (e) { actions.push({ job: k, action: "error", detail: String(e.message || e) }); continue; }
