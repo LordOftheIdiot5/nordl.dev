@@ -87,6 +87,15 @@ try{for(const width of [320,390,768,1440,1920]){
    const page=await browser.newPage({viewport:{width,height:900},colorScheme:"light"});
    await page.route("**/*",route=>route.request().url().startsWith(BASE)?route.continue():route.abort());
    await page.goto(BASE);
+   await page.locator('#hp-globe-frame').evaluate(frame=>{
+     frame.contentDocument.getElementById('openFull').href='/intelligence-map/?company=EQNR.OL';
+   });
+   await page.waitForFunction(()=>document.querySelector('#hp-open-map').getAttribute('href')==='/intelligence-map/?company=EQNR.OL');
+   await page.locator('#hp-globe-frame').evaluate(frame=>{
+     frame.contentDocument.getElementById('openFull').href='https://invalid.example/';
+   });
+   await page.waitForFunction(()=>document.querySelector('#hp-open-map').getAttribute('href')==='/intelligence-map/');
+
    const toggle=page.locator(".hp-mode:visible");
    assert.equal(await page.locator("html").getAttribute("data-theme"),"dark");
    await toggle.click();

@@ -284,3 +284,27 @@
   setInterval(refresh,300000);
   document.addEventListener("visibilitychange",refresh);
 })();
+
+// Carry the globe selection into the homepage action, never an arbitrary URL.
+(function () {
+  const globe = document.getElementById("hp-globe-frame");
+  const link = document.getElementById("hp-open-map");
+  if (!globe || !link) return;
+  let observer;
+  function connect() {
+    observer?.disconnect();
+    link.href = "/intelligence-map/";
+    const control = globe.contentDocument?.getElementById("openFull");
+    if (!control) return;
+    function sync() {
+      const company = new URL(control.href, location.href).searchParams.get("company");
+      link.href = company && company.length <= 180 && !["null","undefined"].includes(company)
+        ? "/intelligence-map/?company=" + encodeURIComponent(company) : "/intelligence-map/";
+    }
+    observer = new MutationObserver(sync);
+    observer.observe(control, {attributes:true, attributeFilter:["href"]});
+    sync();
+  }
+  globe.addEventListener("load", connect);
+  connect();
+})();
