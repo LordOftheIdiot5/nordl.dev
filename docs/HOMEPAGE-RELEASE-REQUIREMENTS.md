@@ -23,7 +23,7 @@ Under the Intelligence map globe, in this order:
 | — | `footer.hp-foot` | Footer |
 
 Also kept: every link, heading and live build slot (`<!--P:name-->`) that these sections had on the pre-globe
-homepage, the site header and both menus (desktop side menu and phone menu), and the hero (title, lede and
+homepage, the site header and both menus (desktop top menu and phone menu), and the hero (title, lede and
 start buttons). Sections may gain content; nothing may be removed.
 
 ## Live tiles (added 13 Dec 2026)
@@ -71,3 +71,11 @@ python scripts/check_homepage_release.py --write-manifest
 - Companies admitted through Stockwatch onboarding reach both at the next deploy (daily 06:45 UTC and on
   every push): `scripts/build_map_registry.py` reads the published registry and writes
   `intelligence-map/registry-live.js`. See `intelligence-map/README.md`.
+
+## BRAND1 and BRAND2
+
+The top navigation and phone menu both include Live and Nordl One alongside
+the five specialist sites. The map shares the first screen with the lead story
+on wide screens and comes before the figures on phones. Preserve all sections,
+source dates, keyboard navigation and the full map link. Dark is the first-visit
+default. Light mode is a visitor choice saved locally when storage is available.

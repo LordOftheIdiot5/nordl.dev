@@ -1,3 +1,43 @@
+// First visit uses dark colours. A visitor's explicit preference stays on this origin.
+(function () {
+  const root = document.documentElement;
+  const switches = document.querySelectorAll(".hp-mode");
+  function display(theme) {
+    root.dataset.theme = theme;
+    const next = theme === "light" ? "Dark" : "Light";
+    switches.forEach(button => {
+      button.hidden = false;
+      button.textContent = next;
+      button.setAttribute("aria-label", "Switch to " + next.toLowerCase() + " mode");
+    });
+  }
+  display(root.dataset.theme === "light" ? "light" : "dark");
+  for (const button of switches) button.addEventListener("click", () => {
+    display(root.dataset.theme === "light" ? "dark" : "light");
+    try { localStorage.setItem("nordl.theme", root.dataset.theme); } catch { /* Session only. */ }
+  });
+
+  // Plain details keep both menus usable with scripts off.
+  const groups = document.querySelectorAll(".hp-side details, .hp-mtop details");
+  function closeOutside(target) {
+    groups.forEach(menu => {
+      if (menu.open && !menu.contains(target)) menu.open = false;
+    });
+  }
+  document.addEventListener("focusin", event => closeOutside(event.target));
+  document.addEventListener("click", event => {
+    closeOutside(event.target);
+    if (event.target.closest("header a")) closeOutside(null);
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    for (const menu of groups) if (menu.open) {
+      menu.open = false;
+      menu.querySelector("summary").focus();
+    }
+  });
+})();
+
 /* Homepage live tiles: the build (scripts/build_home_pulse.py) writes every tile once a day; this keeps the
    Energy tile on the current hour. It reads Nordl Energy's public file (CORS *) and changes nothing if that
    read fails, so the built, dated figure stays. Same rules as the build: one zone, published hours only. */
