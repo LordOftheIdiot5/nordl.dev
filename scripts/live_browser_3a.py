@@ -74,6 +74,10 @@ def test_browser(docs, shots):
             page.goto(ORIGIN+"live/?motion=0&scene=earth"+("&obs=1" if fixed else ""))
             page.wait_for_function("window.NordlLive && Object.keys(NordlLive.meta).length===(document.body.classList.contains('obs')?6:9) && Object.keys(NordlLayers.meta).length===4",timeout=15000)
             assert page.evaluate("Object.values({...NordlLive.meta,...NordlLayers.meta}).every(m=>m.ok)"), page.evaluate("NordlLive.meta")
+            assert page.locator("#issuer-updates").evaluate("el=>el.hidden") == fixed
+            if not fixed:
+                page.wait_for_function("document.querySelector('#issuer-updates p').textContent.includes('unavailable')")
+                assert page.locator("#issuer-updates li").count()==0
             assert page.evaluate("NordlLive.status().every(s=>s.cards.every(id=>document.getElementById(id)))")
             scenes = ["earth","energy","markets","commodities","launches"]
             if not fixed:

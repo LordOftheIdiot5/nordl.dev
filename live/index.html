@@ -7,7 +7,7 @@
 <title>Nordl Live · World news, Earth, energy and space launches</title>
 <meta name="description" content="Watch Nordl Live for international reporting, launch plans and Earth (earthquakes, natural events, space weather, station orbits), energy, markets, commodities and space launches from Nordl's published data, with source, time and freshness on every number.">
 <link rel="stylesheet" href="/kit/v2/nordl-kit.css?v=2.1">
-<link rel="stylesheet" href="live.css?v=4c3a">
+<link rel="stylesheet" href="live.css?v=4c3a-intel1">
 <!--nordl-menu-css--><link rel="stylesheet" href="/kit/v1/site-menu.css?v=m1"><!--/nordl-menu-css--></head>
 <body>
 <script>(function(){var q=new URLSearchParams(location.search);var m=(q.get("obs")==="1"||q.get("layout")==="fixed")?"fixed":"fluid";document.documentElement.dataset.layout=m;document.body.dataset.layout=m;if(q.get("obs")==="1"){document.body.classList.add("obs");if(q.get("production")==="1")document.body.classList.add("production");}})();</script><!--nordl-menu--><details class="nsm-menu nsm-live"><summary>Menu</summary><div class="nsm-panel"><nav class="nsm-nav" aria-label="Nordl menu"><div class="nk-side-group"><p class="nk-side-title">Overview</p><a href="/#today">Today</a><a href="/#leads">Research leads</a><a href="/intelligence/">Daily intelligence</a><a href="/intelligence/archive/">Briefing archive &amp; PDFs</a><a href="/intelligence-map/">Intelligence map</a></div>
@@ -110,6 +110,16 @@
       <div class="card"><h2>Biggest falls</h2><ol class="movers" id="downList"></ol></div>
     </div>
     <p class="src" id="mSrc"></p>
+    <section id="issuer-updates" aria-labelledby="issuer-title" hidden>
+        <div><h2 id="issuer-title">Company activity</h2>
+          <nav aria-label="Company activity" hidden>
+            <button type="button" data-kind="issuer_disclosure" aria-pressed="true">Disclosures</button>
+            <button type="button" data-kind="named_mention" aria-pressed="false">Mentions</button>
+          </nav>
+        </div>
+        <p role="status">Checking Stockwatch…</p>
+        <ul></ul>
+      </section>
   </section>
 
   <section class="scene" id="scene-commodities" aria-label="Energy commodities">
@@ -331,6 +341,6 @@
 <script src="desk-views.js?v=3z"></script>
 <script src="industry.js?v=3w"></script>
 <script src="production.js?v=4b"></script>
-<script src="b01.js?v=4c3b"></script>
+<script src="b01.js?v=4c3b-intel1"></script>
 </body>
 </html>
