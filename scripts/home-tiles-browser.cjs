@@ -10,16 +10,98 @@ const base = (process.argv[2] || "http://127.0.0.1:8767").replace(/\/$/, "");
 const shots = process.argv[3] || "";
 const TILES = ["stocks", "energy", "crypto", "sentinel", "leivro", "map", "trader", "wickerwood"];
 
+function observePage(page, errors) {
+  page.on("pageerror", e=>errors.push(e.stack||e.message));
+  page.on("requestfailed", r=>{
+    if(r.resourceType()==="script"&&r.url().startsWith(base+"/"))
+      errors.push(r.url()+" "+r.failure()?.errorText);
+  });
+}
+
+async function waitForGlobe(page, errors) {
+  // live.js can finish its script queue even after a load error. Verify that
+  // the embedded renderer actually started before navigating away.
+  await page.waitForFunction(()=>document.getElementById("hp-globe-frame")?.contentWindow?.NORDL_MAP_READY);
+  assert.deepEqual(errors, [], "globe startup errors");
+  assert.equal(await page.frameLocator("#hp-globe-frame").locator("#globeOverlay").count(),1);
+}
+
+const external=url=>url.origin!==new URL(base).origin;
+
+// The site may be unbuilt or already populated. Exercise refresh with dated,
+// offline inputs without substituting a fixture for the existing tile checks.
+async function checkPeerMove(browser,width) {
+  const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
+  const errors=[];
+  observePage(page,errors);
+  const now=Date.now(), date=n=>new Date(now-86400000*n).toISOString().slice(0,10);
+  const company=(i,changePct,rvol=1)=>({
+    ticker:"T"+i+".ST",name:"Sample company "+i,currency:"SEK",exchange:"Stockholm",
+    sector:"Pharma & medtech",date:date(0),sessionComplete:true,priceStatus:"reported",thin:false,
+    close:100+changePct,previous:{date:date(1),close:100},changePct,rvol,volume:100*rvol,medianVolume:100
+  });
+  const rows=[company(1,14.17,3.52),company(2,.71),company(3,2),company(4,-1),
+    {...company(5,19,7),thin:true}, {...company(6,22,6),priceStatus:"retained"},
+    {...company(7,25,5),sessionComplete:false},
+    {...company(8,27,4),previous:{date:date(2),close:100}},
+    ...Array.from({length:15},(_,i)=>({...company(i+10,1),exchange:"Oslo"}))];
+  const feed={generated:new Date(now).toISOString(),companies:rows};
+  const serve=r=>r.fulfill({json:feed,headers:{"access-control-allow-origin":"*"}});
+  await page.route(external,r=>{
+    const url=new URL(r.request().url());
+    if(url.href==="https://stocks.nordl.dev/data/signals.json")return serve(r);
+    return r.fulfill({json:{},headers:{"access-control-allow-origin":"*"}});
+  });
+  try {
+    await page.goto(base+"/",{waitUntil:"load"});
+    await waitForGlobe(page,errors);
+    const card=page.locator('.hp-signal[data-topic="stocks"]'),move=card.locator(".hp-move");
+    await move.waitFor({timeout:5000});
+    const text=await move.innerText();
+    for(const line of ["Sample company 1","+14.17%","3 other listings","median +0.71%","+13.46 percentage points","3.52×","T1.ST"])
+      assert.ok(text.includes(line),text);
+    assert.ok(await card.evaluate(c=>c.scrollWidth<=c.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1));
+    assert.ok(await card.evaluate(c=>c.querySelector(".hp-origin").getBoundingClientRect().top>=
+      c.querySelector(".hp-move").getBoundingClientRect().bottom-.5),"source link overlaps the move");
+    if(shots)await card.screenshot({path:shots+"/peer-move-"+width+".png"});
+    const refresh=()=>page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+    for(const invalid of [date(0)+"T00:00:00", date(0)+"T00:01:00+02:00", "invalid"]){
+      feed.generated=invalid;
+      await refresh();
+      await card.locator(".hp-retained").waitFor({timeout:5000});
+      assert.equal(await move.innerText(),text);
+      feed.generated=new Date().toISOString();
+      await refresh();
+      await card.locator(".hp-retained").waitFor({state:"detached",timeout:5000});
+    }
+    // A delayed response must not replace the new comparison.
+    feed.generated=new Date(now-2000).toISOString();
+    rows[0].name="Old observation";
+    await refresh();
+    await card.locator(".hp-retained").waitFor({timeout:5000});
+    assert.equal(await move.innerText(),text);
+    // A fresh reading without adequate peers clears the prior comparison.
+    rows[3].currency=["SEK"];
+    feed.generated=new Date().toISOString();
+    await refresh();
+    await move.waitFor({state:"detached",timeout:5000});
+    assert.equal(await card.locator(".hp-retained").count(),0);
+    assert.equal(await card.locator("b").count(),1);
+    assert.deepEqual(errors,[]);
+  } finally { await page.close(); }
+}
+
 (async () => {
   const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM ? {executablePath: process.env.PLAYWRIGHT_CHROMIUM} : {});
   const report = [];
   const checked = new Map();
   try {
     for (const width of [1440, 390]) {
+      await checkPeerMove(browser,width);
       for (const motion of ["no-preference", "reduce"]) {
         const page = await browser.newPage({viewport: {width, height: 900}, reducedMotion: motion});
         const errors = [], consoleErrors = [], failedLoads = [];
-        page.on("pageerror", e => errors.push(String(e)));
+        observePage(page,errors);
         page.on("console", m => {
           if (m.type() !== "error") return;
           // A failed network read (offline runner, a site down) is reported, not hidden: the tiles must still render.
@@ -31,9 +113,12 @@ const TILES = ["stocks", "energy", "crypto", "sentinel", "leivro", "map", "trade
         const feed={schema:1,generation:1,payloadHash:hash,fromDate:new Date(Date.parse(today)-6*86400000).toISOString().slice(0,10),
           throughDate:today,inputs:{[file]:{status:"available",sha256:hash}},items:[
             {id:"b".repeat(32),companyId:"A",published:today,topic:"Contracts",kind:"issuer_disclosure",file,row:0}]};
+        if(process.env.TILES_SKIP_EXTERNAL==="1")await page.route(external,r=>
+          r.fulfill({json:{},headers:{"access-control-allow-origin":"*"}}));
         await page.route("https://stocks.nordl.dev/data/company-directory-v1.json",r=>r.fulfill({json:directory,headers:{"access-control-allow-origin":"*"}}));
         await page.route("https://stocks.nordl.dev/data/company-intelligence-v1.json",r=>r.fulfill({json:feed,headers:{"access-control-allow-origin":"*"}}));
         await page.goto(base + "/", {waitUntil: "load"});
+        await waitForGlobe(page,errors);
         await page.waitForTimeout(1500);  // let home-pulse.js read Energy's file (or fail) before measuring
 
         // The first screen stays useful if an individual feed is missing or retained.

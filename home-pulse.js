@@ -162,12 +162,54 @@
     const node=document.createElement(name);
     node.className=cls; node.textContent=text; return node;
   };
+  // Match build_home_pulse.peer_move. A comparison is descriptive, not a cause.
+  function peerMove(rows,date,stamp) {
+    const dayMs=86400000, end=Date.parse(date);
+    const age=Math.floor(stamp/dayMs)-end/dayMs;
+    if(age<0||age>7)return;
+    const label=x=>typeof x==="string" && x.trim().length>0;
+    const seen=new Set(), candidates=[], groups=new Map();
+    for(const r of rows){
+      const {ticker,sector,exchange,currency,previous,changePct,volume,medianVolume,rvol}=r;
+      if(!label(ticker)||seen.has(ticker.trim().toUpperCase()))return;
+      seen.add(ticker.trim().toUpperCase());
+      if(r.sessionComplete!==true||r.priceStatus!=="reported"||r.thin!==false||
+         !label(sector)||/^(unknown|original ten|unclassified)$/i.test(sector.trim())||
+         !label(exchange)||/^unknown$/i.test(exchange.trim())||
+         !valid(previous?.date)||previous.date>=date||end-Date.parse(previous.date)>7*dayMs||
+         !positive(previous.close)||("currency" in previous && previous.currency!==currency)||
+         Math.abs(100*(r.close/previous.close-1)-changePct)>.0051)continue;
+      const key=JSON.stringify([exchange,sector,currency,previous.date]);
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(r);
+      if(label(r.name)&&Math.abs(changePct)>=2&&positive(rvol)&&rvol>1&&positive(volume)&&
+         positive(medianVolume)&&Math.abs(volume/medianVolume-rvol)<=.01)candidates.push({r,key});
+    }
+    candidates.sort((a,b)=>b.r.rvol-a.r.rvol||(a.r.ticker<b.r.ticker?-1:1));
+    for(const {r,key} of candidates){
+      const peers=groups.get(key).filter(x=>x!==r).map(x=>x.changePct).sort((a,b)=>a-b);
+      if(peers.length<3)continue;
+      const m=peers.length>>1, mid=peers.length%2?peers[m]:(peers[m-1]+peers[m])/2;
+      const digits=Math.abs(mid*100-Math.round(mid*100))>.0001?3:2;
+      const fmt=n=>(n>=0?"+":"")+n.toFixed(digits);
+      const box=tag("span","","hp-move"),head=tag("span",r.name+" ","hp-move-head");
+      head.append(tag("em",signed(r.changePct)));
+      box.append(head,tag("span",r.exchange+" · "+r.sector),
+        tag("span",peers.length+" other listings · median "+fmt(mid)+"%"),
+        tag("span",fmt(r.changePct-mid)+" percentage points vs median · "+r.rvol.toFixed(2)+"× 20-day median volume"),
+        tag("span",r.ticker+" · "+day(r.previous.date)+" → "+day(date)));
+      return box;
+    }
+  }
   function stocks(d) {
     const stamp=Date.parse(d.generated);
-    if(!Array.isArray(d.companies)||!Number.isFinite(stamp)||stamp>Date.now())return;
-    const rows=d.companies.filter(r=>r && valid(r.date) && r.date<=d.generated.slice(0,10) &&
+    if(!Array.isArray(d.companies)||!Number.isFinite(stamp)||stamp>Date.now()||
+       typeof d.generated!=="string"||!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(d.generated)||
+       new Date(d.generated.slice(0,10)).toISOString().slice(0,10)!==d.generated.slice(0,10))return;
+    const scanDay=new Date(stamp).toISOString().slice(0,10);
+    const rows=d.companies.filter(r=>r && valid(r.date) && r.date<=scanDay &&
       ["reported","retained"].includes(r.priceStatus) && Number.isFinite(r.changePct) &&
-      positive(r.close) && /^[a-zA-Z]{3}$/.test(r.currency) && r.ticker);
+      positive(r.close) && typeof r.currency==="string" && /^[a-zA-Z]{3}$/.test(r.currency) && r.ticker);
     const dates=new Map();
     for(const r of rows) dates.set(r.date,(dates.get(r.date)||0)+1);
     const date=[...dates.keys()].sort().reverse().find(day=>dates.get(day)>=Math.max(20,rows.length*.3));
@@ -185,6 +227,7 @@
     const counts=up+" up · "+down+" down · "+(n-up-down)+" flat"+(saved?" · "+saved+" retained":"");
     const label=day(date)+" · scan "+new Date(stamp).toISOString().slice(11,16)+" UTC, "+day(stamp);
     return {date,stamp,label,points:[down,n-up-down,up],value:signed(avg),note:counts,sample,
+      move:peerMove(group,date,stamp),
       tile:group.filter(r=>Math.abs(r.changePct)>=2).length,unit:"listings moved 2% or more · "+day(date),
       line:"Average "+signed(avg)+" across "+n+" listings. "+counts,src:"Market scan · "+day(stamp)+" "+new Date(stamp).toISOString().slice(11,16)+" UTC",
       metric:up+" ▲ "+down+" ▼",detail:n+" listings · "+day(date)};
@@ -216,7 +259,8 @@
         r.stamp<(saved?.stamp||Number(built?.dataset.stamp)||0))throw Error();
       latest[key]=r;
       slot.replaceChildren(tag("b",r.value),tag("span",r.note,"hp-description"),tag("span",r.label,"hp-asof"));
-      if(r.sample)slot.append(tag("span",r.sample,"hp-description"));
+      if(r.move)slot.append(r.move);
+      else if(r.sample)slot.append(tag("span",r.sample,"hp-description"));
       if(key==="btc")card.querySelector(".hp-origin").href=url;
       const metric=document.querySelector('.hp-platform[data-accent="'+platform+'"] .hp-live');
       if(metric)metric.replaceChildren(tag("b",r.metric),tag("small",r.detail));

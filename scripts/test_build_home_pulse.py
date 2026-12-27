@@ -60,6 +60,67 @@ FIXTURES = {hp.SOURCES["energy"]: json.dumps(ENERGY), hp.SOURCES["signals"]: jso
             hp.SOURCES["registry"]: json.dumps(REGISTRY), hp.SOURCES["trader"]: json.dumps(TRADER)}
 
 
+class PeerMove(unittest.TestCase):
+    def setUp(self):
+        def row(i, pct, rvol=1):
+            return dict(company(i, pct, rvol), close=100+pct, currency="NOK",
+                        previous=dict(close=100, date="2026-12-03"), volume=100*rvol,
+                        medianVolume=100, thin=False, sessionComplete=True)
+        self.rows = [row(0, 7, 3.5), row(1, -3), row(2, 0), row(3, 1)]
+        self.generated = "2026-12-04T20:00:00Z"
+        self.row = row
+
+    def move(self):
+        return hp.peer_move(self.rows, "2026-12-04", self.generated)
+
+    def test_exact_peers_and_volume(self):
+        self.rows += [dict(self.row(5, 15, 5), exchange="London"),
+                      dict(self.row(6, 12, 4), sector="Other")]
+        self.assertEqual(self.move()["ticker"], "T0.OL")
+        self.assertEqual(self.move()["count"], 3)
+        self.assertEqual(self.move()["median"], 0)
+        self.rows.append(self.row(7, 1.01))
+        self.assertEqual(self.move()["median"], .5)
+
+    def test_no_mixed_closes_or_thin_peers(self):
+        for bad in (dict(thin=True), dict(thin=None), dict(sessionComplete=False),
+                    dict(priceStatus="retained"), dict(date="2026-12-03"), dict(close=200),
+                    dict(currency="SEK"), dict(currency=["NOK"]), dict(previous=dict(close=100,date="2026-12-02")),
+                    dict(previous=dict(close=100,date="2026-12-03",currency="USD")),
+                    dict(previous=None), dict(sector="Other"), dict(exchange="London"),
+                    dict(ticker="T0.OL"), dict(changePct=True)):
+            with self.subTest(bad=bad):
+                self.rows[1] = dict(self.row(1, -3), **bad)
+                self.assertIsNone(self.move())
+
+    def test_no_invalid_or_missing_volume(self):
+        for bad in (dict(volume=None),dict(volume=0),dict(medianVolume=0),dict(rvol=None),
+                    dict(rvol=True),dict(rvol=float("nan")),dict(rvol=8),dict(thin=True)):
+            with self.subTest(bad=bad):
+                self.rows[0] = dict(self.row(0, 7, 3.5), **bad)
+                self.assertIsNone(self.move())
+
+    def test_calendar_and_non_sector(self):
+        for stamp in ("invalid", "2026-12-04", "2026-12-03T22:00:00Z", "2026-12-15T12:00:00Z",
+                      "2026-12-04T20:00:00", "2026-12-04T01:00:00+02:00"):
+            self.generated = stamp
+            self.assertIsNone(self.move())
+        self.generated = "2026-12-04T20:00:00Z"
+        for row in self.rows:
+            row["sector"] = "Original ten"
+        self.assertIsNone(self.move())
+
+    def test_built_card_and_fallback(self):
+        self.rows[0].update(name="A & <B>")
+        self.rows.extend(self.row(i, .01) for i in range(10, 26))
+        st = hp.stocks_facts({"companies":self.rows, "generated":self.generated})
+        slot = hp.overview({"stocks": st}, NOW.date())["start-stocks"]
+        for part in ("A &amp; &lt;B&gt;", "+7.00%", "19 other listings", "+0.01%",
+                     "+6.99 percentage points", "3.50× 20-day median volume", "3 Dec 2026 → 4 Dec 2026"):
+            self.assertIn(part, slot)
+        self.assertNotIn("hp-move", hp.overview({"stocks":dict(st, move=None)}, NOW.date())["start-stocks"])
+
+
 class Facts(unittest.TestCase):
     def test_energy(self):
         f = hp.energy_facts(ENERGY)
