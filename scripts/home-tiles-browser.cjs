@@ -25,10 +25,24 @@ const TILES = ["stocks", "energy", "crypto", "sentinel", "leivro", "map", "trade
           // A failed network read (offline runner, a site down) is reported, not hidden: the tiles must still render.
           if (/^Failed to load resource/.test(m.text())) failedLoads.push(m.text()); else consoleErrors.push(m.text());
         });
+        const today=new Date().toISOString().slice(0,10), hash="a".repeat(64);
+        const file="news-store/"+today.slice(0,7)+".json";
+        const directory={schema:1,generation:1,payloadHash:hash,coverage:{total:1},companies:[{id:"A",name:"Example AG"}]};
+        const feed={schema:1,generation:1,payloadHash:hash,fromDate:new Date(Date.parse(today)-6*86400000).toISOString().slice(0,10),
+          throughDate:today,inputs:{[file]:{status:"available",sha256:hash}},items:[
+            {id:"b".repeat(32),companyId:"A",published:today,topic:"Contracts",kind:"issuer_disclosure",file,row:0}]};
+        await page.route("https://stocks.nordl.dev/data/company-directory-v1.json",r=>r.fulfill({json:directory,headers:{"access-control-allow-origin":"*"}}));
+        await page.route("https://stocks.nordl.dev/data/company-intelligence-v1.json",r=>r.fulfill({json:feed,headers:{"access-control-allow-origin":"*"}}));
         await page.goto(base + "/", {waitUntil: "load"});
         await page.waitForTimeout(1500);  // let home-pulse.js read Energy's file (or fail) before measuring
 
         // The first screen stays useful if an individual feed is missing or retained.
+        const area=page.locator("#issuer-updates");
+        await area.getByText("Example AG").waitFor();
+        assert.equal(await area.locator("a").getAttribute("href"),"/intelligence-map/?company=A");
+        await area.getByRole("button",{name:"Mentions"}).click();
+        assert.equal(await area.locator("a").count(),0);
+        await area.getByRole("button",{name:"Disclosures"}).click();
         const signals = page.locator(".hp-signal");
         assert.deepEqual(await signals.evaluateAll(xs=>xs.map(x=>x.dataset.topic)), ["stocks","energy","btc"]);
         for (const card of await signals.all()) {

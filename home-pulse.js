@@ -385,3 +385,86 @@
   globe.addEventListener("load", connect);
   connect();
 })();
+
+(function(){
+  "use strict";
+  const box=document.getElementById("issuer-updates");
+  if(!box)return;
+  const origin="https://stocks.nordl.dev/data/";
+  const status=box.querySelector("p"), list=box.querySelector("ul"), filters=box.querySelector("nav");
+  let current=null, kind="issuer_disclosure", busy=false;
+  function companyUpdates(feed, directory, now=Date.now()) {
+  const validDay=s=>typeof s==="string" && /^\d{4}-\d\d-\d\d$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0,10)===s;
+  const digest=s=>typeof s==="string" && /^[\da-f]{64}$/i.test(s);
+  if (!feed || feed.schema!==1 || directory?.schema!==1 ||
+      !Number.isInteger(feed.generation) || feed.generation!==directory.generation ||
+      !digest(feed.payloadHash) || feed.payloadHash!==directory.payloadHash ||
+      !Array.isArray(directory.companies) || directory.coverage?.total!==directory.companies.length ||
+      !Array.isArray(feed.items) || !validDay(feed.fromDate) || !validDay(feed.throughDate) ||
+      Date.parse(feed.throughDate)-Date.parse(feed.fromDate)!==6*86400000 ||
+      Date.parse(feed.throughDate)>now || now-Date.parse(feed.throughDate)>=2*86400000) return null;
+  const names=new Map();
+  for (const c of directory.companies) {
+    if (!c || typeof c.name!=="string" || !c.name.trim() || typeof c.id!=="string" || !c.id || names.has(c.id)) return null;
+    names.set(c.id,c.name);
+  }
+  const sources=Object.values(feed.inputs||{});
+  if (!sources.some(s=>s?.status==="available" && digest(s.sha256))) return null;
+  const seen=new Set(), rows=[];
+  for(const item of feed.items){
+    if (!item || !/^[a-f0-9]{32}$/.test(item.id) || !names.has(item.companyId) ||
+        !["issuer_disclosure","named_mention"].includes(item.kind) ||
+        Object.keys(item).some(k=>!["id","companyId","kind","topic","file","row","published"].includes(k)) ||
+        typeof item.topic!=="string" || typeof item.published!=="string" ||
+        !validDay(item.published.slice(0,10)) || !/^\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\d(?:\.\d+)?Z)?$/.test(item.published) ||
+        item.published<feed.fromDate || item.published.slice(0,10)>feed.throughDate ||
+        !(Date.parse(item.published)<=now) || !Number.isSafeInteger(item.row) || item.row<0 ||
+        !/^(?:news-(?:store|universe)\/\d{4}-\d\d|unlisted-news-(?:latest|reviewed)-n41)\.json$/.test(item.file) ||
+        feed.inputs[item.file]?.status!=="available" || !digest(feed.inputs[item.file].sha256) || seen.has(item.id)) return null;
+    seen.add(item.id);
+    rows.push({...item,name:names.get(item.companyId)});
+  }
+  rows.sort((a,b)=>Date.parse(b.published)-Date.parse(a.published));
+  return {rows,date:feed.throughDate,partial:feed.truncated===true||sources.some(s=>s?.status!=="available")};
+}
+  function paint(){
+    list.replaceChildren();
+    filters.hidden=!current;
+    if(!current){status.textContent="Company updates unavailable · Check Stockwatch for dated reports.";return}
+    const disclosure=kind==="issuer_disclosure", used=new Set();
+    for(const button of filters.querySelectorAll("button"))button.setAttribute("aria-pressed",String(kind===button.dataset.kind));
+    status.textContent="Seven days through "+current.date+" UTC"+(current.partial?" · Partial coverage":"")+
+      (disclosure?" · Latest per company":" · Mentions alone do not confirm events");
+    for(const row of current.rows){
+      if(row.kind!==kind||used.has(row.companyId))continue;
+      used.add(row.companyId);
+      const li=document.createElement("li"), link=document.createElement("a");
+      link.href="/intelligence-map/?company="+encodeURIComponent(row.companyId);
+      const name=document.createElement("strong"), topic=document.createElement("span"), when=document.createElement("time");
+      name.textContent=row.name;
+      topic.textContent=row.topic==="Other"?(disclosure?"Issuer disclosure":"Named mention"):row.topic;
+      when.dateTime=row.published;
+      when.textContent=new Date(row.published).toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"});
+      link.append(name,topic,when);li.append(link);list.append(li);
+      if(used.size===3)break;
+    }
+    if(!used.size)status.textContent+=" · No matching records";
+  }
+  filters.onclick=e=>{if(e.target.dataset.kind){kind=e.target.dataset.kind;paint()}};
+  async function refresh(){
+    if(busy||document.hidden)return;
+    busy=true;
+    try{
+      const data=await Promise.all(["company-intelligence-v1","company-directory-v1"].map(async file=>{
+        const r=await fetch(origin+file+".json",{cache:"no-cache",credentials:"omit",signal:AbortSignal.timeout(12000)});
+        if(!r.ok)throw Error("Unavailable");
+        return r.json();
+      }));
+      current=companyUpdates(...data);
+    }catch{current=null}
+    finally{busy=false;paint()}
+  }
+  refresh();
+  setInterval(refresh,900000);
+  document.addEventListener("visibilitychange",refresh);
+})();
