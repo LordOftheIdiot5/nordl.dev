@@ -56,7 +56,7 @@ try{for(const width of [320,390,768,1440,1920]){
  assert.match(await page.locator(".hp-project",{hasText:"Trader"}).innerText(),/Paper trading paused/);
  // Section order and in-page anchors.
  const order=await page.evaluate(()=>[...document.querySelectorAll("main>section[id]")].map(e=>e.id));
- assert.deepEqual(order,["today","leads","platforms","datasets","work","research","projects","partnerships","concepts"]);
+ assert.deepEqual(order,["issuer-updates","today","leads","platforms","datasets","work","research","projects","partnerships","concepts"]);
  // Work with Nordl: six offers, each with proof links, a contact button, and a visible top-bar button.
  assert.equal(await page.locator("#work .hp-offer").count(),6);
  assert.equal(await page.locator("#work .hp-offer .hp-proof a").count()>=8,true);
