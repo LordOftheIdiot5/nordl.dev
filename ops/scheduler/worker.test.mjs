@@ -191,3 +191,95 @@ test("a price list is stored when it ends on the day before", async () => {
   await visit(at("2026-12-27T01:35:00Z"), state, { visits: v, fetcher }); assert.equal(state.prices.done, false);
   day = "2026-12-26"; await visit(at("2026-12-27T01:40:00Z"), state, { visits: v, fetcher }); assert.equal(state.prices.done, true);
 });
+
+const recovery = { repo: "nordl-sentinel", workflow: "private-recovery-backup.yml", crons: ["30 3 * * 0"] };
+const due = at("2026-12-20T05:10:00Z");
+const identity = { full_name: "LordOftheIdiot5/nordl-sentinel" };
+const scheduled = { ...run("2026-12-20T04:05:00Z"), id: 401, run_attempt: 2, head_sha: "a".repeat(40),
+  head_branch: "main", repository: identity, head_repository: identity, path: ".github/workflows/private-recovery-backup.yml" };
+const proof = { name: "backup", run_id: scheduled.id, run_attempt: 2, head_sha: scheduled.head_sha,
+  head_branch: "main", status: "completed", conclusion: "success",
+  steps: [{ name: "Export, restore, archive and verify readback", status: "completed", conclusion: "success" }] };
+
+async function inspectBackup(runs, jobs = [proof], state = {}, total = jobs?.length) {
+  const calls = [], alerts = [];
+  const fetcher = async (url, opts) => {
+    calls.push([url, opts.method || "GET"]);
+    if (url.includes("/workflows/")) return runs ? Response.json({ workflow_runs: runs }) : new Response(null, {status: 403});
+    return jobs ? Response.json({ total_count: total, jobs }) : new Response(null, {status: 403});
+  };
+  const { actions } = await tick(env, due, state, { jobs: [recovery], fetcher, alert: msg => alerts.push(msg) });
+  assert.ok(calls.every(([,method]) => method === "GET"));
+  assert.ok(calls.length <= 2);
+  if (calls.length === 2) assert.ok(calls[1][0].endsWith("/nordl-sentinel/actions/runs/401/attempts/2/jobs?per_page=10"));
+  return { slot: state[key(recovery)], calls, alerts, actions };
+}
+
+test("Sentinel accepts a scheduled export with verified readback even after a later dry run", async () => {
+  const state = {};
+  const dry = { ...scheduled, id: 402, created_at: "2026-12-20T04:15:00Z", event: "workflow_dispatch" };
+  const { slot, actions, alerts, calls } = await inspectBackup([dry, scheduled], [proof, {name:"restore-test"}], state);
+  assert.equal(calls.length, 2);
+  assert.equal(slot.done, true);
+  assert.equal(slot.backupEvidence, "verified");
+  assert.equal(actions[0].action, "ok");
+  assert.equal(alerts.length, 0);
+  assert.equal((await inspectBackup([], [], state)).calls.length, 0);
+  assert.ok(!JSON.stringify(state).includes(scheduled.head_sha));
+});
+
+test("Sentinel never dispatches an export or credits dispatches, incomplete, failed or mismatched runs", async () => {
+  for (const [runs, expected] of [
+    [[], "missing schedule"], [null, "unverified"], [[{...scheduled,event:"workflow_dispatch"}], "verification only"],
+    [[{...scheduled,conclusion:"failure"}], "unsuccessful"], [[{...scheduled,conclusion:"skipped"}], "skipped"],
+    [[{...scheduled,status:"in_progress",conclusion:null}], "running"],
+    [[{...scheduled,created_at:"2026-12-19T04:00:00Z"}], "missing schedule"],
+    [[{...scheduled,created_at:"2026-12-21T04:00:00Z"}], "missing schedule"],
+    [[{...scheduled,head_repository:{full_name:"other/repo"}}], "unverified"],
+    [[{...scheduled,path:"other.yml"}], "unverified"], [[{...scheduled,head_branch:"dev"}], "unverified"],
+    [[scheduled, {...scheduled, created_at:"2026-12-20T04:16:00Z", conclusion:"failure"}], "unsuccessful"]
+  ]) {
+    const { slot, calls, alerts } = await inspectBackup(runs);
+    assert.equal(slot.backupEvidence, expected);
+    assert.equal(slot.done, false);
+    assert.equal(calls.length, 1);
+    assert.equal(alerts.length, 1);
+  }
+});
+
+test("Sentinel rejects missing, mismatched and partial job receipts even for green runs", async () => {
+  for (const jobs of [null, [], [proof,proof], ...[{run_id:3}, {run_attempt:1}, {head_sha:"b".repeat(40)}, {head_branch:"dev"},
+    {name:"restore-test"}, {status:"in_progress"}, {steps:[]}, {conclusion:"failure"},
+    {steps:[{...proof.steps[0],conclusion:"skipped"}]}].map(change=>[{...proof,...change}])]) {
+    const { slot, calls } = await inspectBackup([scheduled], jobs);
+    assert.equal(slot.done, false);
+    assert.equal(slot.backupEvidence, "unverified");
+    assert.equal(calls.length, 2);
+  }
+  assert.equal((await inspectBackup([scheduled], [proof], {}, 2)).slot.done, false);
+});
+
+test("Sentinel rechecks legacy success, reports a skipped backup once and clears late on proof", async () => {
+  const state = { [key(recovery)]: { slot:"2026-12-20T03:30:00.000Z", done:true, late:false } };
+  const skipped = [{name:"restore-test",conclusion:"success"}, {...proof, conclusion:"skipped", steps:[]}];
+  const {slot, alerts} = await inspectBackup([scheduled], skipped, state);
+  assert.equal(slot.done,false);
+  assert.equal(slot.backupEvidence,"skipped");
+  assert.equal(slot.late,true);
+  assert.equal(alerts.length,1);
+  assert.equal((await inspectBackup([scheduled],skipped,state)).alerts.length,0);
+  assert.equal((await inspectBackup([scheduled],[proof],state)).slot.done,true);
+  assert.equal(slot.late,false);
+});
+
+test("ordinary Sentinel collectors still show failed retries and a late slot", async () => {
+  const job = {...recovery,workflow:"sanctions-lists.yml"};
+  const fake = github({[key(job)]: [run(scheduled.created_at,"completed","failure")]});
+  const state = {};
+  await tick(env,due,state,{jobs:[job],fetcher:fake.fetcher});
+  await tick(env,due,state,{jobs:[job],fetcher:fake.fetcher});
+  assert.deepEqual(fake.calls,[key(job)]);
+  assert.equal(state[key(job)].done,false);
+  assert.equal(state[key(job)].late,true);
+  assert.equal(state[key(job)].last.conclusion,"failure");
+});

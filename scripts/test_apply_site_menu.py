@@ -22,6 +22,16 @@ class Menu(unittest.TestCase):
         self.assertNotIn("aria-current", self.inner)
         self.assertIn('class="nsm-logo"', self.logo)
 
+    def test_dropdowns_export_as_flat_groups_without_duplicate_map_or_missing_platforms(self):
+        for label in ("Overview", "Platforms", "Data", "About"):
+            self.assertEqual(self.inner.count(f'<p class="nk-side-title">{label}</p>'), 1)
+        self.assertNotIn("<details", self.inner)
+        self.assertNotIn("hp-drop", self.inner)
+        for link in ("/intelligence-map/", "/live/", "https://one.nordl.dev/"):
+            self.assertEqual(self.inner.count(f'href="{link}"'), 1)
+        with self.assertRaises(ValueError):
+            sm.source_menu(HOME.replace('class="hp-drop"', 'class="other"', 1))
+
     def test_ordinary_page_gets_side_and_phone_menu_once_and_is_idempotent(self):
         page = '<!doctype html><html><head><title>x</title></head><body class="p"><main>Hi</main></body></html>'
         out = sm.apply_page(page, "intelligence/index.html", self.logo, self.inner)

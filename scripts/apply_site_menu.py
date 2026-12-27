@@ -42,6 +42,18 @@ def source_menu(home):
     if not nav or not logo:
         raise ValueError("homepage menu not found")
     inner = re.sub(r"<!--P:([a-z-]+)-->.*?<!--/P:\1-->", "", nav.group(1), flags=re.S)
+    # Export expanded groups for the flat site and map menus. Their mobile
+    # panels have their own disclosure control, separate from the homepage.
+    if '<details class="nk-side-group"' in inner:
+        inner = re.sub(r'<details class="nk-side-group" name="nordl-navigation">\s*'
+                       r'<summary class="nk-side-title">([^<]+)</summary>\s*'
+                       r'<div class="hp-drop">(.*?)</div>\s*</details>',
+                       r'<div class="nk-side-group"><p class="nk-side-title">\1</p>\2</div>',
+                       inner, flags=re.S)
+        if '<details class="nk-side-group"' in inner:
+            raise ValueError("unrecognized homepage navigation group")
+        if 'href="/intelligence-map/"' in inner:
+            inner = inner.replace('<a href="#globe-title">Intelligence map</a>', '')
     inner = inner.replace(' aria-current="location"', "")
     inner = re.sub(r'href="#', 'href="/#', inner)
     logo_html = logo.group(0).replace('class="hp-logo"', 'class="nsm-logo"').replace('class="hp-logo-svg"', 'class="nsm-logo-svg"')
