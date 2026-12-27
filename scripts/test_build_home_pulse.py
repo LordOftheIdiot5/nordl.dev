@@ -264,7 +264,7 @@ class Tiles(unittest.TestCase):
         self.assertIn('data-state="live">0.0%</span>', trader)
         self.assertIn("Buy-and-hold basket -7.7% over the same 72 days", trader)
         self.assertIn('data-fresh="old"', trader)
-        self.assertIn('data-state="status">Live</span>', slot(out, "tile-wickerwood"))
+        self.assertIn('data-state="status">Online</span>', slot(out, "tile-wickerwood"))
         self.assertIn("site last changed 4 Oct 2026", slot(out, "tile-wickerwood"))
         self.assertIn('data-state="live">3</span>', slot(out, "tile-sentinel"))
         self.assertIn('data-state="live">10,054</span>', slot(out, "tile-leivro"))
@@ -274,7 +274,9 @@ class Tiles(unittest.TestCase):
         later = hp.dt.datetime(2026, 12, 9, 12, tzinfo=hp.dt.timezone.utc)
         energy = hp.render(facts, later.date(), later)["tile-energy"]
         self.assertIn("NOK/kWh day-ahead mean, 6 Dec 2026", energy)
-        self.assertIn('data-fresh="fresh"', energy)
+        self.assertIn('data-fresh="old"', energy)
+        self.assertIn('Mean 06 Dec',energy)
+        self.assertNotIn('today',energy)
 
     def test_crypto_tile_uses_the_last_30_daily_closes(self):
         days = [{"day": f"2026-12-{d:02d}", "close": 50000 + d * 100} for d in range(1, 6)]
@@ -386,6 +388,54 @@ class Tiles(unittest.TestCase):
         t = hp.render({"sentinel": hp.sentinel_facts(bad)}, hp.dt.date(2026, 12, 13))["tile-sentinel"]
         self.assertNotIn("<script>", t)
 
+
+
+class TrackingTests(unittest.TestCase):
+    def test_partial_research_is_not_a_full_scan(self):
+        registry = dict(total=2, generation=4, hash="proof")
+        index = {"generated":NOW.isoformat(), "companiesWithNews7d":1, "listings":2,
+                 "checked":{"ABC":NOW.isoformat()}, "official":{
+            "generation":4, "payloadHash":"proof", "records":{"a":{"attempted":NOW.isoformat()}, "b":{}}}}
+        self.assertEqual(hp.research_facts(index,registry,NOW)["attempts"],1)
+        self.assertEqual(hp.research_facts(index,registry,NOW)["searches"],1)
+        index["official"]["records"]["b"]={"attempted":NOW.replace(microsecond=8000).isoformat()}
+        self.assertEqual(hp.research_facts(index,registry,NOW.replace(microsecond=9000))["attempts"],2)
+        for bad in [dict(registry,total=3),dict(registry,generation=3),dict(registry,hash="other")]:
+            with self.assertRaises(ValueError):
+                hp.research_facts(index,bad,NOW)
+        index["generated"] = "2099-12-01T04:00:00Z"
+        with self.assertRaises(ValueError):
+            hp.research_facts(index,registry,NOW)
+
+    def test_lists_distinguish_publication_from_check_time(self):
+        lists = [dict(id=k,status="ok",count=2,checkedAt=NOW.isoformat()) for k in ("uk","eu","un","ofac-sdn")]
+        lists[0]["checkedAt"]="2026-12-01T10:00:00Z"
+        data = hp.list_facts(dict(lists=lists),NOW)
+        self.assertTrue(data["checked"].startswith("2026-12-01"))
+        tile = hp.render({"sentinel":dict(hp.sentinel_facts(SENTINEL),lists=data)},now=NOW)["tile-sentinel"]
+        self.assertIn("Lists 01 Dec",tile)
+        self.assertIn('data-fresh="old"',tile)
+        self.assertNotIn(">today<",tile)
+        for change in [dict(status="failed"),dict(checkedAt="2099-12-05T00:00:00Z"),dict(id="uk"),dict(count=0)]:
+            with self.assertRaises(ValueError):
+                hp.list_facts(dict(lists=lists[:-1]+[dict(lists[-1],**change)]),NOW)
+
+    def test_energy_fallback_displays_actual_day(self):
+        facts,_=hp.collect(lambda url: FIXTURES[url],lambda url:SITE_UP)
+        tile=hp.render(facts,now=NOW+hp.dt.timedelta(days=8))["tile-energy"]
+        self.assertIn("Mean 06 Dec",hp.activity_badge("2026-12-06", NOW.date(),"Mean"))
+        self.assertIn("6 Dec 2026",tile)
+        self.assertNotIn("today",tile)
+        self.assertIn('data-fresh="old"',tile)
+
+    def test_scan_time_is_not_the_market_date(self):
+        facts,_=hp.collect(lambda url: FIXTURES[url],lambda url:SITE_UP)
+        facts["stocks"]["updated"]=NOW.isoformat()
+        tile=hp.render(facts,now=NOW)["tile-stocks"]
+        self.assertIn("Scan today",tile)
+        self.assertIn("4 Dec 2026 close",tile)
+        self.assertIn("07:40 UTC",tile)
+        self.assertNotIn('data-fresh="fresh"',hp.freshness("2099-12-01",NOW.date()))
 
 if __name__ == "__main__":
     unittest.main()

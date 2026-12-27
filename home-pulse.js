@@ -101,7 +101,7 @@
     set(".hp-tile-unit", cur + "/kWh at " + hit.day.labels[hit.i] + ", " + day(hit.day.date));
     const previous=at(hourly(z),Date.parse(hit.day.starts[hit.i])-3600e3);
     const prior=previous?"Prev hour "+previous.day.local[previous.i].toFixed(2)+". ":"";
-    set(".hp-tile-line", prior + ZONE + " " + (z.label || "") + ": " + lo.toFixed(2) + "–" + hi.toFixed(2) + " today, cheapest at " +
+    set(".hp-tile-line", prior + ZONE + " " + (z.label || "") + ": " + lo.toFixed(2) + "–" + hi.toFixed(2) + " on " + day(hit.day.date) + ", cheapest at " +
       hit.day.labels[v.indexOf(lo)] + "." + (res && isNum(res.fill) ? " Norway's reservoirs are " + (res.fill * 100).toFixed(1) +
       "% full (NVE week " + data.reservoirs.week + ")." : ""));
     var old = tile.querySelector(".hp-tile-graph");
@@ -109,7 +109,7 @@
     var fresh = tile.querySelector(".hp-tile-fresh");
     if (!fresh) { fresh = document.createElement("span"); fresh.className = "hp-tile-fresh"; tile.querySelector(".hp-tile-name").after(fresh); }
     fresh.innerHTML = '<span class="nk-fresh" data-fresh="fresh"><span class="nk-dot"></span>now</span>';
-    set(".hp-tile-src", "Nord Pool day-ahead via hvakosterstrommen.no · NVE");
+    set(".hp-tile-src", "Nord Pool day-ahead · NO1 · updated "+day(data.generated)+" "+new Date(data.generated).toISOString().slice(11,16)+" UTC");
     tile.setAttribute("data-live", "1");
   }
   async function updateEnergy() {
@@ -120,7 +120,7 @@
       const d=await response.json();
       const z=d.zones?.find(x=>x.zone===ZONE);
       if(!z || !at(hourly(z),Date.now()) || !Number.isFinite(Date.parse(d.generated)) ||
-         Date.parse(d.generated)<Date.parse(data?.generated))throw Error();
+         Date.parse(d.generated)>Date.now() || Date.parse(d.generated)<Date.parse(data?.generated))throw Error();
       data=d;
       shownKey="";
       render();
@@ -164,7 +164,7 @@
   };
   function stocks(d) {
     const stamp=Date.parse(d.generated);
-    if(!Array.isArray(d.companies)||!Number.isFinite(stamp)||stamp>Date.now()+60000)return;
+    if(!Array.isArray(d.companies)||!Number.isFinite(stamp)||stamp>Date.now())return;
     const rows=d.companies.filter(r=>r && valid(r.date) && r.date<=d.generated.slice(0,10) &&
       ["reported","retained"].includes(r.priceStatus) && Number.isFinite(r.changePct) &&
       positive(r.close) && /^[a-zA-Z]{3}$/.test(r.currency) && r.ticker);
@@ -185,8 +185,8 @@
     const counts=up+" up · "+down+" down · "+(n-up-down)+" flat"+(saved?" · "+saved+" retained":"");
     const label=day(date)+" · scan "+new Date(stamp).toISOString().slice(11,16)+" UTC, "+day(stamp);
     return {date,stamp,label,points:[down,n-up-down,up],value:signed(avg),note:counts,sample,
-      tile:group.filter(r=>Math.abs(r.changePct)>=2).length,unit:"listings moved 2% or more",
-      line:"Average "+signed(avg)+" across "+n+" listings. "+counts,src:"Stockwatch · "+label,
+      tile:group.filter(r=>Math.abs(r.changePct)>=2).length,unit:"listings moved 2% or more · "+day(date),
+      line:"Average "+signed(avg)+" across "+n+" listings. "+counts,src:"Market scan · "+day(stamp)+" "+new Date(stamp).toISOString().slice(11,16)+" UTC",
       metric:up+" ▲ "+down+" ▼",detail:n+" listings · "+day(date)};
   }
   function bitcoin(d) {
@@ -199,7 +199,7 @@
     const price=dollars(q.close),label=day(q.day)+" close · UTC";
     const note=prev.length===1?"Prev "+dollars(prev[0].close)+" · "+day(prev[0].day)+" · "+signed(100*(q.close/prev[0].close-1)):"Previous close unavailable";
     return {date:q.day,points:asset.days.filter(ok).slice(-30).map(x=>x.close),stamp:Date.parse(q.asOf),label,value:price,note,tile:price,unit:"Bitcoin · "+label,
-      line:note,src:"Alchemy daily close · Nordl Crypto",metric:price,detail:"Bitcoin · "+label};
+      line:note,src:"Alchemy · closed "+day(q.asOf)+" 00:00 UTC",metric:price,detail:"Bitcoin · "+label};
   }
   async function update(key,url,parse) {
     const card=document.querySelector('.hp-signal[data-topic="'+key+'"]');
@@ -221,18 +221,24 @@
       const metric=document.querySelector('.hp-platform[data-accent="'+platform+'"] .hp-live');
       if(metric)metric.replaceChildren(tag("b",r.metric),tag("small",r.detail));
       if(!tile)return;
+      const existing=tile.querySelector(".hp-news-scan")?.textContent;
       for(const [k,v] of Object.entries({value:r.tile,unit:r.unit,line:r.line,src:r.src})){
         const el=tile.querySelector(".hp-tile-"+k);
         if(el)el.textContent=v;
       }
+      const source=tile.querySelector(".hp-tile-src");
+      if(source && existing)source.prepend(tag("span",existing,"hp-news-scan"));
       let badge=tile.querySelector(".hp-tile-fresh");
       if(!badge){
         badge=tag("span","","hp-tile-fresh");
         tile.querySelector(".hp-tile-name").after(badge);
       }
-      {
-        const mark=tag("span",day(r.date),"nk-fresh");
-        mark.dataset.fresh=Date.now()-Date.parse(r.date)<48*36e5?"fresh":"old";
+      if (key==="stocks") trackingMark(tile,r.stamp,"Scan");
+      else {
+        const current = new Date(r.stamp).toISOString().slice(0,10) === new Date().toISOString().slice(0,10);
+        const mark=tag("span",current?"Latest close":day(r.date),"nk-fresh");
+        mark.dataset.day=new Date(r.stamp).toISOString().slice(0,10);
+        mark.dataset.fresh=current?"fresh":"old";
         mark.prepend(tag("span","","nk-dot"));
         badge.replaceChildren(mark);
       }
@@ -273,14 +279,85 @@
       if(badge){badge.dataset.fresh="old";badge.textContent="Last available";}
     }
   }
+  function trackingMark(tile, stamp, label) {
+    const badge = tile.querySelector(".hp-tile-fresh");
+    if (!badge) return;
+    const iso = new Date(stamp).toISOString().slice(0,10);
+    const current = iso === new Date().toISOString().slice(0,10);
+    const mark = tag("span",label+" "+(current?"today":day(iso).split(" ").slice(0,2).join(" ")),"nk-fresh");
+    mark.dataset.day = iso;
+    mark.dataset.fresh = current ? "fresh" : "old";
+    mark.prepend(tag("span","","nk-dot"));
+    badge.replaceChildren(mark);
+  }
+  async function refreshResearch() {
+    const tile=document.querySelector('[data-tile="map"]');
+    const chart=tile?.querySelector("[data-directory]");
+    if (!chart || tile.querySelector('[data-state="last-good"]')) return;
+    try {
+      const response=await fetch("https://stocks.nordl.dev/data/news-universe/index.json",
+        {cache:"no-cache",signal:AbortSignal.timeout(15000)});
+      if(!response.ok)throw Error();
+      const d=await response.json(), stamp=Date.parse(d.generated), data=d.official;
+      const total=Number(chart.dataset.total);
+      if(!Number.isFinite(stamp)||stamp>Date.now()||stamp<Number(chart.dataset.reading)||
+        !data?.payloadHash||data.payloadHash!==chart.dataset.directory||
+        data.generation!==Number(chart.dataset.generation)||!data.records||Array.isArray(data.records)||
+        Object.keys(data.records).length!==total||!Number.isInteger(d.companiesWithNews7d)||
+        d.companiesWithNews7d<0||d.companiesWithNews7d>total)throw Error();
+      const iso = new Date(stamp).toISOString();
+      if (!Number.isInteger(d.listings)||!d.checked||Array.isArray(d.checked)||
+          typeof d.checked!=="object"||Object.keys(d.checked).length>d.listings||d.companiesWithNews7d>d.listings)throw Error();
+      const searches=Object.values(d.checked).filter(raw=>{
+        const t=Date.parse(raw);
+        if(!Number.isFinite(t)||t>Date.now()||Math.floor(t/1000)>Math.floor(stamp/1000))throw Error();
+        return new Date(t).toISOString().slice(0,10)===iso.slice(0,10);
+      }).length;
+      let count=0;
+      for(const row of Object.values(data.records)){
+        if(!row.attempted)continue;
+        const t=Date.parse(row.attempted);
+        if(!Number.isFinite(t)||t>Date.now()||Math.floor(t/1000)>Math.floor(stamp/1000))throw Error();
+        if(new Date(t).toISOString().slice(0,10)===iso.slice(0,10))count++;
+      }
+      const market=document.querySelector('[data-tile="stocks"] .hp-tile-src');
+      if(market && !market.closest(".hp-tile").querySelector('[data-state="last-good"]')){
+        const label=searches+" listings checked for news · "+day(stamp);
+        market.querySelector(".hp-news-scan")?.remove();
+        market.prepend(tag("span",label,"hp-news-scan"));
+      }
+      chart.dataset.reading=stamp;
+      trackingMark(tile,stamp,"Index");
+      tile.querySelector(".hp-tile-line").textContent="Research attempted for "+count+" companies on "+day(stamp)+". "+
+        d.companiesWithNews7d+" tickers with news references in 7 days.";
+      tile.querySelector(".hp-tile-src").textContent="News index · "+day(stamp)+" "+iso.slice(11,16)+" UTC";
+    } catch {
+      const mark=tile.querySelector(".nk-fresh");
+      if(mark){mark.dataset.fresh="old";mark.textContent="Last index";}
+    }
+  }
+  function ageLabels(){
+    const today = new Date().toISOString().slice(0,10);
+    document.querySelectorAll(".nk-fresh[data-day]").forEach(mark=>{
+      if(mark.dataset.day<today && mark.dataset.fresh==="fresh" && /today|latest close/i.test(mark.textContent)){
+        mark.dataset.fresh="old";
+        mark.textContent=mark.textContent.replace(/today/i,day(mark.dataset.day)).replace(/latest close/i,"Last close");
+      }
+    });
+  }
   function refresh(){
     if(document.hidden)return;
+    ageLabels();
     update("stocks","https://stocks.nordl.dev/data/signals.json",stocks);
     // The archive allows the public Nordl origins only. Previews use the built daily figure.
     if(["https://nordl.dev","https://www.nordl.dev"].includes(location.origin))
       update("btc","https://crypto.nordl.dev/api/daily-prices",bitcoin);
   }
+  ageLabels();
   refresh();
+  if(!document.hidden)refreshResearch();
+  setInterval(()=>{if(!document.hidden)refreshResearch();},900000);
+  setInterval(ageLabels,60000);
   setInterval(refresh,300000);
   document.addEventListener("visibilitychange",refresh);
 })();

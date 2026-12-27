@@ -31,6 +31,8 @@ SOURCES = {
     "sentinel": "https://sentinel.nordl.dev/data.json",
     "leivro": "https://leivro.com/data-health.json",
     "registry": "https://stocks.nordl.dev/data/onboarding-registry.json",
+    "research": "https://stocks.nordl.dev/data/news-universe/index.json",
+    "lists": "https://sentinel.nordl.dev/sanctions-lists.json",
     "trader": "https://trader.nordl.dev/data/state.json",
     "wickerwood": "https://loti.nordl.dev/",
 }
@@ -311,7 +313,57 @@ def registry_facts(data):
             or not counts["listed"] or not counts["unlisted"]
             or counts["total"] != counts["listed"] + counts["unlisted"]):
         raise ValueError("invalid company coverage")
-    return {"total": counts["total"], "metric": "companies-v1"}
+    return {"total": counts["total"], "metric": "companies-v1", "generation": data["generation"],
+            "hash": data.get("payloadHash"), "listed": counts["listed"], "unlisted": counts["unlisted"]}
+
+
+def utc_stamp(raw, now):
+    if not isinstance(raw, str) or "T" not in raw:
+        raise ValueError("missing timestamp")
+    parsed = dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    if not parsed.tzinfo or parsed > now:
+        raise ValueError("unverified timestamp")
+    return parsed.astimezone(dt.timezone.utc)
+
+
+def research_facts(index, registry, now):
+    official = index["official"]
+    stamp = utc_stamp(index["generated"], now)
+    rows = official["records"]
+    if (not isinstance(registry.get("hash"), str) or not registry["hash"] or registry["hash"] != official["payloadHash"]
+            or registry["generation"] != official["generation"] or not isinstance(rows, dict)
+            or len(rows) != registry["total"]):
+        raise ValueError("different directories")
+    # The index truncates generated to seconds but retains attempt microseconds.
+    end = min(now, stamp.replace(microsecond=999999))
+    attempts = [utc_stamp(row["attempted"], end) for row in rows.values() if row.get("attempted")]
+    news = index["companiesWithNews7d"]
+    checked = index["checked"]
+    if (type(index["listings"]) is not int or not isinstance(checked, dict)
+            or len(checked) > index["listings"] or type(news) is not int or not 0 <= news <= index["listings"]):
+        raise ValueError("invalid news count")
+    searches = sum(utc_stamp(value, end).date() == stamp.date() for value in checked.values())
+    return {"stamp": stamp.isoformat(), "news": news, "searches": searches,
+            "attempts": sum(t.date() == stamp.date() for t in attempts)}
+
+
+def list_facts(data, now):
+    rows = data["lists"]
+    if (len(rows) != 4 or {r["id"] for r in rows} != {"ofac-sdn", "eu", "uk", "un"}
+            or any(r["status"] != "ok" or type(r["count"]) is not int or r["count"] < 1 for r in rows)):
+        raise ValueError("incomplete list checks")
+    checked = min(utc_stamp(row["checkedAt"], now) for row in rows)
+    return {"checked": checked.isoformat(), "counts": [row["count"] for row in rows]}
+
+
+def activity_badge(iso, today, label):
+    date = dt.date.fromisoformat(iso[:10])
+    if date > today:
+        return '<span class="nk-fresh" data-fresh="old">Date unverified</span>'
+    state = "fresh" if date == today and label != "Mean" else "old"
+    caption = label + " " + ("today" if state == "fresh" else date.strftime("%d %b"))
+    return (f'<span class="nk-fresh" data-fresh="{state}" data-day="{date.isoformat()}">'
+            f'<span class="nk-dot"></span>{e(caption)}</span>')
 
 
 def trader_facts(data):
@@ -366,11 +418,17 @@ def freshness(iso, today, archive=False, daily_close=False):
         return '<span class="nk-fresh" data-fresh="archive"><span class="nk-dot"></span>archive</span>'
     d = dt.date.fromisoformat(str(iso)[:10])
     age = (today - d).days
+    if age < 0:
+        return '<span class="nk-fresh" data-fresh="old">Date unverified</span>'
     state = "fresh" if age <= 3 else "old"
     label = "today" if age <= 0 else f"{d.day} {d.strftime('%b')}"
+    if daily_close and age > 1:
+        state = "old"
     if daily_close and 0 <= age <= 1:
         label = "latest close"
-    return f'<span class="nk-fresh" data-fresh="{state}"><span class="nk-dot"></span>{e(label)}</span>'
+    expires = d + dt.timedelta(days=1 if daily_close else 0)
+    return (f'<span class="nk-fresh" data-fresh="{state}" data-day="{expires.isoformat()}">'
+            f'<span class="nk-dot"></span>{e(label)}</span>')
 
 
 def arrow(x):
@@ -549,7 +607,10 @@ def render(f, today=None, now=None):
 
     if st:
         s["plat-stocks"] = metric(f'{st["up"]} ▲ {st["down"]} ▼', f'{st["n"]} listings · {st["label"]}')
-        s["fresh-stocks"] = freshness(st["date"], today)
+        try:
+            s["fresh-stocks"] = activity_badge(utc_stamp(st["updated"], now).isoformat(), today, "Scan")
+        except ValueError:
+            s["fresh-stocks"] = freshness(st["date"], today)
     if en and len(en.get("all", {})) >= 5:
         s["map"] = map_html(en)
     if en:
@@ -561,7 +622,8 @@ def render(f, today=None, now=None):
         s["fresh-leivro"] = freshness(le["date"], today)
     if se:
         s["plat-sentinel"] = metric(f'{se["n"]} cases', f'latest {day(se["latest"]["date"])} · {se["enf"]} enforcement records')
-        s["fresh-sentinel"] = freshness(se["latest"]["date"], today, archive=True)
+        s["fresh-sentinel"] = (activity_badge(se["lists"]["checked"], today, "Lists")
+                               if se.get("lists") else freshness(se["latest"]["date"], today, archive=True))
     if bt:
         s["plat-crypto"] = metric(f'${bt["close"]:,.0f}', f'Bitcoin · {day(bt["date"])} close · {bt["yoy"]:+.0f}% in a year')
         s["fresh-crypto"] = freshness(bt["date"], today, daily_close=True)
@@ -703,8 +765,10 @@ def energy_tile(en, now, today):
     res = en.get("res_national")
     tail = (f" Norway's reservoirs are {num(res['fill']) * 100:.1f}% full (NVE week {en['res_week']})."
             if res and "fill" in res else "")
-    line = f"{h['zone']} {h['label']}: {min(vals):.2f}–{max(vals):.2f} today, cheapest at {cheap}.{tail}"
-    return tile(freshness(d["date"], today), value, unit,
+    line = f"{h['zone']} {h['label']}: {min(vals):.2f}–{max(vals):.2f} on {day(d['date'])}, cheapest at {cheap}.{tail}"
+    badge = (freshness(d["date"], today) if i is not None
+             else activity_badge(d["date"], today, "Mean"))
+    return tile(badge, value, unit,
                 g_line(vals, f"Hourly day-ahead price in {h['zone']}, {day(d['date'])}", i),
                 line, "Nord Pool day-ahead via hvakosterstrommen.no · NVE")
 
@@ -716,11 +780,18 @@ def render_tiles(f, today, now):
     st, en, bt, se, le, rg, tr, ww = (f.get(k) for k in ("stocks", "energy", "btc", "sentinel", "leivro",
                                                           "registry", "trader", "wickerwood"))
     if st:
-        out["stocks"] = tile(freshness(st["date"], today), fmt_int(st["big"]), "listings moved 2% or more",
+        try:
+            scan = utc_stamp(st["updated"], now)
+            badge = activity_badge(scan.isoformat(), today, "Scan")
+            scan_text = "Scan " + day(scan.isoformat()) + scan.strftime(" · %H:%M UTC")
+        except ValueError:
+            badge = freshness(st["date"], today)
+            scan_text = "Scan time unavailable"
+        out["stocks"] = tile(badge, fmt_int(st["big"]), "listings moved 2% or more",
                              g_venues(st["venues"]),
                              f"Average move {st['avg']:+.2f}% across {st['n']} listings at the {st['label']}: "
                              f"{st['up']} up, {st['down']} down.",
-                             f"Stockwatch hourly scan · {st['label']}")
+                             scan_text)
     if en and en.get("hourly"):
         out["energy"] = energy_tile(en, now, today)
     if bt and len(bt.get("month") or []) >= 5:
@@ -740,13 +811,20 @@ def render_tiles(f, today, now):
                                       hot=len(span) - 1),
                                f"Latest: {se['latest']['name']}, {day(se['latest']['date'])}.",
                                "Official announcements · Nordl Sentinel archive")
+        if se.get("lists"):
+            meta = se["lists"]
+            when = meta["checked"]
+            out["sentinel"] = tile(activity_badge(when, today, "Lists"), "4", "sanctions lists monitored",
+                                   g_bars(meta["counts"], "Records per list, including overlapping entries"),
+                                   f"{se['n']} enforcement cases in the archive. Latest case {day(se['latest']['date'])}.",
+                                   f"Oldest list check · {day(when)} · {when[11:16]} UTC")
     if le:
         top = le["top"]
-        out["leivro"] = tile(freshness(le["date"], today), fmt_int(le["total"]), "source records checked",
+        out["leivro"] = tile(activity_badge(le["date"], today, "Report"), fmt_int(le["total"]), "records in the catalogue",
                              g_bars([s["records"] for s in top], "Records in the largest sources: " + "; ".join(
                                  f"{s['title']} {s['records']}" for s in top), hot=0),
                              f"{le['fresh']} of {le['sources']} sources fresh or reviewed; largest: "
-                             f"{top[0]['title'].split(' — ')[0]}.", f"Leivro data health · {day(le['date'])}")
+                             f"{top[0]['title'].split(' — ')[0]}.", f"Coverage report · {day(le['date'])} {le['date'][11:16]} UTC")
     if rg:
         # The registry has a reconciled count but no time series or source timestamp.
         # Label the observation date, not an invented source publication date.
@@ -757,6 +835,21 @@ def render_tiles(f, today, now):
         out["map"] = tile(marker, fmt_int(rg["total"]), "Listed and unlisted companies worldwide",
                           '<span class="hp-tile-graph is-empty" aria-hidden="true"></span>',
                           "Explore the intelligence map →", "Source · Stockwatch company directory")
+        if rg.get("research"):
+            stats = rg["research"]
+            stamp = stats["stamp"]
+            if "stocks" in out and "stocks" not in last_good and "registry" not in last_good:
+                search_text = f"{stats['searches']} listings checked for news · {day(stamp)}"
+                out["stocks"] = out["stocks"].replace('<span class="hp-tile-src">',
+                    '<span class="hp-tile-src"><span class="hp-news-scan">' + e(search_text) + '</span>', 1)
+            out["map"] = tile(activity_badge(stamp, today, "Index"), fmt_int(rg["total"]),
+                              f"{rg['listed']} listed · {rg['unlisted']} unlisted",
+                              g_bars([rg["listed"], rg["unlisted"]], "Listed and unlisted company counts").replace(
+                                  '<span ', f'<span data-directory="{e(rg["hash"])}" data-total="{rg["total"]}" '
+                                  f'data-generation="{rg["generation"]}" data-reading="{int(dt.datetime.fromisoformat(stamp).timestamp()*1000)}" ', 1),
+                              f"Research attempted for {stats['attempts']} companies on {day(stamp)}. "
+                              f"{stats['news']} tickers with news references in 7 days.",
+                              f"News index · {day(stamp)} {stamp[11:16]} UTC")
     if tr:
         out["trader"] = tile(freshness(tr["date"], today), _pct(tr["strategy"]), "paper strategy return",
                              g_bars([tr["strategy"], tr["basket"]], f"Strategy {_pct(tr['strategy'])}, "
@@ -766,7 +859,7 @@ def render_tiles(f, today, now):
                              f"Trader published state · {day(tr['date'])}")
     if ww:
         when = ww["changed"] or today.isoformat()
-        out["wickerwood"] = tile(freshness(when, today), "Live", "site up when this page was built",
+        out["wickerwood"] = tile(freshness(when, today), "Online", "at the last site check",
                                  '<span class="hp-tile-graph is-empty" aria-hidden="true"></span>',
                                  "Folk-horror village defence game by Loti Studios"
                                  + (f"; site last changed {day(ww['changed'])}." if ww["changed"] else "."),
@@ -774,6 +867,9 @@ def render_tiles(f, today, now):
     for key, lg in last_good.items():  # honest last-good: the tile says the figure is from an earlier read
         k = FACT_TILE.get(key)
         if out.get(k):
+            out[k] = re.sub(r'<span class="hp-tile-fresh">.*?(?=<span class="hp-tile-value")',
+                            '<span class="hp-tile-fresh"><span class="nk-fresh" data-fresh="old">Last good</span></span>',
+                            out[k], count=1)
             out[k] = out[k].replace('<span class="hp-tile-line">', '<span class="hp-tile-line">'
                                     f'Last good read {e(day(lg["read_at"]))}; the source could not be read at this '
                                     'build. ', 1).replace('data-state="live"', 'data-state="last-good"', 1)
@@ -872,6 +968,17 @@ def collect(getter=fetch, checker=None):
         facts["wickerwood"] = site_facts(checker(SOURCES["wickerwood"]))
     except Exception as ex:
         errors["wickerwood"] = type(ex).__name__
+    # Optional public metadata must never suppress a valid underlying figure.
+    now = dt.datetime.now(dt.timezone.utc)
+    for key, source in [("registry", "research"), ("sentinel", "lists")]:
+        if key not in facts:
+            continue
+        try:
+            raw = json.loads(getter(SOURCES[source]))
+            facts[key][source] = (research_facts(raw, facts[key], now) if key == "registry"
+                                  else list_facts(raw, now))
+        except (ValueError, KeyError, TypeError, OSError, AttributeError, OverflowError):
+            continue
     return facts, errors
 
 
