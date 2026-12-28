@@ -4,6 +4,13 @@
  "archive": "https://nordl.dev/intelligence/archive/",
  "daily": [
   {
+   "edition": "2026-12-28",
+   "kind": "daily",
+   "date": "2026-12-28",
+   "html": "https://nordl.dev/intelligence/archive/2026-12-28/",
+   "pdf": "https://nordl.dev/intelligence/archive/2026-12-28/briefing.pdf"
+  },
+  {
    "edition": "2026-12-27",
    "kind": "daily",
    "date": "2026-12-27",
@@ -159,6 +166,14 @@
   }
  ],
  "weekly": [
+  {
+   "edition": "week-2026-12-21",
+   "kind": "weekly",
+   "date": "2026-12-21",
+   "html": "https://nordl.dev/intelligence/archive/week-2026-12-21/",
+   "pdf": "https://nordl.dev/intelligence/archive/week-2026-12-21/briefing.pdf",
+   "weekEnd": "2026-12-27"
+  },
   {
    "edition": "week-2026-12-14",
    "kind": "weekly",
