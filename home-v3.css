@@ -301,6 +301,13 @@ body.hp{--nk-ground:#081320;--nk-accent:#5fe0bf;--nk-side:#0c1a29}
 .hp-signal small{display:flex;flex-direction:column;gap:3px;font-size:14px;line-height:1.4;color:var(--nk-body)}
 .hp-signal b{margin-top:5px;color:var(--c);font:600 clamp(19px,1.7vw,28px)/1.35 var(--nk-head);font-variant-numeric:tabular-nums;letter-spacing:-.035em}
 .hp-asof,.hp-retained{font-size:13px;color:var(--nk-muted)}
+.hp-move{display:grid;gap:3px;min-width:0;margin:6px 0 2px;padding-top:8px;border-top:1px solid var(--nk-line);font-size:13px;line-height:1.35;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.hp-move-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 6px;font:600 15px/1.3 var(--nk-head);color:var(--nk-text)}
+.hp-move-head em{font-style:normal;color:var(--c);white-space:nowrap}
+.hp-move>span:last-child{font-size:12px;color:var(--nk-muted)}
+/* Stock details can wrap beyond the original two-line mobile summary. */
+.hp-signal[data-topic=stocks]>.hp-origin{position:static}
+.hp-signal[data-topic=stocks] .hp-asof{min-height:0;max-width:none}
 .hp-retained{color:var(--nk-old)}
 .hp-signal .hp-tile-graph{height:40px;margin:9px 0 2px}
 .hp-signal .hp-tile-pulse{display:none}

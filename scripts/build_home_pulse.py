@@ -16,6 +16,8 @@ import html
 import io
 import json
 import re
+import math
+import statistics
 import sys
 import time
 import urllib.error
@@ -207,6 +209,78 @@ def session_label(session, generated):
     return f"{day(session)} close"
 
 
+def peer_move(rows, session, generated):
+    """Match the two closes, not just the end date. Count listings, not issuers."""
+    def finite(x):
+        return type(x) in (int, float) and math.isfinite(x)
+
+    def label(x):
+        return isinstance(x, str) and bool(x.strip())
+
+    if not isinstance(generated, str) or not re.fullmatch(
+            r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:[0-5]\d)", generated):
+        return None
+    try:
+        end = dt.date.fromisoformat(session)
+        scan = utc_stamp(generated, dt.datetime.now(dt.timezone.utc))
+    except (ValueError, TypeError, OverflowError):
+        return None
+    if end.isoformat() != session or not 0 <= (scan.date() - end).days <= 7:
+        return None
+
+    groups = collections.defaultdict(list)
+    candidates, seen = [], set()
+    for r in rows:
+        ticker, sector, venue = r.get("ticker"), r.get("sector"), r.get("exchange")
+        if not label(ticker) or ticker.strip().upper() in seen:
+            return None
+        seen.add(ticker.strip().upper())
+        curr = r.get("currency")
+        prior = r.get("previous")
+        if (r.get("sessionComplete") is not True or r.get("priceStatus") != "reported"
+                or r.get("thin") is not False or r.get("date") != session
+                or not label(sector) or sector.strip().lower() in {"unknown", "original ten", "unclassified"}
+                or not label(venue) or venue.strip().lower() == "unknown"
+                or not label(curr) or not re.fullmatch("[a-zA-Z]{3}", curr)
+                or not isinstance(prior, dict) or prior.get("currency", curr) != curr
+                or not finite(r.get("changePct")) or not all(finite(v) and v > 0 for v in
+                                                            (prior.get("close"), r.get("close")))):
+            continue
+        try:
+            start = dt.date.fromisoformat(prior.get("date"))
+        except (ValueError, TypeError):
+            continue
+        if (start.isoformat() != prior["date"] or not 1 <= (end-start).days <= 7 or
+                abs(100 * (r["close"] / prior["close"] - 1) - r["changePct"]) > .0051):
+            continue
+        key = (venue, sector, curr, prior["date"])
+        groups[key].append(r)
+        if (label(r.get("name")) and abs(r["changePct"]) >= 2 and
+                all(finite(r.get(field)) and r[field] > 0 for field in ("volume", "medianVolume", "rvol"))
+                and r["rvol"] > 1 and abs(r["volume"]/r["medianVolume"] - r["rvol"]) <= .01):
+            candidates.append((r, key))
+
+    for r, key in sorted(candidates, key=lambda pair: (-pair[0]["rvol"], pair[0]["ticker"])):
+        peers = [x["changePct"] for x in groups[key] if x is not r]
+        if len(peers) >= 3:
+            return dict(name=r["name"], ticker=r["ticker"], sector=r["sector"], venue=r["exchange"],
+                        change=r["changePct"], volume=r["rvol"], start=key[-1],
+                        count=len(peers), median=statistics.median(peers))
+
+
+def move_card(move, date):
+    median = move["median"]
+    # Preserve half-basis-point medians from even samples.
+    digits = 3 if abs(median * 100 - round(median * 100)) > .0001 else 2
+    return (f'<span class="hp-move"><span class="hp-move-head">{e(move["name"])} '
+            f'<em>{move["change"]:+.2f}%</em></span>'
+            f'<span>{e(move["venue"])} · {e(move["sector"])}</span>'
+            f'<span>{move["count"]} other listings · median {median:+.{digits}f}%</span>'
+            f'<span>{move["change"]-median:+.{digits}f} percentage points vs median · '
+            f'{move["volume"]:.2f}× 20-day median volume</span>'
+            f'<span>{e(move["ticker"])} · {day(move["start"])} → {day(date)}</span></span>')
+
+
 def stocks_facts(data):
     reported = [c for c in data["companies"]
                 if c.get("priceStatus") in ("reported", "retained") and c.get("date")
@@ -219,7 +293,9 @@ def stocks_facts(data):
     down = sum(1 for c in rows if c["changePct"] < 0)
     flat = len(rows) - up - down
     movers = [c for c in rows if isinstance(c.get("rvol"), (int, float)) and abs(c["changePct"]) >= 2]
-    vol = max(movers, key=lambda c: c["rvol"]) if movers else None
+    move = peer_move(rows, cmp_date, data.get("generated"))
+    vol = (next(c for c in rows if c["ticker"] == move["ticker"]) if move else
+           max(movers, key=lambda c: c["rvol"], default=None))
     sectors = {}
     for c in rows:
         sectors.setdefault(c.get("sector") or "Unclassified", []).append(c["changePct"])
@@ -232,7 +308,7 @@ def stocks_facts(data):
     for c in rows:
         venues.setdefault(c.get("exchange") or "Unknown", []).append(c["changePct"])
     retained = sum(c.get("priceStatus") == "retained" for c in rows)
-    return {"retained": retained, "date": cmp_date, "updated": data.get("generated") or cmp_date, "n": len(rows), "up": up,
+    return {"move": move, "retained": retained, "date": cmp_date, "updated": data.get("generated") or cmp_date, "n": len(rows), "up": up,
             "label": session_label(cmp_date, data.get("generated")),
             "down": down, "flat": flat, "vol": vol, "best": best, "worst": worst,
             "big": sum(1 for c in rows if abs(c["changePct"]) >= 2),
@@ -465,7 +541,9 @@ def overview(f, today):
         if st.get("retained"):
             note += f' · {st["retained"]} retained'
         chart = ""
-        if st.get("best") and st.get("worst") and st["best"][0] != st["worst"][0]:
+        if st.get("move"):
+            chart = move_card(st["move"], st["date"])
+        elif st.get("best") and st.get("worst") and st["best"][0] != st["worst"][0]:
             chart = '<span class="hp-range">' + "".join(
                 f'<span>{e(name)} <em>{change:+.2f}%</em></span>'
                 for name, change in (st["best"], st["worst"])) + "</span>"
