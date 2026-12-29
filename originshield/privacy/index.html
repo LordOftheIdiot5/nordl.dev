@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OriginShield privacy policy | Nordl</title>
+<meta name="description" content="How the OriginShield managed extension for Microsoft Edge checks pages locally, uses settings and handles reports.">
+<meta name="referrer" content="no-referrer">
+<link rel="canonical" href="https://nordl.dev/originshield/privacy/">
+<link rel="stylesheet" href="/originshield/site.css">
+</head>
+<body>
+<div class="os">
+<nav aria-label="OriginShield">
+<a href="/originshield/"><svg viewBox="0 0 32 36" aria-hidden="true" fill="none" stroke="#73ead1" stroke-width="3"><path d="M16 2 29 7v9q0 11-13 18Q3 27 3 16V7Z"/><path d="m9 17 5 5 9-11"/></svg>OriginShield</a>
+<a href="/originshield/privacy/" aria-current="page">Privacy</a>
+<a href="/originshield/support/">Support</a>
+</nav>
+<main>
+<p class="tag">Microsoft Edge · Managed Pilot · 0.14.4</p>
+<h1>OriginShield privacy policy</h1>
+<p class="intro">OriginShield checks for phishing in your browser. The extension runs these checks on your device. It does not send Nordl a browsing log, page contents, passwords or QR images.</p>
+<p class="date">Effective 29 December 2026 · Published by Nordl</p>
+<article>
+<h2>What the extension checks</h2>
+<p>To warn about deceptive sign-ins and unexpected requests, OriginShield examines information on HTTP and HTTPS pages, including embedded frames. This can include personal information displayed on a page.</p>
+<ul>
+<li><strong>Navigation.</strong> It checks page addresses, parent frame origins, links, download names and redirects. A redirect record in memory includes the destination origin, a request identifier, a count and a risk indicator. It is valid for 30 seconds. The extension clears records as navigation continues or tabs close. It does not build a permanent history of visited pages.</li>
+<li><strong>Page content.</strong> It checks titles, selected headings, buttons, labels, alerts, link text, form destinations and the types of fields on a page. It looks for signs that someone may be asking you to sign in or share a code.</li>
+<li><strong>Interactions.</strong> It detects events such as clicks, focus changes, typing, pasting and form submission so it can interrupt risky actions. These checks do not record keystrokes, read clipboard contents or extract the values you type into website password or verification fields.</li>
+</ul>
+<h2>Company settings and local storage</h2>
+<p>Your administrator supplies approved sign-in addresses and a callback directory, which may contain names and phone numbers, through Microsoft Edge policy. OriginShield reads these settings to check destinations and show contacts. Your administrator controls how long the policy remains in place.</p>
+<p>The extension can use local profile storage for signed threat lists, their issue times and identifiers with expiry times for previously viewed pilot requests. These records help reject outdated lists and repeated requests. Expired request identifiers are cleared during subsequent successful checks and may remain until then. This version has no active signing key for accepting new pilot tickets or lists.</p>
+<h2>Images and requests you choose to check</h2>
+<p>If you choose a QR image or paste a ticket into OriginShield, the extension processes it locally. It may read a destination address or request details such as issuer, recipient, reference and expiry. It does not automatically visit a QR destination or save a copy of the image or raw ticket. Close the popup to dismiss the result. Never paste passwords or authentication codes.</p>
+<h2>When information leaves your device</h2>
+<p>The extension has no advertising or analytics service. It does not sell information, share inspection results with third parties, use them for lending decisions or use them for unrelated purposes.</p>
+<p>Choosing employee setup or reporting opens a fixed Nordl One page in a new tab. The extension does not attach the page you were viewing or its contents. Nordl One receives the normal web request, including your IP address and any applicable session cookies. Signing in or submitting a report there is a separate action. A submitted report can identify your account and the category you selected to authorized company responders. Ask your organization about access to and retention of those records.</p>
+<p>These public information pages are hosted on GitHub Pages. GitHub logs visitor IP addresses for security. See the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub privacy statement</a>. If you email us, your email provider and our mail services process the address and message to deliver it. We use that correspondence to handle your request.</p>
+<h2>Your choices and contact</h2>
+<p>Open the extension and choose <strong>Sign-in settings</strong> to review the approved addresses. You can skip the optional QR, ticket and reporting tools. Where your organization allows it, disable the extension to stop its checks or remove it in Edge to clear extension-local data. Managed users may need their administrator to withdraw the assignment and settings. Removal does not delete reports already sent to Nordl One.</p>
+<p>For questions, access, correction or deletion requests, email <a href="mailto:privacy@nordl.dev">privacy@nordl.dev</a>. For employer-managed records, contact your organization as well. Please omit credentials, private links and ticket contents.</p>
+</article>
+</main>
+<footer><a href="/">Nordl</a><a href="/originshield/privacy/">Privacy policy</a><a href="/originshield/support/">Get support</a></footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OriginShield support | Nordl</title>
+<meta name="description" content="Start the managed Edge extension, troubleshoot the WAIT badge and contact Nordl for help.">
+<meta name="referrer" content="no-referrer">
+<link rel="canonical" href="https://nordl.dev/originshield/support/">
+<link rel="stylesheet" href="/originshield/site.css">
+</head>
+<body>
+<div class="os">
+<nav aria-label="OriginShield">
+<a href="/originshield/"><svg viewBox="0 0 32 36" aria-hidden="true" fill="none" stroke="#73ead1" stroke-width="3"><path d="M16 2 29 7v9q0 11-13 18Q3 27 3 16V7Z"/><path d="m9 17 5 5 9-11"/></svg>OriginShield</a>
+<a href="/originshield/privacy/">Privacy</a>
+<a href="/originshield/support/" aria-current="page">Support</a>
+</nav>
+<main>
+<p class="tag">Microsoft Edge · Managed Pilot</p><h1>OriginShield support</h1>
+<p class="intro">If a caller is urging you to sign in, hang up. Use a number you already trust to call your IT team.</p>
+<article>
+<h2>Get browsing started</h2>
+<ol><li>Open the Extensions menu in Edge and select <strong>Nordl OriginShield • Managed Pilot</strong>.</li><li>Choose <strong>Check managed startup</strong>. The check runs on an internal page. You do not need to enter a password.</li><li>Look for the <strong>ON</strong> badge or the message that the startup self-test passed. Repeat the check when you restart Edge or your organization changes its policy.</li></ol>
+<h2>Why does the badge say WAIT?</h2>
+<p>OriginShield pauses normal web navigation until the startup check succeeds. If the check fails, contact your administrator from another device or by phone. Do not enter credentials to clear a warning.</p>
+<p><strong>For administrators</strong> — Open <code>edge://policy</code> and check the installed extension ID. Confirm that <code>AllowedOrigins</code> and <code>CompanyContacts</code> are both present, valid and nonempty. Use exact HTTPS origins and an independently verified callback number. Reload policies, then run the startup check again. If you need to withdraw the pilot, remove its installation assignment before clearing its policy.</p>
+<h2>What if I see a warning?</h2>
+<p>Close the suspicious tab. Open the service from your own bookmark and verify any request with your IT team. If you already entered a password, shared a code or approved an unexpected prompt, contact your security team immediately using a trusted channel.</p>
+<p>To report a contact after startup, choose <strong>Report a suspicious contact</strong>. This opens Nordl One. Choose the appropriate category there to submit the report. Opening the page alone does not file a report.</p>
+<h2>QR codes and ticket checks</h2>
+<p>Choose one clear PNG or JPEG under 5 MB. The extension previews a web destination without opening it. A preview is not proof of safety. Signed ticket and threat-list imports are inactive in this build. Use your established company process to verify IT requests.</p>
+<h2>Contact Nordl</h2>
+<p>For product help, email <a href="mailto:support@accounts.nordl.dev">support@accounts.nordl.dev</a>. Include your Edge version, extension version and the warning you saw. Leave out passwords, codes, private URLs and unredacted screenshots. For data requests, see the <a href="/originshield/privacy/">privacy policy</a>.</p>
+</article>
+</main>
+<footer><a href="/">Nordl</a><a href="/originshield/privacy/">Privacy policy</a><a href="/originshield/support/">Get support</a></footer>
+</div>
+</body>
+</html>
