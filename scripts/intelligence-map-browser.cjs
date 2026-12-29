@@ -61,6 +61,56 @@ async function newPage(browser,width){
   }
   return page;
 }
+async function checkEarlySearch(page, url, clear) {
+  // The input is usable while live.js is still loading the company data and renderer.
+  const script = "**/intelligence-map/map.js*";
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route(script, async route => { await gate; await route.continue(); }, {times: 1});
+  const request = page.waitForRequest(script);
+  const loading = page.goto(url, {waitUntil: "load"});
+  const frame = (await request).frame();
+  const input = frame.locator("#search");
+  const results = frame.locator("#results");
+  try {
+    await input.fill("SK hynix");
+    if (clear) await input.fill("");
+    else await input.evaluate(el => el.setSelectionRange(1, 4));
+  } finally {
+    release();
+  }
+  await loading;
+  await frame.waitForFunction(() => window.NORDL_MAP_READY === true);
+  const query = clear ? "" : "SK hynix";
+  assert.equal(await input.inputValue(), query);
+  assert.ok(await input.evaluate(el => el === document.activeElement));
+  assert.equal(new URL(frame.url()).searchParams.has("company"), false);
+  if (clear) {
+    assert.ok(await results.isHidden());
+    assert.equal(await results.locator("[data-select]").count(), 0);
+    return;
+  }
+  assert.deepEqual(await input.evaluate(el => [el.selectionStart, el.selectionEnd]), [1, 4]);
+  assert.ok(await results.isVisible(), "Search entered before map startup was lost");
+  const match = results.locator("[data-select]");
+  assert.equal(await match.count(), 1);
+  assert.match(await match.innerText(), /SK hynix/);
+  const id = await match.getAttribute("data-select");
+  await input.press("Escape");
+  assert.ok(await results.isHidden());
+  assert.equal(await input.inputValue(), query);
+  assert.equal(await match.count(), 1);
+  const initial = await frame.evaluate(() => state.selected);
+  assert.notEqual(initial, id);
+  await input.press("Enter");
+  assert.equal(await frame.evaluate(() => state.selected), initial, "Enter opened a hidden result");
+  await input.fill("hynix");
+  assert.ok(await results.isVisible());
+  await input.press("Enter");
+  assert.equal(await frame.evaluate(() => state.selected), id);
+  assert.ok(await results.isHidden());
+}
+
 async function checkNetwork(page){
   const visit=async id=>{
     await page.goto(base+'/intelligence-map/?company='+encodeURIComponent(id));
@@ -180,7 +230,7 @@ async function checkNetwork(page){
 }
 
 function watch(page, sink) {
-  page.on("pageerror", e => sink.errors.push(String(e)));
+  page.on("pageerror", e => sink.errors.push(e.stack || String(e)));
   page.on("console", m => { if (m.type() === "error") sink.console.push(m.text()); });
   page.on("request", r => { const u = new URL(r.url()); if (u.origin !== new URL(base).origin && !/^(data|blob):/.test(r.url())) sink.external.add(u.origin); });
 }
@@ -194,7 +244,7 @@ function watch(page, sink) {
       const page = await newPage(browser,width);
       const home = {errors: [], console: [], external: new Set()};
       watch(page, home);
-      await page.goto(base + "/", {waitUntil: "load"});
+      for (const clear of [false, true]) await checkEarlySearch(page, base + "/", clear);
       const frameEl = page.locator("#hp-globe-frame");
       assert.equal(await frameEl.count(), 1, "globe frame missing");
       const frame = await (await frameEl.elementHandle()).contentFrame();
@@ -230,7 +280,7 @@ function watch(page, sink) {
       const m = await newPage(browser,width);
       const intel = {errors: [], console: [], external: new Set()};
       watch(m, intel);
-      await m.goto(base + "/intelligence-map/", {waitUntil: "load"});
+      for (const clear of [false, true]) await checkEarlySearch(m, base + "/intelligence-map/", clear);
       await m.waitForSelector("canvas:visible, svg#map:visible", {timeout: 15000});
       // live.js reads Stockwatch data first, then starts the renderer; wait until it has.
       await m.waitForFunction(() => window.NORDL_MAP_READY === true, null, {timeout: 30000});
@@ -260,7 +310,7 @@ function watch(page, sink) {
       await m.close();
 
       assert.deepEqual(home.errors, [], "homepage errors");
-      report.push({width, frameHeight, sectionsBelowGlobe: SECTIONS.length, registryAdditions: live.length,
+      report.push({width, frameHeight, earlySearch: 'passed (home and map, filled and cleared)', sectionsBelowGlobe: SECTIONS.length, registryAdditions: live.length,
         homeExternal: [...home.external].sort(), mapExternal: [...new Set([...intel.external, ...globe.external])].sort(),
         consoleErrors: home.console.length + globe.console.length + intel.console.length,
         offlineMessages: offline?[...new Set([...home.console,...globe.console,...intel.console])].map(s=>s.slice(0,120)):undefined});
