@@ -90,3 +90,30 @@ radial-gradient(1px 1px at 113px 171px,#fff 50%,transparent 51%);background-size
 
 #companyLens:not([hidden])+#detail .companytitle{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #focusTitle{overflow-wrap:anywhere}
+/* Full map only. Keep evidence readable and allow a long network to scroll independently. */
+#companyNetwork{margin:12px 0;scroll-margin-top:12px;overflow-wrap:anywhere}
+.cn-switch,.cn-core,.cn-edge,.cn-group{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.cn-switch{flex-direction:row;align-items:center;flex-wrap:wrap;gap:12px;color:var(--muted)}
+#companyNetwork button,.cn-edge a,.cn-group a{min-height:44px;display:flex;align-items:center;text-align:left}
+#companyNetwork :focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+#cnOpen{color:var(--cyan);border-color:#347987;background:#113039;font-weight:650}
+.cn-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,.8fr) minmax(0,1fr);align-items:start;gap:16px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;margin-top:12px;padding:16px;line-height:1.5}
+.cn-core,.cn-edge{padding:16px;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
+.cn-core{grid-column:2;grid-row:1;border-color:#347987}
+.cn-core h2{font-size:21px;line-height:1.25}
+.cn-core p,.cn-edge p{font-size:13px}
+.cn-grid small{color:var(--muted);font-size:12px}
+.cn-lane{max-height:min(66vh,720px);overflow:auto;padding:4px 7px 8px}
+.cn-lane h3,.cn-edge strong{color:var(--cyan);text-transform:capitalize}
+.cn-lane:last-child h3,.cn-lane:last-child strong{color:var(--gold)}
+.cn-edge{margin-top:10px;gap:4px}
+.cn-edge button{justify-content:space-between;gap:8px;width:100%;font-weight:650;font-size:15px}
+.cn-edge button span{font-size:20px;color:var(--cyan)}
+.cn-group{border-top:1px solid var(--line);padding-top:12px;gap:3px}
+@media(max-width:800px){
+ .cn-grid{grid-template-columns:minmax(0,1fr);gap:10px;padding:9px}
+ .cn-core{grid-column:1}
+ .cn-lane{max-height:none;overflow:visible;padding:4px}
+ .cn-switch{gap:8px}
+ .cn-core,.cn-edge{padding:12px}
+}

@@ -172,11 +172,17 @@
   function disclosures(data, graph) {
     const day = value => typeof value === 'string' && DAY.test(value) &&
       Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
-    const safe = row => row && !row.candidate && !row.private && !row.pending && !row.needsReview &&
-      !row.reviewRequired && !row.privateLead && !row.unverified && !row.restricted && !row.reviewOnly && row.approved !== false &&
-      row.reviewed !== false && row.public !== false && (!row.visibility || row.visibility === 'public');
+    const safe = row => row && typeof row === 'object' && !Array.isArray(row) &&
+      ['private','privateOnly','restricted','pending','unverified','candidate','reviewOnly','reviewRequired',
+       'needsReview','requiresReview','privateLead','pendingReview','reviewCandidate','duplicate','blocked',
+       'requiresApproval','held','rejected','requiresVerification'].every(k => !(k in row) || row[k] === false) &&
+      ['approved','publishable','public','reviewed'].every(k => !(k in row) || row[k] === true) &&
+      !('duplicateOf' in row) && (!('visibility' in row) || row.visibility === 'public') &&
+      ['reviewState','reviewStatus'].every(k => !(k in row) || row[k] === 'approved') &&
+      (!('publicationStatus' in row) || row.publicationStatus === 'published') &&
+      !['private','pending','review_only','rejected','unverified'].includes(row.status);
     if (!safe(graph) || graph.schemaVersion !== 1 || !day(graph.compiledOn) ||
-        graph.compiledOn < '2026-11-18' || !Array.isArray(graph.entities) ||
+        Date.parse(graph.compiledOn) > Date.now() || graph.compiledOn < '2026-11-18' || !Array.isArray(graph.entities) ||
         !Array.isArray(graph.relationships) || !graph.relationships.length) return;
     const ids = data.directory?.ids || new Map(data.records.map(r => [r.id,r.id]));
     const entities = Object.create(null), edges = [], keys = new Set(), seen = new Set();
@@ -203,15 +209,54 @@
           row.reviewedOn > graph.compiledOn || !/^https:\/\/[^/\s]+\/\S+$/i.test(row.sourceUrl) ||
           ![row.id,row.status,row.type,row.subject,row.sourceLocator].every(x=>typeof x==='string' && x.trim()) ||
           seen.has(row.id)) return;
+      if (row.status === 'historical_holding' &&
+          (row.type !== 'equity_investment' || (row.eventOn != null && (!day(row.eventOn) || row.eventOn > row.disclosedOn)))) return;
       seen.add(row.id);
       edges.push({id:edges.length, source:row.from, target:row.to, type:row.type, subject:row.subject,
-        status:row.status, date:row.disclosedOn, url:row.sourceUrl, locator:row.sourceLocator,
+        status:row.status, asOf:row.status === 'historical_holding' ? row.eventOn : null, date:row.disclosedOn, url:row.sourceUrl, locator:row.sourceLocator,
         conditions:typeof row.conditions === 'string' ? row.conditions : ''});
     }
     data.edges = edges;
     data.entities = entities;
     data.compiled = graph.compiledOn;
   }
+
+  // This public pilot describes a dated subsidiary. Keep it separate
+  // from commercial links, assets, capacity and geographic endpoints.
+  function groupEvidence(data, doc) {
+    const safe = x => x && typeof x === 'object' && !Array.isArray(x) &&
+      ['private','privateLead','restricted','pending','unverified','candidate',
+       'reviewOnly','reviewRequired','needsReview','requiresReview','pendingReview','reviewCandidate','duplicate','blocked','requiresApproval','held','rejected','privateOnly']
+        .every(k => !(k in x) || x[k] === false) &&
+      ['public','approved','reviewed','publishable'].every(k => !(k in x) || x[k] === true) &&
+      (!('visibility' in x) || x.visibility === 'public') &&
+      !('status' in x || 'reviewStatus' in x || 'evidenceStatus' in x || 'duplicateOf' in x || 'reviewState' in x || 'publicationStatus' in x);
+    const day = x => typeof x === 'string' && DAY.test(x) && Number.isFinite(Date.parse(x)) &&
+      new Date(x).toISOString().slice(0,10) === x && Date.parse(x) <= Date.now();
+    const text = x => typeof x === 'string' && x.trim() !== '';
+    if (!data.directory || !safe(doc) || doc.schemaVersion !== 1 || !Array.isArray(doc.links)) return;
+    const groups = new Map(), seen = new Set();
+    for (const x of doc.links) {
+      // Only accept the existing Norwegian pilot, matching both registry ID and parent.
+      if (!safe(x) || x.ticker !== 'NHY.OL' || x.parent !== 'Norsk Hydro ASA' ||
+          x.orgNumber !== '930187240' || x.subsidiary !== 'Hydro Energi AS' ||
+          x.identitySource !== 'https://virksomhet.brreg.no/nb/oppslag/enheter/'+x.orgNumber ||
+          !text(x.ownershipSource) || !/^https:\/\/www\.hydro\.com\/[^\s\\]+$/.test(x.ownershipSource) ||
+          !text(x.sourceLocator) || !text(x.subsidiary) || !text(x.parent) ||
+          !day(x.asOf) || !day(x.reviewedOn) || x.asOf > x.reviewedOn ||
+          !Number.isFinite(x.sharePct) || x.sharePct !== 100 || seen.has(x.orgNumber)) return;
+      const key = data.directory.ids.get(x.ticker);
+      const parent = data.records.find(r => r.id === key);
+      if (!parent || parent.kind !== 'listed' || parent.listing !== x.ticker ||
+          parent.name !== x.parent.replace(/ ASA$/, '') || parent.name === x.subsidiary) return;
+      seen.add(x.orgNumber);
+      if (!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push({name:x.subsidiary,org:x.orgNumber,asOf:x.asOf,reviewed:x.reviewedOn,
+        percent:x.sharePct,locator:x.sourceLocator,source:x.ownershipSource,registry:x.identitySource});
+    }
+    data.groupEvidence = groups;
+  }
+
 
   function note(p, r) {
     var foot = document.querySelector(".sourcefoot details");
@@ -254,7 +299,8 @@
     get("cboe-eod-closes-v1.json").catch(function () { return null; }),
     get("marketstack-closes-v1.json").catch(function () { return null; }),
     get("company-directory-v1.json").catch(() => null),
-    get("company-relationships.json").catch(() => null)
+    get("company-relationships.json").catch(() => null),
+    get("ownership-pilot-v1.json").catch(() => null)
   ]).then(function (r) {
     fill(r[0], r[2], "Cboe");
     fill(r[0], r[3], "Marketstack");
@@ -264,6 +310,7 @@
     window.NORDL_SYNC_MAP = data => {
       if (pair && r[4]) directory(data, r[4], pair.parsed, pair.raw);
       if (r[5]) disclosures(data, r[5]);
+      if (r[6]) groupEvidence(data, r[6]);
     };
     start();
     note(r[0], pair?.parsed);
