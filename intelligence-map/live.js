@@ -201,18 +201,28 @@
     if (Object.keys(data.entities).some(id => !entities[id])) return;
     const types = new Set(['service_contract','supplies','supply_contract','partnership','acquisition',
       'asset_transfer','equity_investment','financing','debt_repayment','arrangement']);
+    // Keep transaction language distinct from publication permission.
+    // New disclosure vocabulary must be reviewed before the public map uses it.
+    const statuses = new Set([
+      'historical','reported_supplier','conditional_commitment','reported_investment','reported_order',
+      'reported_financing','reported_repayment','reported_contract','announced_investment','reported_completed_issuance',
+      'historical_reported_order','reported_signed_facility','reported_role','historical_holding','signed_pending_close',
+      'reported_cooperation','reported_partner','reported_acquisition','alliance_member','signed_at_announcement',
+      'project_supply_award','announced_collaboration','announced_extension','historical_formation',
+      'reported_joint_ownership','completed','signed_syndicate','reported_ownership','completed_at_disclosure','award_announced'
+    ]);
     for (const row of graph.relationships) {
-      if (!types.has(row?.type)) return;
+      if (!types.has(row?.type) || !statuses.has(row.status)) return;
       if (!safe(row) || row.evidenceStatus !== 'issuer_disclosed' || row.actualCashFlow !== false ||
           !entities[row.from] || !entities[row.to] || row.from === row.to ||
           !day(row.disclosedOn) || !day(row.reviewedOn) || row.disclosedOn > row.reviewedOn ||
           row.reviewedOn > graph.compiledOn || !/^https:\/\/[^/\s]+\/\S+$/i.test(row.sourceUrl) ||
           ![row.id,row.status,row.type,row.subject,row.sourceLocator].every(x=>typeof x==='string' && x.trim()) ||
-          seen.has(row.id)) return;
+          !/^[-A-Za-z0-9._:]{1,140}$/.test(row.id) || seen.has(row.id)) return;
       if (row.status === 'historical_holding' &&
           (row.type !== 'equity_investment' || (row.eventOn != null && (!day(row.eventOn) || row.eventOn > row.disclosedOn)))) return;
       seen.add(row.id);
-      edges.push({id:edges.length, source:row.from, target:row.to, type:row.type, subject:row.subject,
+      edges.push({id:edges.length, disclosureId:row.id, reviewedOn:row.reviewedOn, source:row.from, target:row.to, type:row.type, subject:row.subject,
         status:row.status, asOf:row.status === 'historical_holding' ? row.eventOn : null, date:row.disclosedOn, url:row.sourceUrl, locator:row.sourceLocator,
         conditions:typeof row.conditions === 'string' ? row.conditions : ''});
     }

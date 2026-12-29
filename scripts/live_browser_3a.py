@@ -157,9 +157,21 @@ def test_browser(docs, shots):
                         page.locator("#mHero .lv-data").click()
                         page.locator("dialog[open]").get_by_text("Broadcast", exact=True).first.wait_for(timeout=4000)
                         assert "Cboe Europe" in page.locator("dialog[open]").inner_text()
+                        assert page.evaluate("""()=>{
+                          const dialog = document.querySelector("dialog[open]");
+                          return dialog.innerText.includes(NordlLive.data.cboe.session) &&
+                            [...dialog.querySelectorAll("dt")].some(n=>n.textContent==="Observed" &&
+                              n.nextElementSibling.textContent==="Not supplied");
+                        }""")
                         page.keyboard.press("Escape")
                 if name=="energy":
                     assert "%" in page.locator("#gFin").inner_text()
+                    if not fixed:
+                        assert "Retained" not in page.locator("#gFin .fresh").inner_text()
+                        assert page.evaluate("""()=>{
+                          const pair=NordlLive.finView().paired;
+                          return document.querySelector('#gFin').innerText.includes(new Date(pair).toISOString().slice(11,16));
+                        }""")
             assert "NASA" in page.locator("#crawl").text_content()
             assert "Cboe" not in page.locator("#crawl").text_content()
             assert page.locator("#launchPin").is_visible()
@@ -217,9 +229,13 @@ def test_browser(docs, shots):
                 inputs.update(docs)
                 # Deliberately misalign Fingrid and break a single NOAA section.
                 fg = json.loads(docs[URLS[5]])
-                for feed in fg["feeds"]:
-                    if feed["datasetId"] == 193:
-                        feed["points"] = feed["points"][:-1]
+                # The last slot may already be null. Remove a real paired
+                # reading to exercise the regression guard, even in that case.
+                feeds = {f["datasetId"]: f["points"] for f in fg["feeds"]}
+                production = {p["time"] for p in feeds[192] if p["value"] is not None}
+                pair = max((p for p in feeds[193] if p["time"] in production and
+                            p["value"] is not None and p["value"] > 0), key=lambda p:p["time"])
+                pair["value"] = None
                 inputs[URLS[5]] = json.dumps(fg).encode()
                 inputs[URLS[4]] = b'{}'
                 sw = json.loads(docs[URLS[2]])
@@ -560,12 +576,19 @@ def test_browser(docs, shots):
         assert page.evaluate("r=>NordlWorld.direct(r)",second)
         assert not page.evaluate("r=>NordlWorld.direct({...r,publisher:'AP'})",second)
         assert not page.evaluate("r=>NordlWorld.direct({...r,url:r.url+'?spoof'})",second)
+        # A replay can verify the camera path, never real-world latency.
+        # Publish inside this test tab and leave the indexed article older.
+        page.wait_for_timeout(1100)
+        second["indexed"]=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())
         snap['press']=dict(count=1,total=16,items=[second])
-        snap['at']+=100
+        snap['at']=now=int(time.time()*1000)
         inputs[endpoint]=json.dumps(snap).encode()
         page.evaluate("updateFromDesk()")
         page.wait_for_selector("#scene-report.news-report.on .locked",timeout=9000)
         assert "Japan" in page.locator("#tvLine").inner_text()
+        page.wait_for_selector('#mapProof li[data-kind="Globe zoom"]',state="attached",timeout=12000)
+        assert page.locator('#mapProof li[data-kind="Globe zoom"]').count()==1
+        assert "1/1 within 2 min" in page.locator("#mapDelay").text_content()
         # Run past the automatic map timeout with a deliberately slow voice.
         # Removing the event must still take priority over the speech hold.
         page.evaluate("""()=>{
@@ -647,6 +670,11 @@ def test_browser(docs, shots):
         page.wait_for_selector('#mapProof li[data-place="Japan"][data-status="Reported"]',state="attached",timeout=5500)
         assert page.evaluate("document.documentElement.scrollHeight<=1080")
         assert "ran aground" in page.locator("#mapProof").text_content()
+        assert "2/2 within 2 min" in page.locator("#mapDelay").text_content()
+        assert "2/2 within 2 min" in page.locator("#screenDelay").text_content()
+        assert "Presentation" in page.locator("#mapProof").text_content()
+        assert page.locator('#mapProof [data-kind="Globe zoom"]').count()==1
+        assert not page.locator('#mapProof [data-kind="Globe zoom"][data-status="Reported"]').count()
         # A second item must be visible while speech owns the main caption.
         # It should still be eligible for a full turn after speech completes.
         assert page.evaluate("""()=>{
@@ -906,11 +934,172 @@ def test_browser(docs, shots):
         browser.close()
 
 
+def offline_live():
+    """Exercise the shipped functions with fixed inputs and no network."""
+    root = ROOT / "live"
+    src = (root / "b01.js").read_text(encoding="utf-8")
+    def extract(start, end):
+        pos = src.index(start)
+        return src[pos:src.index(end, pos)]
+    js = "\n".join([
+        extract("  function priceNow(", "  function renderEnergy("),
+        extract("  function finData(", "  /* ---------- markets"),
+        extract("  function renderMarkets(", "  /* ---------- commodities"),
+        extract("  const COMMOD =", "  function tvEvidence("),
+    ])
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        for width in (320, 1440):
+            page = browser.new_page(viewport={"width":width,"height":820}, offline=True)
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.route("**/*", lambda route: route.abort())
+            page.set_content("""<div id="storyEvidence"></div><p id="deliveryScore"></p>
+                <p id="screenDelay"></p><p id="mapDelay"></p>""")
+            page.add_script_tag(path=str(root / "industry.js"))
+            page.add_script_tag(path=str(root / "reports.js"))
+            page.clock.install(time="2026-12-29T11:00:00Z")
+            page.evaluate("""src=>{
+              const verify=(value,msg)=>{if(!value)throw Error(msg)};
+              const webBrief=true, fin=Number.isFinite, data={}, meta={}, mk={}, cards={}, times={};
+              const $=id=>document.getElementById(id)||document.body.appendChild(Object.assign(document.createElement('div'),{id}));
+              const stamp=s=>Number.isFinite(Date.parse(s)), dayKey=stamp, fmt=String, cls=()=>'', esc=String, sign=String;
+              const el=(name,attrs,host)=>host.appendChild(document.createElement(name)), hhmm=t=>t.toISOString().slice(11,16);
+              const powerRows=()=>{}, gauge=(node,opts)=>{node.textContent=opts.note;return node};
+              const freshness=(node,_,time)=>times[node.id]=+time, unavailable=node=>node.textContent='Unavailable';
+              const market=()=>mk, addData=(node,card)=>cards[node.id]=card;
+              const {osloPrice,renderFinland,renderMarkets,storyEvidence}=eval(
+                '(function(){'+src+'; return {osloPrice,renderFinland,renderMarkets,storyEvidence}})()');
+              const t=Date.parse('2026-12-20T23:00:00Z');
+              const day=(i,v)=>({local:[v],hourStartsUtc:[new Date(t+i*3600000).toISOString()]});
+              const z={zone:'NO1',currency:'NOK',displaySource:'Test',today:day(0,1.7)};
+              verify(osloPrice(z,t).previous===null,'no prior');
+              for(const v of [-.01,0]){
+                osloPrice({...z,today:day(-1,v)},t-3600000);
+                verify(osloPrice(z,t).previous===v&&osloPrice(z,t).carried,'midnight carry');
+                verify(osloPrice({...z,termsUrl:'changed'},t).previous===null,'different source');
+              }
+              verify(osloPrice({...z,tomorrow:day(0,2)},t)===null,'overlapping hours');
+              osloPrice({...z,today:day(-2,3)},t-7200000);
+              verify(osloPrice(z,t).previous===null,'gap');
+              verify(osloPrice({...z,currency:'EUR'},t)===null,'currency');
+              renderFinland();verify($('gFin').textContent==='Unavailable','missing Finland');
+              meta.fingrid2={ok:true};
+              data.fingrid2={provider:'fingrid',schema_version:2,publicAuthorized:true,
+                feeds:[[192,0,90],[193,0,100],[181,6,40],[194,9,10],[187,12,30],[191,15,null]]
+                  .map(([datasetId,min,value])=>({datasetId,unit:'MW',points:[{value,time:new Date(t+min*60000).toISOString()}]}))};
+              renderFinland();
+              verify(times.finFresh===t+360000&&times.gFin===t,'independent Fingrid clocks');
+              verify(!$('gFin').textContent.includes('rest is imported'),'no invented flows');
+              Object.assign(mk,{generated:'2026-12-21T11:00:00Z',checkedAt:'2026-12-21T12:00:00Z',
+                companies:[{changePct:1,name:'Example',close:101,previous:{close:100}}],total:1,date:'2026-12-18',prevDate:'2026-12-17',mean:1});
+              renderMarkets();
+              for(const id of ['mHero','mBreadth']){
+                const card=cards[id];
+                verify(card.observedAt===undefined&&card.collectedAt===mk.checkedAt&&
+                  card.data.note.includes(mk.date)&&card.data.note.includes(mk.prevDate),'session date '+id);
+              }
+              const host=$('storyEvidence'),id='ref:XOSL:EQNR',name='Equinor',model='upstream.benchmark_revenue',unit='USD/boe';
+              const segment={model,segment:'Oil and gas production',unit,status:'ready'};
+              const company={id,name,exposures:[{...segment}]};
+              const overview={schema:'nordl.economics.overview.v1',companies:[company],models:[{
+                model_id:model,frequency:'month',version:1,kind:'estimated',unit,coverage:'complete',status:'ready',
+                freshness:{state:'current'},spark:[['2026-10',34],['2026-11',35]],previous:{period:'2026-10',value:34},
+                latest:{period:'2026-11',value:35,complete:true,inputs:['wb_brent','gas_eu'].map(benchmark=>({
+                  benchmark,value:1,source:'World Bank',licence:'World Bank Commodity Price Data (Pink Sheet), CC BY 4.0'}))}}]};
+              data.industry={generated_at:'2026-12-29T08:00:00Z',schema:'nordl.economics.export.v1',overview};
+              data.segments={generated:'2026-12-19',companies:{[id]:{name,segments:[segment]}}};
+              data.econ={series:[{key:'eia:RBRTE',unit:'USD/barrel',period:'2026-12-18',value:11,
+                history:[{date:'2026-12-17',value:10},{date:'2026-12-18',value:11}]}]};
+              for(const k of ['industry','segments','econ'])meta[k]={ok:true};
+              const draw=()=>{storyEvidence(host,{topic:'Oil exports',title:'Fixture'});return host.querySelector('a')};
+              verify(new URL(draw().href).searchParams.get('economics_company')===id&&host.innerText.includes('impact unknown'),'company exposure');
+              for(const k of ['industry','segments','econ']){
+                meta[k].ok=false;verify(!draw(),'stale '+k);meta[k].ok=true;verify(draw(),'recovered '+k);
+              }
+              for(const key of ['status','unit','segment']){
+                const old=segment[key];segment[key]='blocked';verify(!draw(),'mismatched '+key);segment[key]=old;verify(draw(),'restored');
+              }
+              meta.segments.cycle=1;verify(!draw(),'refresh in progress');meta.industry.cycle=1;verify(draw(),'paired');
+              company.exposures.push({...segment,status:'blocked'});verify(!draw(),'conflicting exposure');
+              company.exposures.pop();verify(draw(),'restored match');
+              data.industry.generated_at='2026-12-28T22:00:00Z';verify(!draw(),'expired benchmark');
+              data.industry.generated_at='2026-12-29T08:00:00Z';verify(draw(),'renewed benchmark');
+              data.segments.generated='2020-01-01';verify(!draw(),'stale mapping');
+              data.segments.generated='2026-12-19';verify(draw(),'new mapping');
+              storyEvidence(host,{topic:'Oil exports',title:'Link only',path:'/example'});
+              verify(host.hidden,'link-only report');
+              overview.companies.push(company);verify(!draw(),'duplicate');
+              storyEvidence(host,{topic:'Oil exports',title:'Old',old:true});verify(host.hidden,'clear stale evidence');
+              const posted=Math.ceil(performance.timeOrigin),url='https://example.org/event';
+              window.NordlWorld={direct:()=>true,locationFor:()=>true,newsroom:()=>[
+                {place:'Oslo',topic:'Markets',title:'Example',why:'Context',url,citations:[{url,indexed:new Date(posted).toISOString()}]}]};
+              window.NordlBrief={arrival:source=>source===url?{posted,check:posted,received:posted}:undefined};
+              window.dispatchEvent(new Event('nordl-desk-ready'));
+              verify($('mapDelay').innerText.includes('1 pending')&&$('screenDelay').innerText.includes('1 pending'),'no premature delivery');
+              const story=NordlWorld.newsroom()[0];
+              const other={url:'https://example.org/older',indexed:new Date(posted-60000).toISOString()};
+              const refresh=citations=>{
+                NordlWorld.newsroom=()=>[{...story,citations,corroborated:true}];
+                window.dispatchEvent(new Event('nordl-desk-ready'));
+              };
+              refresh([other]);
+              verify($('deliveryScore').textContent.includes('0 corroborated'),'unrelated source');
+              refresh([other,...story.citations]);
+              verify($('deliveryScore').textContent.includes('1 eligible report · 1 corroborated'),'original receipt survives');
+              verify($('screenDelay').textContent.includes('1 pending'),'corroboration is not visibility');
+              window.replayStory={...story,citations:[other,...story.citations],status:'Corroborated'};
+              window.originalPosted=posted;
+            }""", js)
+            page.evaluate("""async()=>{
+              const headline=document.createElement('b'), detail=document.createElement('span');
+              const card=document.createElement('div'), proof=document.createElement('ol');
+              proof.id='proofList';
+              headline.textContent=replayStory.title;
+              detail.textContent=replayStory.why;
+              card.append(headline,detail);
+              document.body.prepend(card,proof);
+              const paint=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+              card.hidden=true;
+              NordlReports.measure(headline,replayStory);
+              await paint();
+              if(proof.children.length)throw Error('hidden report recorded');
+              card.hidden=false;
+              const wrong={...replayStory,citations:[{url:replayStory.url,indexed:new Date(originalPosted-1).toISOString()}]};
+              NordlReports.measure(headline,replayStory);
+              NordlReports.measure(headline,{...replayStory,citations:[]});
+              await paint();
+              if(proof.children.length)throw Error('withdrawn source counted before paint');
+              NordlReports.measure(headline,wrong);
+              await paint();
+              if(proof.children.length)throw Error('unmatched timestamp recorded');
+              NordlReports.measure(headline,replayStory);
+              await paint();
+              NordlReports.measure(headline,replayStory);
+              await paint();
+              const entry=proof.firstElementChild;
+              if(proof.children.length!==1||entry.querySelector('a').href!==replayStory.url||
+                 Date.parse(entry.dataset.posted)!==originalPosted||
+                 !document.querySelector('#screenDelay').innerText.includes('1/1 within 2 min')||
+                 !document.querySelector('#mapDelay').innerText.includes('1 pending'))
+                throw Error('expected exactly one original screen receipt, no map receipt');
+            }""")
+            assert not errors, errors
+            print("Live offline checks passed",width)
+            page.close()
+        browser.close()
+
+
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("--public-inputs",action="store_true",required=True)
+    mode=parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--public-inputs",action="store_true")
+    mode.add_argument("--offline",action="store_true")
     parser.add_argument("--screenshots",type=Path)
     args=parser.parse_args()
+    if args.offline:
+        offline_live()
+        raise SystemExit(0)
     if args.screenshots:
         args.screenshots.mkdir(exist_ok=True)
     with ThreadPoolExecutor(5) as pool:
