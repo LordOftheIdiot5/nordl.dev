@@ -26,6 +26,17 @@ function publicFixtures(){
   const relationships=snapshot.edges.map(e=>({id:String(e.id),from:e.source,to:e.target,type:e.type,
     subject:e.subject,status:e.status,disclosedOn:e.date,reviewedOn:'2026-12-16',actualCashFlow:false,
     evidenceStatus:'issuer_disclosed',sourceUrl:e.url,sourceLocator:'Test disclosure'}));
+  // The live graph uses venue and code, while the company directory namespaces the listing.
+  const vertiv = entities.find(e=>e.id==='vertiv');
+  delete vertiv.profileId;
+  vertiv.listingId = 'XNYS:VRT';
+  Object.assign(relationships.find(e=>e.from==='infineon' && e.to==='vertiv'),
+    {id:'infineon-vertiv-power',reviewedOn:'2026-11-18'});
+  relationships.push({id:'vertiv-to-nvidia-2025-10-13',from:'vertiv',to:'nvidia',type:'partnership',
+    subject:'800 V DC infrastructure collaboration on data centre power systems',status:'announced_collaboration',
+    disclosedOn:'2025-10-13',reviewedOn:'2026-12-16',actualCashFlow:false,evidenceStatus:'issuer_disclosed',
+    sourceUrl:'https://developer.nvidia.com/blog/building-the-800-vdc-ecosystem-for-efficient-scalable-ai-factories',
+    sourceLocator:'NVIDIA technical blog, partner list for data centre power systems'});
   entities.push({id:'investor-ab-test',name:'Investor AB'}, {id:'abb-test',name:'ABB'});
   relationships.push({id:'test-holding',from:'investor-ab-test',to:'abb-test',type:'equity_investment',
     subject:'Reported share capital',status:'historical_holding',eventOn:'2026-09-30',disclosedOn:'2026-10-16',
@@ -109,6 +120,47 @@ async function checkEarlySearch(page, url, clear) {
   await input.press("Enter");
   assert.equal(await frame.evaluate(() => state.selected), id);
   assert.ok(await results.isHidden());
+}
+
+async function checkVertiv(page, root) {
+  const listing = "grid:XNYS:VRT";
+  const url = new URL("/intelligence-map/", root);
+  url.searchParams.set("company", listing);
+  await page.goto(url.href);
+  await page.waitForFunction(() => window.NORDL_MAP_READY === true);
+  assert.equal(await page.evaluate(() => state.selected), listing);
+  const profile = new URL(await page.locator('#detail a[href*="company-preview"]').evaluate(a => a.href));
+  assert.equal(profile.origin, "https://stocks.nordl.dev");
+  assert.equal(profile.searchParams.get("id"), listing);
+  await page.locator("#cnOpen").press("Enter");
+  const cards = page.locator("#cnBody .cn-edge");
+  assert.equal(await cards.count(), 2);
+  assert.equal(new Set(await cards.locator(".cn-source").evaluateAll(links => links.map(a => a.href))).size, 2);
+  for (const [key, peer, direction, date, reviewed, host] of [
+    ["infineon-vertiv-power", /Infineon/, /incoming/i, "2026-11-04", "2026-11-18", "www.vertiv.com"],
+    ["vertiv-to-nvidia-2025-10-13", /NVIDIA/, /outgoing/i, "2025-10-13", "2026-12-16", "developer.nvidia.com"]
+  ]) {
+    const card = cards.filter({has:page.locator('.cn-link[href*="disclosure='+key+'"]')});
+    assert.match(await card.locator("[data-peer]").innerText(), peer);
+    assert.match(await card.locator("..").locator("h3").innerText(), direction);
+    assert.ok((await card.innerText()).includes("Disclosed "+date));
+    assert.ok((await card.innerText()).includes("Reviewed "+reviewed));
+    const source = await card.locator(".cn-source").getAttribute("href");
+    assert.equal(new URL(source).hostname, host);
+    const local = new URL(await card.locator(".cn-link").evaluate(a => a.href));
+    assert.equal(local.searchParams.get("company"), listing);
+    assert.equal(new URL(await card.locator(".cn-cross").getAttribute("href")).search, local.search);
+    local.searchParams.set("company", "graph:vertiv");
+    await page.goto(local.href);
+    for (const reload of [false, true]) {
+      if (reload) await page.reload();
+      await page.waitForFunction(() => window.NORDL_MAP_READY === true);
+      assert.equal(await page.evaluate(() => state.selected), listing);
+      assert.equal(await card.getAttribute("aria-current"), "true");
+      assert.equal(await card.locator(".cn-source").getAttribute("href"), source);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    }
+  }
 }
 
 async function checkNetwork(page){
@@ -305,7 +357,7 @@ function watch(page, sink) {
       assert.deepEqual(intel.errors, [], "intelligence map errors");
 
       await checkIssuerFocus(m, base);
-      if(offline)await checkNetwork(m);
+      if(offline){await checkVertiv(m,base);await checkNetwork(m);}
       assert.deepEqual(intel.errors, [], "network view errors");
       await m.close();
 
