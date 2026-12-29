@@ -934,6 +934,124 @@ def test_browser(docs, shots):
         browser.close()
 
 
+def offline_company_journey():
+    """Drive the full page with the real polling, navigation and visibility checks."""
+    from datetime import datetime, timezone
+
+    desk = "https://nordl-live-desk.gauchovidar.workers.dev/v1/live"
+    stocks = "https://stocks.nordl.dev/data/"
+    link = "https://bsky.app/profile/axios.com/post/3klavmfcrpt26"
+    title = "Equinor presents a new plan"
+    listing = dict(id="ref:XOSL:EQNR", name="Equinor", mic="XOSL", venue="Oslo")
+    bar = dict(listingId=listing["id"], mic="XOSL", currency="NOK",
+               date="2026-12-22", close=105, changePct=5,
+               previous=dict(date="2026-12-21", close=100))
+    generated = "2026-12-23T09:00:00Z"
+    fixtures = {
+        stocks+"listing-coverage-v1.json": dict(generated=generated, records=[listing]),
+        stocks+"cboe-eod-closes-v1.json": dict(source="Cboe Europe", generated=generated,
+                                               session=bar["date"], rows=[bar]),
+    }
+
+    def intercept(route):
+        url = route.request.url.split("?")[0]
+        if url in fixtures:
+            return route.fulfill(json=fixtures[url], headers={"Access-Control-Allow-Origin": "*"})
+        if url.startswith(ORIGIN):
+            path = (ROOT / urlsplit(url).path.lstrip("/")).resolve()
+            if path.is_dir():
+                path /= "index.html"
+            if path.is_relative_to(ROOT) and path.is_file() and path.suffix != ".json":
+                return route.fulfill(path=str(path))
+        return route.abort()
+
+    def scene(group, label):
+        page.locator("#sections [data-group="+group+"]").click()
+        page.get_by_role("button", name=label, exact=True).first.click()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        for width in (320, 390, 1440):
+            fixtures.pop(desk, None)
+            errors = []
+            page = browser.new_page(viewport={"width": width, "height": 900},
+                                    offline=True, service_workers="block")
+            page.set_default_timeout(8000)
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.route("**/*", intercept)
+            page.clock.install(time="2026-12-29T11:00:00Z")
+            page.goto(ORIGIN+"live/?motion=0&dwell=120&scene=earth")
+            page.wait_for_function("window.NordlLive && NordlLive.market()?.companies.length===1")
+            start = (page.evaluate("Date.now()")//1000+2)*1000
+            posted = datetime.fromtimestamp(start/1000, timezone.utc).isoformat(timespec="milliseconds")
+            item = dict(publisher="Axios", indexed=posted, url=link, topic="Business",
+                        area="Norway", decision="", reportOnly=True, summary=title)
+
+            def poll(seconds, items):
+                t = start+seconds*1000
+                page.clock.set_system_time(datetime.fromtimestamp(t/1000, timezone.utc))
+                fixtures[desk] = dict(version=1, at=t-1000, press=dict(total=16, count=1, items=items))
+                with page.expect_response(desk):
+                    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+                page.wait_for_function("t=>Date.parse(NordlBrief.feeds['news-desk']?.retrievedAt)===t",
+                                       arg=t-1000)
+
+            poll(3, [item])
+            story = page.locator("#focusCopy strong")
+            evidence = page.locator("#storyEvidence")
+            credit = page.locator("#focusLinks a")
+            receipt = page.locator("#proofList li")
+            # The headline is measured only after the actual dispatch is painted.
+            page.wait_for_function("document.querySelectorAll('#proofList li').length===1")
+            assert page.locator("#dispatchTitle").is_visible()
+            assert page.locator("#dispatchTitle").inner_text() == title
+            assert receipt.locator("a").get_attribute("href") == link
+            assert receipt.get_attribute("data-posted") == posted
+            arrival = page.evaluate("url=>NordlBrief.arrival(url)", link)
+            assert arrival["posted"] == start and arrival["check"] == start+2000
+            seen = receipt.evaluate("n=>Date.parse(n.dataset.seen)")
+            assert arrival["check"] <= arrival["received"] <= seen <= start+120000, (arrival, seen)
+            assert int(receipt.get_attribute("data-seconds")) == (seen-start+999)//1000
+            assert "1/1 within 2 min" in page.locator("#screenDelay").text_content()
+            first_seen = receipt.get_attribute("data-seen")
+            scene("World", "World in focus")
+            story.wait_for()
+            assert story.inner_text() == title
+            assert credit.get_attribute("href") == link and "Axios" in credit.inner_text()
+            context = evidence.inner_text()
+            for word in ("Equinor", "Market context only", "Cboe Europe", "105", "NOK", "100", bar["date"]):
+                assert word in context, context
+            evidence.scroll_into_view_if_needed()
+            assert evidence.is_visible()
+            assert evidence.evaluate("e=>e.getBoundingClientRect().bottom<=innerHeight+1")
+            scene("Markets", "European companies")
+            assert not evidence.is_visible() and not story.is_visible()
+            scene("World", "World in focus")
+            assert evidence.inner_text() == context
+            assert receipt.count() == 1 and receipt.get_attribute("data-seen") == first_seen
+            poll(10, [])
+            page.wait_for_function("!NordlWorld.newsroom().length")
+            scene("Markets", "European companies")
+            scene("World", "World in focus")
+            assert evidence.is_hidden() and not credit.count() and not story.count()
+            poll(15, [item])
+            scene("Markets", "European companies")
+            scene("World", "World in focus")
+            story.wait_for()
+            assert credit.get_attribute("href") == link and evidence.inner_text() == context
+            assert receipt.count() == 1 and receipt.get_attribute("data-seen") == first_seen
+            # A desk snapshot older than 125 seconds cannot keep the story on screen.
+            page.clock.set_system_time(datetime.fromtimestamp(start/1000+145, timezone.utc))
+            scene("Markets", "European companies")
+            scene("World", "World in focus")
+            assert evidence.is_hidden() and not credit.count() and not story.count()
+            assert not errors, errors
+            print("Live full company journey passed", width)
+            page.close()
+        browser.close()
+
+
 def offline_live():
     """Exercise the shipped functions with fixed inputs and no network."""
     root = ROOT / "live"
@@ -1099,6 +1217,7 @@ if __name__=="__main__":
     args=parser.parse_args()
     if args.offline:
         offline_live()
+        offline_company_journey()
         raise SystemExit(0)
     if args.screenshots:
         args.screenshots.mkdir(exist_ok=True)
