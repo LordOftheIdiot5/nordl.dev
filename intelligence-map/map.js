@@ -67,6 +67,23 @@ const themes={ai:{title:'AI supply-chain spotlight',ids:['nvidia','coreweave','t
 const HOME=document.body.classList.contains('home');
 let hasSelection=!HOME;
 let missingCompany=false;
+let selectedDisclosure=null, lastNetworkCompany=null;
+function evidenceQuery(company,disclosure){
+ const q=new URLSearchParams({company});
+ if(disclosure)q.set('disclosure',disclosure);
+ return '?'+q.toString();
+}
+function syncNetworkCompany(r){
+ if(lastNetworkCompany!==null&&lastNetworkCompany!==r.id){
+   selectedDisclosure=null;
+   const url=new URL(location.href);
+   url.searchParams.set('company',r.id);
+   url.searchParams.delete('disclosure');
+   url.searchParams.delete('focus');
+   history.replaceState(history.state,'',url);
+ }
+ lastNetworkCompany=r.id;
+}
 let passesLayer=()=>true;
 function inLayer(e){
  if(!state.links || state.flowScope==='off' || !passesLayer(e))return false;
@@ -244,7 +261,8 @@ function companyNetwork(r){
  }
  host.hidden=missingCompany||!r;
  const body=$('cnBody');
- if(host.hidden){body.replaceChildren();$('cnSummary').textContent='';return}
+ if(host.hidden){if(missingCompany)lastNetworkCompany='';body.replaceChildren();$('cnSummary').textContent='';return}
+ syncNetworkCompany(r);
  const list=selectedEdges(r),total=graphEdges(r).length;
  const peers=new Set(list.map(e=>e.source===r.graph?e.target:e.source));
  const sources=new Set(list.map(e=>e.url));
@@ -253,18 +271,24 @@ function companyNetwork(r){
  $('cnOpen').textContent=body.hidden?'Explore network':'Back to globe';
  if(body.hidden){body.replaceChildren();return}
  function card(e,incoming){
+   const ref=DATA.compiled&&e.disclosureId;
+   const link=ref?esc(evidenceQuery(r.id,ref)):'';
+   const active=ref&&ref===selectedDisclosure;
    const other=entities[incoming?e.source:e.target];
    const historical=e.status==='historical_holding'&&e.asOf;
    const label=historical?'Historical holding':e.type==='equity_investment'?'Equity event':title(e.type);
-   return `<article class="cn-edge">
+   return `<article class="cn-edge"${active?' aria-current="true" tabindex="-1"':''}>
      <button type="button" data-peer="${esc(other.key)}">${esc(other.name)} <span aria-hidden="true">›</span></button>
      ${other.listing?'':'<small>Counterparty only · No linked listing</small>'}
      <strong>${esc(label)}${e.asOf?' · as of '+esc(e.asOf):''}</strong>
      <p>${esc(e.subject)}</p>
      <small>${esc(title(e.status))}</small>
      ${e.conditions?'<small>'+esc(e.conditions)+'</small>':''}
-     <a target="_blank" rel="noopener noreferrer" href="${esc(e.url)}">Disclosed ${esc(e.date)} ↗</a>
+     <a class="cn-source" target="_blank" rel="noopener noreferrer" href="${esc(e.url)}">Disclosed ${esc(e.date)} ↗</a>
      <small>${esc(e.locator||'Retained disclosure')}</small>
+     ${ref?`<small>${active?'Selected · ':''}Reviewed ${esc(e.reviewedOn)}</small>
+     <a class="cn-link" href="${link}">Link to this disclosure</a>
+     ${DATA.directory?`<a class="cn-cross" href="https://stocks.nordl.dev/intelligence-map/${link}" rel="noopener noreferrer">Open on Stockwatch ↗</a>`:''}`:''}
    </article>`;
  }
  function lane(incoming){
@@ -317,7 +341,7 @@ function render(){
    profile.style.cssText='display:flex;align-items:center;min-height:44px;color:#7de5d1';
    $('detail').querySelector('.companytitle')?.after(profile);
  }
- if(!HOME){renderNetwork();renderFeed();renderMaterials();}const a=$('openFull');a.href=pageLink('intel')+'?company='+encodeURIComponent(state.selected);}
+ if(!HOME){renderNetwork();renderFeed();renderMaterials();}const a=$('openFull');a.href=pageLink('intel')+evidenceQuery(state.selected,selectedDisclosure);}
 function setFocus(f){if(!HOME&&byId.has(themes[f].start)){missingCompany=false;hasSelection=true}state.focus=f;$('focus').value=f;state.family='all';state.sector='all';$('sector').value='all';if(byId.has(themes[f].start))state.selected=themes[f].start;state.city=null;setView([0,0,1000,437.36283]);render()}
 function showDirectory(city){const list=records.filter(r=>(!city||(Array.isArray(city)?city.includes(cityOf(r)):cityOf(r)===city))&&matches(r));const d=$('drawer');d.hidden=false;d.innerHTML=`<div class="exchange-directory-head"><div><b>${esc(city?(Array.isArray(city)?city.map(cityTitle).join(' · '):cityTitle(city)):'All records')}</b><p>${list.length} records · grouped by sector</p></div><button id="closeDrawer" class="smallbtn" aria-label="Close exchange directory">×</button></div><input id="exchangeSearch" type="search" aria-label="Filter exchange companies" placeholder="Find a company in this list…"><div class="exchange-market" id="exchangeMarket"></div><label class="sortline">Sort companies <select id="exchangeSort"><option value="name">Name</option><option value="up">Largest rise</option><option value="down">Largest fall</option></select></label><div id="exchangeGroups"></div><p class="directory-note">Exchange-city reference, not verified headquarters or facility locations.</p>`;
  function refresh(){const q=$('exchangeSearch').value.trim().toLowerCase(),matched=list.filter(r=>[r.name,r.id,r.sector].join(' ').toLowerCase().includes(q)),stats=quoteStats(matched),sort=$('exchangeSort').value; $('exchangeMarket').innerHTML=`<div><strong>${stats.n}/${matched.length}</strong><span>${esc(NORDL_CLOSES_LABEL)}</span></div><div><strong>${moveLabel(stats.median)}</strong><span>Sample median${stats.when?' · '+esc(stats.when):''}</span></div><div><strong>${stats.up}↑ ${stats.flat}– ${stats.down}↓</strong><span>Price breadth</span></div>`; const compare=(a,b)=>{const x=DATA.prices[a.id],y=DATA.prices[b.id];if(sort!=='name'){if(x&&!y)return -1;if(!x&&y)return 1;if(x&&y&&x.change!==y.change)return sort==='up'?y.change-x.change:x.change-y.change}return a.name.localeCompare(b.name)};$('exchangeGroups').innerHTML=FAMILIES.map(f=>{const group=matched.filter(r=>familyOf(r)[0]===f[0]).sort(compare);return group.length?`<details class="exchange-sector" ${q||matched.length<=15||sort!=='name'?'open':''}><summary><i style="background:${f[1]}"></i><span>${esc(f[0])}</span><b>${group.length}</b></summary>${group.map(r=>`<button data-select="${esc(r.id)}"><span>${esc(r.name)}</span><span class="muted">${esc(DATA.prices[r.id]?DATA.prices[r.id].currency+' '+DATA.prices[r.id].close+' · '+(DATA.prices[r.id].past?'last saved '+DATA.prices[r.id].date:moveLabel(DATA.prices[r.id].change)+' · '+dayLabel(DATA.prices[r.id].date)):'No published price')}</span></button>`).join('')}</details>`:''}).join('')||'<p class="muted">No matching companies</p>'}
@@ -335,12 +359,29 @@ for(const k of Object.keys(MATERIALS.materials))$('material').append(new Option(
 $('flowScope').value=state.flowScope;$('flowScope').onchange=e=>{state.flowScope=e.target.value;state.links=state.flowScope!=='off';$('links').setAttribute('aria-pressed',String(state.links));render();};
 $('motionToggle').onclick=()=>{state.motion=!state.motion;state.pulse=state.motion&&!HOME;$('pulse').setAttribute('aria-pressed',String(state.pulse));$('pulse').textContent=state.pulse?'Pulse on':'Pulse off';cancelCamera();drawMap();};
 if(!byId.has(state.selected)) state.selected=records[0].id;
-const query=new URLSearchParams(location.search);$('sectorKey').innerHTML='<span class="sector-key-label">Sector family</span>'+[['all','#b8c9dc'],...FAMILIES].map(f=>`<button data-family="${esc(f[0])}" aria-pressed="${f[0]==='all'}" title="${esc(f[0]==='all'?'All retained records':f[2].join(' · '))}"><i style="background:${f[1]}"></i><span>${esc(f[0]==='all'?'All':f[0])}</span><small class="sector-count"></small></button>`).join('');if(HOME){state.focus='all';state.links=true;state.peers=false;state.pulse=false;$('links').setAttribute('aria-pressed','true');$('pulse').setAttribute('aria-pressed','false');$ ('pulse').textContent='Pulse off';$('focus').value='all';$('peers').setAttribute('aria-pressed','false');if(byId.has('SIE.DE'))state.selected='SIE.DE';}if(!HOME&&Object.hasOwn(themes,query.get('focus'))){state.focus=query.get('focus');$('focus').value=state.focus;if(byId.has(themes[state.focus].start))state.selected=themes[state.focus].start}const requested=query.get('company'), resolved=directory?.ids.get(requested)||requested;if(byId.has(resolved)){
+const query=new URLSearchParams(location.search);$('sectorKey').innerHTML='<span class="sector-key-label">Sector family</span>'+[['all','#b8c9dc'],...FAMILIES].map(f=>`<button data-family="${esc(f[0])}" aria-pressed="${f[0]==='all'}" title="${esc(f[0]==='all'?'All retained records':f[2].join(' · '))}"><i style="background:${f[1]}"></i><span>${esc(f[0]==='all'?'All':f[0])}</span><small class="sector-count"></small></button>`).join('');if(HOME){state.focus='all';state.links=true;state.peers=false;state.pulse=false;$('links').setAttribute('aria-pressed','true');$('pulse').setAttribute('aria-pressed','false');$ ('pulse').textContent='Pulse off';$('focus').value='all';$('peers').setAttribute('aria-pressed','false');if(byId.has('SIE.DE'))state.selected='SIE.DE';}if(!HOME&&Object.hasOwn(themes,query.get('focus'))){state.focus=query.get('focus');$('focus').value=state.focus;if(byId.has(themes[state.focus].start))state.selected=themes[state.focus].start}const requested=query.get('company'), resolved=directory?.ids.get(requested)||
+ (DATA.compiled&&/^graph:[a-z0-9-]+$/.test(requested)&&entities[requested.slice(6)]?.key)||requested;if(byId.has(resolved)){
  state.selected=resolved;hasSelection=true;focusIssuer();
  if(HOME)$('inspector').hidden=false;
 }else if(!HOME&&query.has('company')){
  missingCompany=true;hasSelection=false;focusIssuer();
 }if(!HOME&&Object.hasOwn(MATERIALS.materials,query.get('material'))){state.material=query.get('material');$('material').value=state.material;}render();
+
+if(!HOME&&query.has('disclosure')&&!missingCompany){
+ const issuer=byId.get(state.selected), key=query.get('disclosure');
+ const match=DATA.compiled&&requested&&query.getAll('company').length===1&&query.getAll('disclosure').length===1&&
+   graphEdges(issuer).find(e=>e.disclosureId===key);
+ if(match)selectedDisclosure=key;
+ document.addEventListener('nordl-map-ready',()=>{
+   if(state.selected!==issuer.id)return;
+   if(!match){$('cnSummary').textContent='Requested disclosure unavailable for this company.';return}
+   $('cnBody').hidden=false;
+   $('cnOpen').setAttribute('aria-expanded','true');
+   render();
+   const card=$('cnBody').querySelector('.cn-edge[aria-current="true"]');
+   if(card){card.focus({preventScroll:true});card.scrollIntoView({block:'center'})}
+ },{once:true});
+}
 
 if(HOME){
  $('closeInspector').addEventListener('click',()=>{hasSelection=false;$('inspector').hidden=true;drawMap();$('search').focus({preventScroll:true});});
