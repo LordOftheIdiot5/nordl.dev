@@ -39,15 +39,21 @@
 <a href="/originshield/support/" aria-current="page">Support</a>
 </nav>
 <main>
-<p class="tag">Microsoft Edge · Managed Pilot</p><h1>OriginShield support</h1>
+<p class="tag">Microsoft Edge · Windows</p><h1>OriginShield support</h1>
 <p class="intro">If a caller is urging you to sign in, hang up. Use a number you already trust to call your IT team.</p>
 <article>
-<h2>Get browsing started</h2>
-<ol><li>Open the Extensions menu in Edge and select <strong>Nordl OriginShield • Managed Pilot</strong>.</li><li>Choose <strong>Check managed startup</strong>. The check runs on an internal page. You do not need to enter a password.</li><li>Look for the <strong>ON</strong> badge or the message that the startup self-test passed. Repeat the check when you restart Edge or your organization changes its policy.</li></ol>
-<h2>Practice without a live report</h2><p>In version 0.16.0, choose <strong>Practice with examples offline</strong> for four sample scenarios. This works even when browsing is paused. The examples cannot change your company settings.</p><p>If the toolbar says <strong>Training workspace only</strong>, the two workspace buttons open a separate practice service after startup. Use only a temporary training login supplied by the organizer. Reports there are simulations. Contact IT directly for real incidents.</p>
-<h2>Why does the badge say WAIT?</h2>
-<p>OriginShield pauses normal web navigation until the startup check succeeds. If the check fails, contact your administrator from another device or by phone. Do not enter credentials to clear a warning.</p>
-<p><strong>For administrators</strong> — Open <code>edge://policy</code> and check the installed extension ID. Confirm that <code>AllowedOrigins</code> and <code>CompanyContacts</code> are both present, valid and nonempty. Use exact HTTPS origins and an independently verified callback number. Reload policies, then run the startup check again. If you need to withdraw the pilot, remove its installation assignment before clearing its policy.</p>
+<h2>Start with the toolbar</h2>
+<p>In Microsoft Edge on Windows, open Extensions and choose <strong>Nordl OriginShield</strong>. Version 0.16.8 starts automatically. Select <strong>Sign-in settings and help</strong> to review your setup.</p>
+<ul><li><strong>OFF</strong> · No managed checks. A fresh installation leaves browsing unchanged. You can still practice and preview QR images.</li>
+<li><strong>ON</strong> · The managed check passed. Verify the approved addresses and callback directory with your administrator.</li>
+<li><strong>WAIT</strong> · Managed browsing is paused. A local test tab briefly checks a disabled sign-in field. If the check stalls, choose <strong>Retry managed startup</strong>. Reopen the page once the badge says ON. Contact IT by phone if the problem persists. Never enter a password to clear a warning.</li></ul>
+<h2>Practice without a live report</h2>
+<p>Select <strong>Practice with examples offline</strong>. Try the approved and unapproved addresses, an urgent call and a QR download. Close each example tab to return. Your settings stay unchanged.</p>
+<p>When IT selects the training workspace, the two workspace buttons open a separate simulation. Use only a temporary training login from the organizer. Contact IT directly for real incidents.</p>
+<h2>Administrator setup and recovery</h2>
+<p>In <code>edge://policy</code> check the installed extension ID. Configure <code>AllowedOrigins</code> with 1 to 64 distinct exact HTTPS origins without paths, wildcards or ports. Set <code>CompanyContacts</code> to 1 to 8 independently verified entries like <code>Test desk | +12025550123</code>. This example is fictional. Reload policy and verify ON before using work accounts. Verify a restart in a separate test profile before assigning to staff.</p>
+<p>After enrollment, deleting or breaking the policy keeps the browser locked. Restore valid settings or have IT set the managed boolean <code>RetireProtection</code> to true, reload policy, confirm OFF and restart before removing settings. Close old tabs when retiring protection. For accidental installs, open <code>edge://extensions</code> to remove the extension where permitted. Contact IT about managed assignments.</p>
+<p>Older version 0.16.0 requires a manual startup check on every launch.</p>
 <h2>What if I see a warning?</h2>
 <p>Close the suspicious tab. Open the service from your own bookmark and verify any request with your IT team. If you already entered a password, shared a code or approved an unexpected prompt, contact your security team immediately using a trusted channel.</p>
 <p>In a standard company workspace, to report a contact after startup, choose <strong>Report a suspicious contact</strong>. This opens Nordl One. Choose the appropriate category there to submit the report. Opening the page alone does not file a report.</p>
