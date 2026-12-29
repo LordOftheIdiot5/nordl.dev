@@ -44,15 +44,25 @@
     return result;
   }
 
+  function currentMapping(data,meta){
+    const generated=Date.parse(data.industry?.generated_at),now=Date.now();
+    return meta.industry?.ok&&meta.segments?.ok&&meta.industry.cycle===meta.segments.cycle&&
+      generated<=now&&now-generated<=12*36e5&&validDay(data.segments?.generated)&&
+      now-Date.parse(data.segments.generated)<=75*86400000;
+  }
   function linked(model,overview,segments){
-    const peers=overview.companies;
+    const peers=overview?.companies;
+    if(!Array.isArray(peers))return [];
     return peers.filter(c=>{
-      if(!c||typeof c.id!=="string"||peers.filter(a=>a?.id===c.id).length!==1)return false;
+      if(!c||typeof c.id!=="string"||!/^[-A-Za-z0-9._:]{1,140}$/.test(c.id)||peers.filter(a=>a?.id===c.id).length!==1)return false;
       const mirror=segments?.companies?.[c.id];
-      return mirror&&typeof c.name==="string"&&c.name===mirror.name&&
+      return Object.hasOwn(segments?.companies||{},c.id)&&mirror&&typeof c.name==="string"&&c.name.trim()&&c.name===mirror.name&&
         Array.isArray(c.exposures)&&Array.isArray(mirror.segments)&&
         c.exposures.some(e=>e?.model===model.id&&e.status==="ready"&&typeof e.segment==="string"&&
-          mirror.segments.some(s=>s?.model===model.id&&s.unit===model.unit&&s.segment===e.segment));
+          e.segment.trim()&&(!("unit" in e)||e.unit===model.unit)&&
+          c.exposures.filter(x=>x?.model===model.id&&x.segment===e.segment).length===1&&
+          mirror.segments.filter(s=>s?.model===model.id&&s.segment===e.segment).length===1&&
+          mirror.segments.some(s=>s?.model===model.id&&s.status==="ready"&&s.unit===model.unit&&s.segment===e.segment));
     });
   }
 
@@ -108,7 +118,7 @@
     const spoken=(l.value<0?"minus ":"")+number(Math.abs(l.value))+(m.unit==="index"?" points":" dollars "+unit);
     current={line,why:m.why,key:m.id+"|"+l.period+"|"+l.value,
       voice:(!meta.industry?.ok||old?"From the last available figures. ":"")+(m.daily?"On ":"In ")+when+", the "+(m.daily?"":"estimated ")+m.title.toLowerCase()+" benchmark was "+spoken+". "+m.why};
-    const values=h.map(x=>x[1]),peers=meta.segments?.ok?linked(m,doc.overview,data.segments):[];
+    const values=h.map(x=>x[1]),peers=!old&&currentMapping(data,meta)?linked(m,doc.overview,data.segments):[];
     const attribution=m.daily?"US Energy Information Administration · Nordl calculation":
       'World Bank Pink Sheet · Adapted by Nordl · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>';
     host.innerHTML='<div class="indMain"><div class="indTag">'+state+' · '+l.period+
@@ -131,5 +141,5 @@
       host.querySelectorAll("button")[i].focus({preventScroll:true});
     });
   }
-  window.NordlIndustry={models,linked,fuel,reconcile,display,story:()=>current};
+  window.NordlIndustry={models,linked,currentMapping,fuel,reconcile,display,story:()=>current};
 })();
