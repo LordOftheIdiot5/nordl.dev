@@ -67,7 +67,14 @@ const themes={ai:{title:'AI supply-chain spotlight',ids:['nvidia','coreweave','t
 const HOME=document.body.classList.contains('home');
 let hasSelection=!HOME;
 let missingCompany=false;
-let selectedDisclosure=null, lastNetworkCompany=null;
+let selectedDisclosure=null, lastNetworkCompany=null, disclosureUnavailable=false;
+function focusDisclosure(){
+ const card=$('cnBody').querySelector('.cn-edge[aria-current="true"]');
+ if(!card)return false;
+ card.focus({preventScroll:true});
+ card.scrollIntoView({block:'center'});
+ return true;
+}
 function evidenceQuery(company,disclosure){
  const q=new URLSearchParams({company});
  if(disclosure)q.set('disclosure',disclosure);
@@ -76,6 +83,7 @@ function evidenceQuery(company,disclosure){
 function syncNetworkCompany(r){
  if(lastNetworkCompany!==null&&lastNetworkCompany!==r.id){
    selectedDisclosure=null;
+   disclosureUnavailable=false;
    const url=new URL(location.href);
    url.searchParams.set('company',r.id);
    url.searchParams.delete('disclosure');
@@ -219,7 +227,7 @@ function companyNetwork(r){
    host=document.createElement('section');
    host.id='companyNetwork';
    host.setAttribute('aria-label','Company network');
-   host.innerHTML='<div class="cn-switch"><button type="button" id="cnOpen" aria-expanded="false" aria-controls="cnBody">Explore network</button><span id="cnSummary"></span></div><div id="cnBody" hidden></div>';
+   host.innerHTML='<div class="cn-switch"><button type="button" id="cnOpen" aria-expanded="false" aria-controls="cnBody">Explore network</button><span id="cnSummary" role="status" aria-atomic="true"></span></div><div id="cnBody" hidden></div>';
    document.querySelector('.layout').before(host);
    host.addEventListener('click',event=>{
      const button=event.target.closest('button');
@@ -229,7 +237,7 @@ function companyNetwork(r){
        $('cnBody').hidden=!open;
        $('cnOpen').setAttribute('aria-expanded',String(open));
        companyNetwork(byId.get(state.selected));
-       if(open)focusNetwork();
+       if(open){if(!focusDisclosure())focusNetwork();}
        else{
          $('cnOpen').focus({preventScroll:true});
          document.dispatchEvent(new Event('nordl-network-return'));
@@ -241,7 +249,7 @@ function companyNetwork(r){
        focusNetwork();
      }else if(button.id==='cnReset'){
        focusIssuer(true);
-       focusNetwork();
+       if(!focusDisclosure())focusNetwork();
      }
    });
    host.addEventListener('change',event=>{
@@ -267,7 +275,11 @@ function companyNetwork(r){
  const peers=new Set(list.map(e=>e.source===r.graph?e.target:e.source));
  const sources=new Set(list.map(e=>e.url));
  const count=(n,label)=>n+' '+label+(n===1?'':'s');
- $('cnSummary').textContent=r.name+' · '+count(peers.size,'connection')+' · '+count(sources.size,'source');
+ const hiddenDisclosure=selectedDisclosure&&!list.some(e=>e.disclosureId===selectedDisclosure);
+ const summary=$('cnSummary');
+ summary.classList.toggle('cn-notice',!!(disclosureUnavailable||hiddenDisclosure));
+ summary.textContent=disclosureUnavailable?'Requested disclosure unavailable for this company.':
+   hiddenDisclosure?'Selected disclosure hidden by filters. Show all links to restore it.':r.name+' · '+count(peers.size,'connection')+' · '+count(sources.size,'source');
  $('cnOpen').textContent=body.hidden?'Explore network':'Back to globe';
  if(body.hidden){body.replaceChildren();return}
  function card(e,incoming){
@@ -371,15 +383,15 @@ if(!HOME&&query.has('disclosure')&&!missingCompany){
  const issuer=byId.get(state.selected), key=query.get('disclosure');
  const match=DATA.compiled&&requested&&query.getAll('company').length===1&&query.getAll('disclosure').length===1&&
    graphEdges(issuer).find(e=>e.disclosureId===key);
+ disclosureUnavailable=!match;
  if(match)selectedDisclosure=key;
  document.addEventListener('nordl-map-ready',()=>{
    if(state.selected!==issuer.id)return;
-   if(!match){$('cnSummary').textContent='Requested disclosure unavailable for this company.';return}
+   if(!match){companyNetwork(issuer);return}
    $('cnBody').hidden=false;
    $('cnOpen').setAttribute('aria-expanded','true');
    render();
-   const card=$('cnBody').querySelector('.cn-edge[aria-current="true"]');
-   if(card){card.focus({preventScroll:true});card.scrollIntoView({block:'center'})}
+   focusDisclosure();
  },{once:true});
 }
 
