@@ -8,7 +8,7 @@ from xml.etree import ElementTree
 
 ORIGIN = "https://nordl.dev"
 APPROVED = {"/", "/worldpulse.html", "/navprofit.html", "/aether-codex.html",
-            "/cipherpost.html", "/privacy.html"}
+            "/cipherpost.html", "/pc-control-center.html", "/privacy.html"}
 PREVIEW = {"/intelligence/", "/intelligence/index.html", "/intelligence"}
 NS = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
 

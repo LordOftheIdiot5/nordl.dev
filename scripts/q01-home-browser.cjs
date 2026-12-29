@@ -10,6 +10,14 @@ try{for(const width of [320,390,768,1440,1920]){
  page.on("pageerror",e=>errors.push(String(e)));
  const response=await page.goto(BASE,{waitUntil:"load"});
  assert.equal(response.status(),200);
+ assert.equal(await page.title(),"Nordl — Market, Energy & Risk Intelligence");
+ const description=await page.locator('meta[name="description"]').getAttribute("content");
+ assert.ok(description.length>=70 && description.length<=160);
+ assert.equal(await page.locator('meta[property="og:title"]').getAttribute("content"),await page.title());
+ assert.equal(await page.locator('meta[property="og:description"]').getAttribute("content"),description);
+ assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"),"https://nordl.dev/");
+ assert.equal(await page.locator('meta[property="og:url"]').getAttribute("content"),"https://nordl.dev/");
+ assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"),"index,follow");
  assert.equal(await page.locator("h1").count(),1);
  assert.ok(await page.evaluate(()=>[...document.styleSheets].some(s=>s.href?.includes("home-v3.css"))),"homepage stylesheet missing");
  assert.ok(await page.evaluate(()=>[...document.styleSheets].some(s=>s.href?.includes("kit/v1/nordl-kit.css"))),"nordl-kit v1 missing");
@@ -49,7 +57,7 @@ try{for(const width of [320,390,768,1440,1920]){
  assert.ok(routes.every(u=>["leivro.com","stocks.nordl.dev","energy.nordl.dev","sentinel.nordl.dev","crypto.nordl.dev"].includes(new URL(u).hostname)));
  // Portfolio: every earlier project kept, plus Trader and Wickerwood.
  const projects=await page.locator(".hp-projects > a").evaluateAll(xs=>xs.map(x=>x.getAttribute("href")));
- for(const u of ["worldpulse.html","navprofit.html","aether-codex.html","cipherpost.html","https://trader.nordl.dev/","https://loti.nordl.dev/"])assert.ok(projects.includes(u),u);
+ for(const u of ["worldpulse.html","navprofit.html","aether-codex.html","cipherpost.html","pc-control-center.html","https://trader.nordl.dev/","https://loti.nordl.dev/"])assert.ok(projects.includes(u),u);
  assert.equal(await page.locator(".hp-project .nk-status").count(),projects.length);
  assert.equal(await page.locator(".hp-project img").count(),2);
  assert.equal(await page.locator("#concepts a").count(),2);
@@ -112,7 +120,14 @@ try{for(const width of [320,390,768,1440,1920]){
    await page.close();
  }
  const page=await browser.newPage();const robots=await page.request.get(BASE+"robots.txt");const map=await page.request.get(BASE+"sitemap.xml");
- assert.ok(robots.ok()&&map.ok());assert.match(await robots.text(),/Sitemap: https:\/\/nordl.dev\/sitemap.xml/);const xml=await map.text();assert.equal((xml.match(/<loc>/g)||[]).length,6);assert.doesNotMatch(xml,/intelligence\/|sentinel|crypto|prototype/);await page.close();
+ assert.ok(robots.ok()&&map.ok());assert.match(await robots.text(),/Sitemap: https:\/\/nordl.dev\/sitemap.xml/);
+ const xml=await map.text();
+ const locations=[...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match=>match[1]);
+ assert.equal(locations.length,7);
+ assert.equal(new Set(locations).size,7);
+ assert.ok(locations.includes("https://nordl.dev/pc-control-center.html"));
+ assert.doesNotMatch(xml,/intelligence(?:-map)?\/|sentinel|crypto|prototype/);
+ await page.close();
 }finally{await browser.close();fs.writeFileSync("q01-evidence/report.json",JSON.stringify(results,null,2))}
 console.log("Q01_HOME "+JSON.stringify(results));
 })().catch(e=>{console.error(e);process.exit(1)});
