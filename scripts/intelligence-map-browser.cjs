@@ -6,6 +6,106 @@ const base = process.argv[2] || "http://127.0.0.1:8767";
 const shots = process.argv[3] || "";
 const SECTIONS = ["today", "leads", "platforms", "datasets", "work", "research", "projects", "partnerships", "concepts"];
 
+// Offline mode uses only checked-in public records and deterministic test values.
+// A synthetic generation ties directory membership to this test registry.
+const offline = process.env.MAP_OFFLINE === '1';
+function publicFixtures(){
+  const fs=require('node:fs'), path=require('node:path');
+  const read=file=>fs.readFileSync(path.join(__dirname,'../intelligence-map',file),'utf8');
+  const snapshot=JSON.parse(read('map.js').match(/^const DATA=(.*);$/m)[1]);
+  const extra=JSON.parse(read('registry-live.js').split('window.NORDL_REGISTRY_LIVE=')[1].trim().slice(0,-1)).additions;
+  const h='1'.repeat(64);
+  const added=extra.map(x=>({...x,status:'enabled',mic:x.venue}));
+  const records=new Map([...snapshot.records,...extra].map(x=>[x.id,x]));
+  const companies=[...records.values()].map(({id,name,kind})=>({
+    id,name,kind:kind==='unlisted'?'unlisted':'listed',listingIds:kind==='unlisted'?[]:[id],
+    members:extra.some(x=>x.id===id)?[id]:[]
+  }));
+  const unlisted=companies.filter(x=>x.kind==='unlisted').length;
+  const entities=Object.values(snapshot.entities).map(x=>({id:x.id,name:x.name,profileId:x.listing}));
+  const relationships=snapshot.edges.map(e=>({id:String(e.id),from:e.source,to:e.target,type:e.type,
+    subject:e.subject,status:e.status,disclosedOn:e.date,reviewedOn:'2026-12-16',actualCashFlow:false,
+    evidenceStatus:'issuer_disclosed',sourceUrl:e.url,sourceLocator:'Test disclosure'}));
+  entities.push({id:'investor-ab-test',name:'Investor AB'}, {id:'abb-test',name:'ABB'});
+  relationships.push({id:'test-holding',from:'investor-ab-test',to:'abb-test',type:'equity_investment',
+    subject:'Reported share capital',status:'historical_holding',eventOn:'2026-09-30',disclosedOn:'2026-10-16',
+    reviewedOn:'2026-12-16',actualCashFlow:false,evidenceStatus:'issuer_disclosed',
+    sourceUrl:'https://www.investorab.com/sites/investorab/files/2026-10/202610164292-1.pdf#page=4',sourceLocator:'Q3 report, page 4'});
+  const day='2026-12-16';
+  return {
+    'onboarding-registry.json':{schema:1,generation:52,signed:true,payloadHash:h,added},
+    'company-directory-v1.json':{schema:1,generation:52,payloadHash:h,companies,
+      coverage:{generation:52,total:companies.length,unlisted,listed:companies.length-unlisted}},
+    'signals.json':{marketComparisonDate:day,generated:day,companies:['NVDA',...snapshot.records.slice(0,25).map(x=>x.id)]
+      .map(ticker=>({ticker,date:day,mic:'XNAS',currency:'USD',priceStatus:'reported',changePct:1,close:10}))},
+    'company-relationships.json':{schemaVersion:1,compiledOn:day,entities,relationships},
+    'ownership-pilot-v1.json':{schemaVersion:1,links:[{ticker:'NHY.OL',parent:'Norsk Hydro ASA',subsidiary:'Hydro Energi AS',
+      orgNumber:'930187240',identitySource:'https://virksomhet.brreg.no/nb/oppslag/enheter/930187240',
+      ownershipSource:'https://www.hydro.com/test-report',sourceLocator:'Annual report, note 7',
+      sharePct:100,asOf:'2025-12-31',reviewedOn:'2026-11-19'}]}
+  };
+}
+async function newPage(browser,width){
+  const page=await browser.newPage({viewport:{width,height:900},serviceWorkers:'block'});
+  if(offline){
+    const fixtures=publicFixtures();
+    await page.route('**/*',route=>{
+      const u=new URL(route.request().url());
+      if(u.origin===new URL(base).origin)return route.continue();
+      if(u.origin==='https://stocks.nordl.dev' && u.pathname.startsWith('/data/')){
+        const key=u.pathname.slice(6);
+        if(Object.hasOwn(fixtures,key))return route.fulfill({json:fixtures[key],headers:{'access-control-allow-origin':'*'}});
+      }
+      return route.abort();
+    });
+  }
+  return page;
+}
+async function checkNetwork(page){
+  const visit=async id=>{
+    await page.goto(base+'/intelligence-map/?company='+encodeURIComponent(id));
+    await page.waitForFunction(()=>window.NORDL_MAP_READY===true);
+    await page.locator('#cnOpen').press('Enter');
+    await page.locator('#cnTitle').waitFor();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'network exceeds viewport');
+  };
+  await visit('listing:XNAS:NVDA');
+  assert.match(await page.locator('#cnTitle').innerText(),/NVIDIA/);
+  assert.ok(await page.locator('#cnBody .cn-edge a[href^="https://"]').count()>0);
+  await page.selectOption('#cnDirection','incoming');
+  assert.equal(await page.locator('#edgeDirection').inputValue(),'incoming');
+  assert.equal(await page.locator('#cnBody .cn-lane:last-child .cn-edge').count(),0);
+  await page.locator('#cnReset').click();
+  await page.locator('#cnBody [data-peer="graph:micron"]').first().press('Enter');
+  assert.match(await page.locator('#cnTitle').innerText(),/Micron/);
+  assert.equal(await page.locator('#detail a[href*="company-preview"]').count(),0);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'cnTitle');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#cnBody').isVisible(),false);
+  assert.equal(await page.evaluate(()=>state.selected),'graph:micron');
+  await visit('NHY.OL');
+  assert.match(await page.locator('.cn-group').innerText(),/Hydro Energi AS/);
+  assert.match(await page.locator('.cn-group').innerText(),/2025-12-31/);
+  await page.locator('#cnReturn').click();
+  assert.equal(await page.evaluate(()=>state.selected),'NHY.OL');
+  await visit('graph:investor-ab-test');
+  const text=await page.locator('.cn-edge').innerText();
+  assert.match(text,/2026-09-30/);
+  assert.match(text,/2026-10-16/);
+  const blocked=publicFixtures();
+  blocked['company-relationships.json'].relationships[0].requiresReview=true;
+  blocked['ownership-pilot-v1.json'].links[0].private=true;
+  for(const key of ['company-relationships.json','ownership-pilot-v1.json']){
+    await page.route('**/data/'+key,r=>r.fulfill({json:blocked[key],headers:{'access-control-allow-origin':'*'}}));
+  }
+  await visit('NHY.OL');
+  assert.match(await page.locator('#cnBody').innerText(),/Updated disclosures unavailable/);
+  assert.equal(await page.locator('.cn-group').count(),0);
+  await page.route('**/data/company-relationships.json',r=>r.abort());
+  await visit('listing:XNAS:NVDA');
+  assert.match(await page.locator('#cnBody').innerText(),/Historical snapshot/);
+}
+
 function watch(page, sink) {
   page.on("pageerror", e => sink.errors.push(String(e)));
   page.on("console", m => { if (m.type() === "error") sink.console.push(m.text()); });
@@ -18,7 +118,7 @@ function watch(page, sink) {
   try {
     for (const width of [1440, 390]) {
       // Homepage: globe above the nine existing sections, menu link, frame sized by its content.
-      const page = await browser.newPage({viewport: {width, height: 900}});
+      const page = await newPage(browser,width);
       const home = {errors: [], console: [], external: new Set()};
       watch(page, home);
       await page.goto(base + "/", {waitUntil: "load"});
@@ -43,7 +143,7 @@ function watch(page, sink) {
       await page.close();
 
       // Embedded globe view on its own: no hidden-header leaks, renderer runs without errors.
-      const g = await browser.newPage({viewport: {width, height: 900}});
+      const g = await newPage(browser,width);
       const globe = {errors: [], console: [], external: new Set()};
       watch(g, globe);
       await g.goto(base + "/intelligence-map/globe.html", {waitUntil: "load"});
@@ -54,7 +154,7 @@ function watch(page, sink) {
       await g.close();
 
       // Full Intelligence map: registry additions are searchable.
-      const m = await browser.newPage({viewport: {width, height: 900}});
+      const m = await newPage(browser,width);
       const intel = {errors: [], console: [], external: new Set()};
       watch(m, intel);
       await m.goto(base + "/intelligence-map/", {waitUntil: "load"});
@@ -82,12 +182,22 @@ function watch(page, sink) {
       assert.deepEqual(intel.errors, [], "intelligence map errors");
 
       await checkIssuerFocus(m, base);
+      if(offline)await checkNetwork(m);
+      assert.deepEqual(intel.errors, [], "network view errors");
       await m.close();
 
       assert.deepEqual(home.errors, [], "homepage errors");
       report.push({width, frameHeight, sectionsBelowGlobe: SECTIONS.length, registryAdditions: live.length,
         homeExternal: [...home.external].sort(), mapExternal: [...new Set([...intel.external, ...globe.external])].sort(),
         consoleErrors: home.console.length + globe.console.length + intel.console.length});
+    }
+    if(offline)for(const width of [320,1024]){
+      const page=await newPage(browser,width),errors=[];
+      page.on('pageerror',e=>errors.push(String(e)));
+      await checkNetwork(page);
+      assert.deepEqual(errors,[]);
+      await page.close();
+      report.push({width,network:'passed'});
     }
   } finally { await browser.close(); }
   console.log("NORDL_MAP_BROWSER " + JSON.stringify(report));
