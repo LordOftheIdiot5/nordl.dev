@@ -19,7 +19,7 @@
  },
  {
   "name": "norway",
-  "url": "https://energy.nordl.dev/data/ssb-08307-v1.json",
+  "url": "https://energy.nordl.dev/data/ssb-14091-v1.json",
   "field": "generated",
   "maxHours": 1080
  },
