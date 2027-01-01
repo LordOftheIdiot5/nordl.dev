@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OriginShield support | Nordl</title>
-<meta name="description" content="Start the managed Edge extension, troubleshoot the WAIT badge and contact Nordl for help.">
+<meta name="description" content="Check Nordl OriginShield in Google Chrome or Microsoft Edge, resolve a WAIT badge and contact support.">
 <meta name="referrer" content="no-referrer">
 <link rel="canonical" href="https://nordl.dev/originshield/support/">
 <link rel="stylesheet" href="/originshield/site.css">
@@ -39,28 +39,32 @@
 <a href="/originshield/support/" aria-current="page">Support</a>
 </nav>
 <main>
-<p class="tag">Microsoft Edge · Windows</p><h1>OriginShield support</h1>
+<p class="tag">Google Chrome &nbsp; / &nbsp; Microsoft Edge for Windows</p><h1>OriginShield support</h1>
 <p class="intro">If a caller is urging you to sign in, hang up. Use a number you already trust to call your IT team.</p>
 <article>
-<h2>Start with the toolbar</h2>
+<h2 id="chrome">Google Chrome</h2>
+<p>In the profile you use for work, open <strong>Extensions</strong> and choose <strong>Nordl OriginShield</strong>. Pin it to keep the badge visible. In OriginShield 0.49.6, choose <strong>Sign-in settings and help</strong>. Confirm the organization name and check the approved addresses and callback numbers with IT.</p>
+<p>Automatic checks require company settings. Signing in to Nordl One or pairing a phone does not enroll Chrome. If the extension is missing, ask IT which profile to use. Never install a copy sent by a caller.</p>
+<h2 id="edge">Microsoft Edge</h2>
 <p>In Microsoft Edge on Windows, open Extensions and choose <strong>Nordl OriginShield</strong>. Version 0.16.8 starts automatically. Select <strong>Sign-in settings and help</strong> to review your setup.</p>
+<h2>Check the badge</h2>
 <ul><li><strong>OFF</strong> · No managed checks. A fresh installation leaves browsing unchanged. You can still practice and preview QR images.</li>
 <li><strong>ON</strong> · The managed check passed. Verify the approved addresses and callback directory with your administrator.</li>
-<li><strong>WAIT</strong> · Managed browsing is paused. A local test tab briefly checks a disabled sign-in field. If the check stalls, choose <strong>Retry managed startup</strong>. Reopen the page once the badge says ON. Contact IT by phone if the problem persists. Never enter a password to clear a warning.</li></ul>
+<li><strong>WAIT</strong> · A startup check is pending or the settings need attention. Browsing can be paused. A local test tab briefly checks a disabled sign-in field. If the check stalls, choose <strong>Retry managed startup</strong>. Reopen the page once the badge says ON. Contact IT by phone if the problem persists. Never enter a password to clear a warning.</li></ul>
 <h2>Practice without a live report</h2>
 <p>Select <strong>Practice with examples offline</strong>. Try the approved and unapproved addresses, an urgent call and a QR download. Close each example tab to return. Your settings stay unchanged.</p>
 <p>When IT selects the training workspace, the two workspace buttons open a separate simulation. Use only a temporary training login from the organizer. Contact IT directly for real incidents.</p>
 <h2>Administrator setup and recovery</h2>
-<p>In <code>edge://policy</code> check the installed extension ID. Configure <code>AllowedOrigins</code> with 1 to 64 distinct exact HTTPS origins without paths, wildcards or ports. Set <code>CompanyContacts</code> to 1 to 8 independently verified entries like <code>Test desk | +12025550123</code>. This example is fictional. Reload policy and verify ON before using work accounts. Verify a restart in a separate test profile before assigning to staff.</p>
-<p>After enrollment, deleting or breaking the policy keeps the browser locked. Restore valid settings or have IT set the managed boolean <code>RetireProtection</code> to true, reload policy, confirm OFF and restart before removing settings. Close old tabs when retiring protection. For accidental installs, open <code>edge://extensions</code> to remove the extension where permitted. Contact IT about managed assignments.</p>
-<p>Older version 0.16.0 requires a manual startup check on every launch.</p>
+<p>In Chrome, verify the extension ID in <code>chrome://extensions</code> and review its settings in <code>chrome://policy</code>. Use the Chrome ID assigned to your organization’s approved extension. The Edge ID and temporary test IDs will not work. On Linux, place company settings directly under the extension ID in the managed JSON. In Edge, check <code>edge://policy</code>. Configure <code>AllowedOrigins</code> with 1 to 64 distinct exact HTTPS origins without paths, wildcards or ports. Set <code>CompanyContacts</code> to 1 to 8 independently verified entries like <code>Test desk | +12025550123</code>. This example is fictional. Reload policy and verify ON before using work accounts. Verify a restart in a separate test profile before assigning to staff.</p>
+<p>After enrollment, deleting or breaking the policy keeps the browser locked. Restore valid settings or have IT set the managed boolean <code>RetireProtection</code> to true, reload policy, confirm OFF and restart before removing settings. Close old tabs when retiring protection. For accidental installs, open <code>chrome://extensions</code> or <code>edge://extensions</code> to remove the extension where permitted. Contact IT about managed assignments.</p>
+<p>Edge version 0.16.0 requires a manual startup check on every launch.</p>
 <h2>What if I see a warning?</h2>
 <p>Close the suspicious tab. Open the service from your own bookmark and verify any request with your IT team. If you already entered a password, shared a code or approved an unexpected prompt, contact your security team immediately using a trusted channel.</p>
 <p>In a standard company workspace, to report a contact after startup, choose <strong>Report a suspicious contact</strong>. This opens Nordl One. Choose the appropriate category there to submit the report. Opening the page alone does not file a report.</p>
 <h2>QR codes and IT requests</h2>
 <p>Choose one clear PNG or JPEG under 5 MB. The extension previews a web destination without opening it. A preview is not proof of safety. This version does not verify signed tickets or import threat lists. Use your established company process to verify IT requests.</p>
 <h2>Contact Nordl</h2>
-<p>For product help, email <a href="mailto:support@accounts.nordl.dev">support@accounts.nordl.dev</a>. Include your Edge version, extension version and the warning you saw. Leave out passwords, codes, private URLs and unredacted screenshots. For data requests, see the <a href="/originshield/privacy/">privacy policy</a>.</p>
+<p>For product help, email <a href="mailto:support@accounts.nordl.dev">support@accounts.nordl.dev</a>. Include your browser name and version, extension version and the warning you saw. Leave out passwords, codes, private URLs and unredacted screenshots. For data requests, see the <a href="/originshield/privacy/">privacy policy</a>.</p>
 </article>
 </main>
 <footer><a href="/">Nordl</a><a href="/originshield/privacy/">Privacy policy</a><a href="/originshield/support/">Get support</a></footer>
