@@ -267,6 +267,13 @@
  },
  {
   "repo": "energy",
+  "workflow": "security-warnings.yml",
+  "crons": [
+   "50 5 * * *"
+  ]
+ },
+ {
+  "repo": "energy",
   "workflow": "osm-grid-archive.yml",
   "crons": [
    "40 4 * * 2"
